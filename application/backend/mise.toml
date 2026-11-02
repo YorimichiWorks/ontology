@@ -1,0 +1,28 @@
+[tools]
+python = "3.13"
+uv = "latest"
+ruff = "latest"
+
+[env]
+PYTHONPATH = "src"
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.lint]
+description = "Lint with ruff"
+run = "ruff check ."
+
+[tasks."lint:fix"]
+description = "Lint with ruff and apply safe fixes"
+run = "ruff check --fix ."
+
+[tasks.format]
+description = "Format with ruff"
+run = "ruff format ."
+
+[tasks."format:check"]
+description = "Check formatting without changing files"
+run = "ruff format --check ."
+
+[tasks.check]
+description = "Run lint and format check (for CI)"
+depends = ["lint", "format:check"]
