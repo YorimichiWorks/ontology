@@ -79,3 +79,53 @@
 - リポジトリなどの依存先を持つユースケースは、原則としてクラスで実装する。依存先はコンストラクタで受け取り、実行メソッド名は `execute()` に統一する。
 - 状態を持たず、引数から結果を返す処理は関数で実装してよい。関数をまとめる目的だけで `Utils` クラスを作らない。
 - 主要なクラスだけが使う非公開の補助関数や、そのユースケース専用の小さな入出力型は、同じファイルに置いてよい。
+
+# コミットルール（Conventional Commits）
+
+コミットメッセージは [Conventional Commits 1.0.0](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。
+
+## 形式
+
+```
+<type>(<scope>): <subject>
+
+<body>
+
+<footer>
+```
+
+- `scope`、`body`、`footer` は任意。
+- `subject` は変更内容を簡潔に書く。英語の場合は命令形・小文字始まり・末尾にピリオドを付けない。日本語でもよいが、1つのリポジトリ内では揃える。
+- `subject` は50文字程度（最大72文字）を目安とする。
+- `body` では「何を」ではなく「なぜ」変更したかを書く。`subject` との間に空行を入れる。
+
+## type
+
+| type | 用途 |
+| --- | --- |
+| `feat` | 新機能の追加 |
+| `fix` | バグ修正 |
+| `docs` | ドキュメントのみの変更 |
+| `style` | 動作に影響しない書式変更（空白、整形など） |
+| `refactor` | 機能追加でもバグ修正でもないコード変更 |
+| `perf` | パフォーマンス改善 |
+| `test` | テストの追加・修正 |
+| `build` | ビルド、依存関係の変更 |
+| `ci` | CI 設定の変更 |
+| `chore` | 上記に当てはまらない雑務（ソースやテストに影響しない変更） |
+| `revert` | コミットの取り消し |
+
+## scope
+
+- 変更対象のアプリケーションまたは機能名を使う。例: `knowledge_hub`, `visualization`, `infra`
+- 複数にまたがる場合は scope を省略する。
+
+## 破壊的変更
+
+- `type` の後に `!` を付ける（例: `feat(knowledge_hub)!: change port signature`）。
+- または footer に `BREAKING CHANGE: <説明>` を書く。
+
+## 運用
+
+- 1コミットは1つの論理的な変更にまとめる。異なる type の変更は分ける。
+- 例: `fix(visualization): handle empty projects.ttl`
