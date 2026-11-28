@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]  # PR マージ後の main も検査する
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Forbid .env files
+        run: |
+          files=$(git ls-files | grep -E '(^|/)\.env(\..+)?$' \
+            | grep -vE '\.env\.(sample|example)$' || true)
+          if [ -n "$files" ]; then
+            echo "::error::.env files are tracked:"; echo "$files"; exit 1
+          fi
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: 0.8.6
+          args: check
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: 0.8.6
+          args: format --check
