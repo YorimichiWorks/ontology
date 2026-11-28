@@ -17,7 +17,7 @@ resource "google_compute_security_policy" "backend" {
 
       match {
         expr {
-          expression = "evaluate_preconfiguredwaf('${rule.value}', {'sensitivity': 1})"
+          expression = "evaluatePreconfiguredWaf('${rule.value}', {'sensitivity': 1})"
         }
       }
     }
