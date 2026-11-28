@@ -1,0 +1,9 @@
+default_install_hook_types: [pre-commit, commit-msg]
+repos:
+  - repo: local
+    hooks:
+      - id: conventional-commit-msg
+        name: Conventional Commits check
+        entry: python3 scripts/check_commit_msg.py
+        language: system
+        stages: [commit-msg]

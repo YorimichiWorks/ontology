@@ -129,3 +129,9 @@
 
 - 1コミットは1つの論理的な変更にまとめる。異なる type の変更は分ける。
 - 例: `fix(visualization): handle empty projects.ttl`
+
+## 強制検査
+
+- `commit-msg` フック（[scripts/check_commit_msg.py](scripts/check_commit_msg.py)）が、形式に違反したコミットを拒否する。
+- clone 後に一度 `pre-commit install` を実行する（`.pre-commit-config.yaml` の設定で `commit-msg` も登録される）。
+- `--no-verify` でフックを回避しない。
