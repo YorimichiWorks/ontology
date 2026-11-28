@@ -23,6 +23,10 @@ run = "ruff format ."
 description = "Check formatting without changing files"
 run = "ruff format --check ."
 
+[tasks.test]
+description = "Run tests"
+run = "uv run --locked pytest"
+
 [tasks.check]
 description = "Run lint and format check (for CI)"
 depends = ["lint", "format:check"]

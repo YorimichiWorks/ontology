@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +13,14 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     mcp_path: str = "/mcp"
+
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    auth_base_url: str | None = None
+    auth_allowed_emails: list[str] = []
+    auth_signing_key: SecretStr | None = None
+    auth_storage_key: SecretStr | None = None
+    firestore_database: str | None = None
 
 
 @lru_cache

@@ -2,7 +2,18 @@
 name = "ontology-backend"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = ["pydantic-settings>=2.0", "fastmcp>=2.0"]
+dependencies = [
+    "pydantic-settings>=2.0",
+    "fastmcp>=4.2,<5",
+    "py-key-value-aio[firestore]>=0.5",
+    "cryptography",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100

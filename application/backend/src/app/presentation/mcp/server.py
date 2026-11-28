@@ -2,10 +2,13 @@ from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.auth import AuthProvider
+from fastmcp.server.middleware import AuthMiddleware
 
 from app.core.container import Container
 from app.domain.knowledge_hub.entities.note import Note
 from app.domain.knowledge_hub.errors import NoteNotFoundError
+from app.presentation.mcp.access import allow_emails
 
 
 def _to_dict(note: Note) -> dict[str, Any]:
@@ -17,8 +20,13 @@ def _to_dict(note: Note) -> dict[str, Any]:
     }
 
 
-def create_mcp_server(container: Container) -> FastMCP:
-    mcp = FastMCP("knowledge-hub")
+def create_mcp_server(
+    container: Container,
+    auth: AuthProvider | None = None,
+    allowed_emails: list[str] | None = None,
+) -> FastMCP:
+    middleware = [] if auth is None else [AuthMiddleware(auth=allow_emails(allowed_emails or []))]
+    mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware)
 
     @mcp.tool
     def search_notes(query: str) -> list[dict[str, Any]]:
