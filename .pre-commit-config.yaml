@@ -1,4 +1,4 @@
-default_install_hook_types: [pre-commit, commit-msg]
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
 repos:
   - repo: local
     hooks:
@@ -14,3 +14,37 @@ repos:
         stages: [pre-commit]
         always_run: true
         pass_filenames: false
+
+  # 秘密情報・.env の検査
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+        stages: [pre-commit, pre-push]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+        stages: [pre-commit, pre-push]
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: Forbid committing .env files
+        entry: >-
+          .env files must not be committed
+          (use .env.sample / .env.example instead)
+        language: fail
+        files: '(^|/)\.env(\..+)?$'
+        exclude: '\.env\.(sample|example)$'
+        stages: [pre-commit, pre-push]
+
+  # lint / format（設定は各 application の pyproject.toml）
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        args: [--no-fix]
+        stages: [pre-commit, pre-push]
+      - id: ruff-format
+        args: [--check]
+        stages: [pre-commit, pre-push]
