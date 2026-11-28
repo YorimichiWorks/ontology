@@ -133,5 +133,27 @@
 ## 強制検査
 
 - `commit-msg` フック（[scripts/check_commit_msg.py](scripts/check_commit_msg.py)）が、形式に違反したコミットを拒否する。
+- `pre-commit` フック（[scripts/check_branch_name.py](scripts/check_branch_name.py)）が、ブランチ名の形式違反と `main` への直接コミットを拒否する。
 - clone 後に一度 `pre-commit install` を実行する（`.pre-commit-config.yaml` の設定で `commit-msg` も登録される）。
 - `--no-verify` でフックを回避しない。
+
+# ブランチ運用
+
+## 命名規則
+
+```
+<type>/<short-description>
+```
+
+- `type` はコミットと同じもの（`feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`build`、`ci`、`chore`、`revert`）を使う。
+- `short-description` は英語の小文字、数字、ハイフン区切り（kebab-case）で、3〜5語程度にする。`_` や大文字は使わない。
+- scope は含めない。
+- 課題番号がある場合は説明の先頭に付ける（例: `fix/123-empty-ttl`）。
+- 例: `feat/add-search-tool`、`fix/empty-projects-ttl`、`docs/conventional-commits`
+
+## 運用
+
+- ブランチは `main` から切り、1ブランチは1つの目的にする。
+- `main` へ直接コミットしない。必ず PR 経由で取り込む。
+- マージしたブランチは削除する。
+- 上記は `pre-commit` フックで強制する（`--no-verify` で回避しない）。
