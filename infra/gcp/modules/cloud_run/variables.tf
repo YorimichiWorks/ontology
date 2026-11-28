@@ -35,3 +35,15 @@ variable "allow_unauthenticated" {
   type        = bool
   default     = false
 }
+
+variable "ingress" {
+  description = "受け付ける通信の経路。既定は内部とロードバランサ経由のみ"
+  type        = string
+  default     = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+}
+
+variable "secret_env" {
+  description = "環境変数名と Secret Manager のシークレット ID の対応"
+  type        = map(string)
+  default     = {}
+}
