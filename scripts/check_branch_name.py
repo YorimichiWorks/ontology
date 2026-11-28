@@ -1,11 +1,10 @@
 """ブランチ名の形式と、保護ブランチへの直接コミットを検査する。"""
+
 import re
 import subprocess
 import sys
 
-TYPES = (
-    "feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
-)
+TYPES = "feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
 BRANCH_PATTERN = re.compile(rf"^(?:{TYPES})/[a-z0-9]+(?:-[a-z0-9]+)*$")
 PROTECTED_BRANCHES = ("main", "master")
 
