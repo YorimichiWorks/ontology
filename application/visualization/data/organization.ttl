@@ -1,0 +1,9 @@
+@prefix ex: <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Person a rdfs:Class ; rdfs:label "Person" .
+ex:Company a rdfs:Class ; rdfs:label "Company" .
+
+ex:alice a ex:Person ; rdfs:label "Alice" ; ex:worksFor ex:acme .
+ex:bob a ex:Person ; rdfs:label "Bob" ; ex:worksFor ex:acme ; ex:knows ex:alice .
+ex:acme a ex:Company ; rdfs:label "Acme Inc." .

@@ -17,9 +17,18 @@ htmlcov/
 .env
 .env.*
 !.env.example
+!.env.sample
 
 # IDE / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+*.auto.tfvars
+crash.log
