@@ -1,7 +1,7 @@
 resource "google_compute_security_policy" "backend" {
   name = var.name
 
-  # WAF ルール。誤検知を確認するまではプレビュー(ログのみ)で動かす。
+  # WAF ルール。waf_preview が true の場合は遮断せず記録のみにする。
   dynamic "rule" {
     for_each = {
       1000 = "sqli-v33-stable"
