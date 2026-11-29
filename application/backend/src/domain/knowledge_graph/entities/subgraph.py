@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from app.domain.knowledge_graph.entities.node import Node
-from app.domain.knowledge_graph.entities.relationship import Relationship
+from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.relationship import Relationship
 
 
 @dataclass(frozen=True)

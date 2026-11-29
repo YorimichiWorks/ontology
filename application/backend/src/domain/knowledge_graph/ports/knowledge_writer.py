@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-from app.domain.knowledge_graph.entities.note import Note
-from app.domain.knowledge_graph.entities.source import Source
+from domain.knowledge_graph.entities.note import Note
+from domain.knowledge_graph.entities.source import Source
 
 
 class KnowledgeWriter(Protocol):

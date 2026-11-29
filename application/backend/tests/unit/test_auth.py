@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastmcp.server.auth import AccessToken, AuthContext
 
-from app.core.auth import build_auth, build_firestore_store
-from app.core.config import Settings
-from app.presentation.mcp.access import allow_emails
+from core.auth import build_auth, build_firestore_store
+from core.config import Settings
+from presentation.mcp.access import allow_emails
 
 
 def _context(email: str, verified: object) -> AuthContext:

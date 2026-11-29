@@ -4,9 +4,9 @@ from typing import Any
 
 import yaml
 
-from app.domain.knowledge_graph.entities.note import Note, Reference
-from app.domain.knowledge_graph.entities.source import Source
-from app.domain.knowledge_graph.errors import InvalidKnowledgeError
+from domain.knowledge_graph.entities.note import Note, Reference
+from domain.knowledge_graph.entities.source import Source
+from domain.knowledge_graph.errors import InvalidKnowledgeError
 
 
 class YamlKnowledgeLoader:

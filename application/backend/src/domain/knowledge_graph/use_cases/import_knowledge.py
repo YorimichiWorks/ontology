@@ -1,10 +1,10 @@
 from collections import Counter
 
-from app.domain.knowledge_graph.entities.note import Note
-from app.domain.knowledge_graph.entities.source import Source
-from app.domain.knowledge_graph.errors import InvalidKnowledgeError
-from app.domain.knowledge_graph.ports.knowledge_loader import KnowledgeLoader
-from app.domain.knowledge_graph.ports.knowledge_writer import KnowledgeWriter
+from domain.knowledge_graph.entities.note import Note
+from domain.knowledge_graph.entities.source import Source
+from domain.knowledge_graph.errors import InvalidKnowledgeError
+from domain.knowledge_graph.ports.knowledge_loader import KnowledgeLoader
+from domain.knowledge_graph.ports.knowledge_writer import KnowledgeWriter
 
 
 class ImportKnowledge:

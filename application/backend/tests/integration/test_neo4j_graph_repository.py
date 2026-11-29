@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 from neo4j import GraphDatabase
 
-from app.domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
-from app.domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
-from app.infrastructure.neo4j_graph_repository import Neo4jGraphRepository
-from app.infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
+from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
+from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 SAMPLE_DIR = Path(__file__).parents[2] / "data" / "sample"
 

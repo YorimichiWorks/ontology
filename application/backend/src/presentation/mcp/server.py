@@ -6,10 +6,10 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import AuthMiddleware
 
-from app.core.container import Container
-from app.domain.knowledge_graph.entities.subgraph import Subgraph
-from app.domain.knowledge_graph.errors import GraphUnavailableError, InvalidSearchError
-from app.presentation.mcp.access import allow_emails
+from core.container import Container
+from domain.knowledge_graph.entities.subgraph import Subgraph
+from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSearchError
+from presentation.mcp.access import allow_emails
 
 logger = logging.getLogger(__name__)
 
