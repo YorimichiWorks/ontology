@@ -84,7 +84,7 @@ module "load_balancer" {
   name                   = "ontology-backend"
   region                 = var.region
   domain_name            = var.domain_name
-  dns_zone_name          = "ontology"
+  dns_zone_name          = "yorimichiworks-com"
   cloud_run_service_name = module.backend.name
   security_policy_id     = module.cloud_armor.id
 
