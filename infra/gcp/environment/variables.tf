@@ -40,6 +40,23 @@ variable "allowed_emails" {
   }
 }
 
+variable "neo4j_uri" {
+  description = "AuraDB の接続 URI(neo4j+s://...)"
+  type        = string
+}
+
+variable "neo4j_username" {
+  description = "Neo4j のユーザー名"
+  type        = string
+  default     = "neo4j"
+}
+
+variable "neo4j_database" {
+  description = "Neo4j のデータベース名"
+  type        = string
+  default     = "neo4j"
+}
+
 variable "rate_limit_per_minute" {
   description = "接続元 IP ごとの1分あたりの上限リクエスト数"
   type        = number

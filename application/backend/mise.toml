@@ -27,6 +27,10 @@ run = "ruff format --check ."
 description = "Run tests"
 run = "uv run --locked pytest"
 
+[tasks.import]
+description = "Import knowledge YAML into Neo4j (usage: mise run import -- <dir>)"
+run = "uv run --locked python -m app.presentation.cli.import_knowledge"
+
 [tasks.check]
 description = "Run lint and format check (for CI)"
 depends = ["lint", "format:check"]

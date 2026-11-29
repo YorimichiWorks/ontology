@@ -31,10 +31,12 @@ cp terraform.tfvars.example terraform.tfvars   # 値を編集
 terraform init -backend-config="bucket=<PROJECT_ID>-tfstate"
 
 # 先にシークレットの入れ物を作る
-terraform apply -target=module.auth.google_secret_manager_secret.backend
+terraform apply \
+  -target=module.auth.google_secret_manager_secret.backend \
+  -target=google_secret_manager_secret.neo4j_password
 ```
 
-続けて「OAuth の設定」でシークレットを登録してから、全体を適用する。
+続けて「OAuth の設定」と「Neo4j の設定」でシークレットを登録してから、全体を適用する。
 
 ```bash
 terraform plan
@@ -65,6 +67,20 @@ openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' |
 ```
 
 MCP クライアントには `https://<ドメイン>/mcp` を登録する。
+
+## Neo4j の設定
+
+1. [Neo4j Aura](https://console.neo4j.io/) で AuraDB のインスタンスを作り、接続情報を控える。
+2. `terraform.tfvars` の `neo4j_uri`、`neo4j_username`、`neo4j_database` に設定する。
+3. パスワードを登録する。
+
+```bash
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add ontology-neo4j-password --data-file=-
+```
+
+データの投入は、リポジトリの `README.md` を参照する。
+既存の環境に追加する場合は、シークレットの登録と `terraform apply` を済ませてからデプロイする。
 
 ## ドメインの設定
 
@@ -166,5 +182,6 @@ gcloud run services update-traffic ontology-backend \
 - 認証は Google の OAuth。`allowed_emails` の利用者だけがツールを使える。
 - シークレットを更新した場合は、Cloud Run の新しいリビジョンをデプロイする。
 - WAF ルールは該当する通信を遮断する。正常な通信が 403 になる場合はログを確認し、原因の調査中は `waf_preview = true`(記録のみ)にする。
+- AuraDB の無料枠は、利用がない期間が続くと一時停止する。Aura のコンソールから再開する。
 - ALB、Cloud Armor、Cloud DNS はアクセスがなくても費用がかかる。
 - `.terraform.lock.hcl` はコミットする。`terraform.tfvars` と state はコミットしない。

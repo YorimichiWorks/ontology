@@ -6,3 +6,7 @@ google_client_id = "000000000000-xxxx.apps.googleusercontent.com"
 allowed_emails   = ["you@example.com"]
 
 github_repository = "owner/ontology"
+
+neo4j_uri      = "neo4j+s://xxxxxxxx.databases.neo4j.io"
+neo4j_username = "neo4j"
+neo4j_database = "neo4j"

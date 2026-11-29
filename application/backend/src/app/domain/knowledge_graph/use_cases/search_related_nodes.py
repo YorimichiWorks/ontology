@@ -1,0 +1,50 @@
+from app.domain.knowledge_graph.entities.node import Node
+from app.domain.knowledge_graph.entities.subgraph import Subgraph
+from app.domain.knowledge_graph.errors import InvalidSearchError
+from app.domain.knowledge_graph.ports.graph_repository import GraphRepository
+
+MAX_HOPS = 3
+MAX_START_NODES = 20
+MAX_NODES = 100
+
+
+class SearchRelatedNodes:
+    def __init__(self, repository: GraphRepository) -> None:
+        self._repository = repository
+
+    def execute(self, name: str, hops: int = 1) -> Subgraph:
+        keyword = name.strip()
+        if not keyword:
+            raise InvalidSearchError("name must not be blank")
+        if not 1 <= hops <= MAX_HOPS:
+            raise InvalidSearchError(f"hops must be between 1 and {MAX_HOPS}")
+
+        # 打ち切りの有無を知るため、上限より1件多く取得する。
+        matched = self._repository.find_by_name(keyword, MAX_START_NODES + 1)
+        truncated = len(matched) > MAX_START_NODES
+        start_nodes = matched[:MAX_START_NODES]
+        nodes = {node.key: node for node in start_nodes}
+
+        frontier = list(nodes)
+        for _ in range(hops):
+            if not frontier:
+                break
+            remaining = MAX_NODES - len(nodes)
+            neighbors = self._repository.find_neighbors(frontier, list(nodes), remaining + 1)
+            truncated = truncated or len(neighbors) > remaining
+            added = neighbors[:remaining]
+            nodes.update({node.key: node for node in added})
+            frontier = [node.key for node in added]
+
+        relationships = self._repository.find_relationships(list(nodes)) if nodes else []
+        return Subgraph(
+            start_keys=tuple(node.key for node in start_nodes),
+            nodes=tuple(_hide_source_body(node) for node in nodes.values()),
+            relationships=tuple(relationships),
+            truncated=truncated,
+        )
+
+
+def _hide_source_body(node: Node) -> Node:
+    """資料の原文は長いため、検索結果に含めない。"""
+    return node.without_property("body") if "Source" in node.labels else node

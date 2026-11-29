@@ -7,22 +7,50 @@
 ```
 application/
 └── backend/
-    ├── mise.toml          # ツール・タスク定義
-    ├── pyproject.toml     # プロジェクト・Ruff設定
+    ├── mise.toml            # ツール・タスク定義
+    ├── pyproject.toml       # プロジェクト・Ruff設定
+    ├── data/sample/         # ナレッジの仮データ (YAML)
     ├── src/app/
-    │   ├── main.py        # エントリーポイント
-    │   ├── api/           # API層
-    │   ├── core/          # 設定など共通基盤 (config.py)
-    │   ├── domain/
-    │   │   ├── entities/  # エンティティ
-    │   │   └── usecases/  # ユースケース
-    │   └── infrastructure/# 外部依存の実装
+    │   ├── main.py          # MCP サーバーのエントリーポイント
+    │   ├── core/            # 設定と依存関係の組み立て
+    │   ├── domain/knowledge_graph/  # エンティティ、ユースケース、ポート
+    │   ├── infrastructure/  # Neo4j、YAML の実装
+    │   └── presentation/    # MCP ツール、投入コマンド
     └── tests/
-        ├── unit/          # ユニットテスト
-        └── integration/   # 結合テスト
+        ├── unit/            # ユニットテスト
+        └── integration/     # 結合テスト (Neo4j が必要)
 ```
 
 ドメイン層を中心としたレイヤードアーキテクチャを採用しています。
+
+## ナレッジグラフ
+
+個人や本の知識を Neo4j に蓄積し、MCP ツールで検索します。
+
+```
+(Note)-[:REFERENCES {location}]->(Source)
+(Note)-[:TAGGED]->(Tag)
+(Note)-[:RELATED_TO]->(Note)
+```
+
+### MCP ツール
+
+`search_graph(name, hops=1)`: `name` を名前に含むノード(大文字と小文字は区別しない)と、
+そこから `hops` ホップ(1〜3)以内のノード、その間のリレーションを返します。
+起点は20件、ノード全体は100件が上限です。資料の原文は返しません。
+
+### データの投入
+
+原本は YAML です。1ファイルに1件を書き、`sources/` と `notes/` に置きます。
+形式は `application/backend/data/sample/` を参照してください。
+接続先は `.env`(`.env.sample` 参照)に設定し、`application/backend` で実行します。
+
+```bash
+mise run import -- data/sample
+```
+
+- 再実行しても重複しません。ノートの参照、タグ、関連は YAML の内容に置き換わります。
+- YAML ファイルを削除しても、Neo4j のノードは削除されません。使われなくなったタグも残ります。
 
 ## 必要環境
 
@@ -47,6 +75,8 @@ mise install
 | `mise run lint:fix` | lint + 安全な自動修正 |
 | `mise run format` | Ruff によるフォーマット |
 | `mise run format:check` | フォーマットチェックのみ |
+| `mise run test` | テスト |
+| `mise run import -- <dir>` | ナレッジを Neo4j に投入 |
 | `mise run check` | lint とフォーマットチェック（CI用） |
 
 ## コーディング規約
@@ -54,3 +84,14 @@ mise install
 - 行長: 100 文字
 - Ruff ルール: E, W, F, I, B, UP, SIM
 - クォート: ダブルクォート
+
+## 結合テスト
+
+空の Neo4j を用意して実行します。テストはデータを全件削除するため、本番の接続先は指定しないでください。
+
+```bash
+docker run --rm -d --name neo4j-test -p 127.0.0.1:7687:7687 \
+  -e NEO4J_AUTH=neo4j/test-password neo4j:5
+NEO4J_TEST_URI=bolt://localhost:7687 NEO4J_TEST_PASSWORD=test-password mise run test
+docker stop neo4j-test
+```
