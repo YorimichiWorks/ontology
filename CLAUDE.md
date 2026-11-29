@@ -133,7 +133,7 @@
 ## 強制検査
 
 - `commit-msg` フック（[scripts/check_commit_msg.py](scripts/check_commit_msg.py)）が、形式に違反したコミットを拒否する。
-- `pre-commit` フック（[scripts/check_branch_name.py](scripts/check_branch_name.py)）が、ブランチ名の形式違反と `main` への直接コミットを拒否する。
+- `pre-commit` フック（[scripts/check_protected_branch.py](scripts/check_protected_branch.py)）が、`main` への直接コミットを拒否する。
 - clone 後に一度 `pre-commit install` を実行する（`.pre-commit-config.yaml` の設定で `commit-msg` も登録される）。
 - `--no-verify` でフックを回避しない。
 
@@ -156,5 +156,5 @@
 - ブランチは `main` から切り、1ブランチは1つの目的にする。
 - `main` へ直接コミットしない。必ず PR 経由で取り込む。
 - マージしたブランチは削除する。
-- 上記は `pre-commit` フックで強制する（`--no-verify` で回避しない）。
+- `main` への直接コミット禁止は `pre-commit` フックで強制する（`--no-verify` で回避しない）。ブランチ名は検査しない。
 - 新しい変更を始めるときは、ファイルを編集する前に最新の `main` を pull し、そこからブランチを切る（`git switch main && git pull --ff-only && git switch -c <type>/<short-description>`）。
