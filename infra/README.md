@@ -68,13 +68,64 @@ MCP クライアントには `https://<ドメイン>/mcp` を登録する。
 
 ## ドメインの設定
 
+1つのドメインに対して、使う Cloud DNS ゾーンは1つにする。
+ドメインが参照しないゾーンに A レコードがあると、名前解決できず、
+証明書が `FAILED_NOT_VISIBLE` になる。
+
+ゾーン名は `gcp/environment/main.tf` の `dns_zone_name` で指定する。
+ドメインの取得方法に応じて、次のどちらかを行う。
+
+### Cloud DNS ゾーンがまだない場合
+
 1. 取得したいドメインを決め、`domain_name` に設定して `terraform apply` する。
 2. ドメインを購入する(Cloud Domains や各レジストラ。有料)。
+   Cloud Domains では、DNS に Terraform が作成したゾーンを選び、
+   新しいゾーンを作らない。
 3. ネームサーバーに `terraform output dns_name_servers` の値を設定する。
 4. DNSSEC を有効にするため、Cloud DNS ゾーンの DS レコードをレジストラに登録する。
-5. 証明書が `ACTIVE` になるまで待つ(反映後、数十分以上かかることがある)。
+
+### ドメインの購入時にゾーンが作られている場合
+
+レジストラの設定は変えず、作成済みのゾーンを Terraform に取り込む。
+
+1. ゾーン名を確認し、`dns_zone_name` に設定する。
+
+   ```bash
+   gcloud dns managed-zones list
+   ```
+
+2. `domain_name` を設定し、`terraform apply` の前にゾーンを取り込む。
+
+   ```bash
+   terraform import \
+     module.load_balancer.google_dns_managed_zone.main <ゾーン名>
+   ```
+
+   Terraform が別のゾーンを作成済みの場合は、先に state から外す。
+   外したゾーンは GCP に残るため、疎通確認の後に削除する。
+
+   ```bash
+   terraform state rm module.load_balancer.google_dns_record_set.backend
+   terraform state rm module.load_balancer.google_dns_managed_zone.main
+   ```
+
+3. `terraform plan` でゾーンの削除や再作成がないことを確認して、
+   `terraform apply` する。
+
+不要になったゾーンは、追加したレコードを消してから削除する。
 
 ```bash
+gcloud dns record-sets delete <ドメイン>. --type=A --zone=<不要なゾーン名>
+gcloud dns managed-zones delete <不要なゾーン名>
+```
+
+### 反映の確認
+
+`dig` がロードバランサの IP アドレスを返し、証明書が `ACTIVE` になるまで待つ
+(反映後、数十分以上かかることがある)。
+
+```bash
+dig +short <ドメイン>
 gcloud compute ssl-certificates list
 ```
 
