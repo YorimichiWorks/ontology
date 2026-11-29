@@ -1,0 +1,92 @@
+name: Terraform
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Terraform operation
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-ontology
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/gcp/environment
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_TERRAFORM_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+      - name: Initialize
+        env:
+          STATE_BUCKET: ${{ vars.GCP_TERRAFORM_STATE_BUCKET }}
+        run: |
+          : "${STATE_BUCKET:?Set GCP_TERRAFORM_STATE_BUCKET to the existing state bucket name}"
+          terraform init -no-color -lockfile=readonly -backend-config="bucket=${STATE_BUCKET}"
+      - name: Plan and optionally apply
+        env:
+          OPERATION: ${{ inputs.operation }}
+          TERRAFORM_TFVARS_JSON: ${{ secrets.TERRAFORM_TFVARS_JSON }}
+        run: |
+          umask 077
+          work_dir="$(mktemp -d "${RUNNER_TEMP}/terraform.XXXXXX")"
+          trap 'rm -rf "$work_dir"' EXIT
+          vars_file="$work_dir/terraform.tfvars.json"
+          plan_file="$work_dir/terraform.tfplan"
+
+          if ! jq -e 'type == "object"' >/dev/null 2>&1 <<< "$TERRAFORM_TFVARS_JSON" ||
+             [[ -z "$TERRAFORM_TFVARS_JSON" ]]; then
+            echo "::error::TERRAFORM_TFVARS_JSON must contain a JSON object."
+            exit 1
+          fi
+          printf '%s\n' "$TERRAFORM_TFVARS_JSON" > "$vars_file"
+          unset TERRAFORM_TFVARS_JSON
+
+          if ! terraform plan -no-color -lock-timeout=5m -var-file="$vars_file" \
+            -out="$plan_file" > "$work_dir/plan.log" 2>&1; then
+            echo "::error::Terraform plan failed. Reproduce locally for diagnostics because logs can contain sensitive values."
+            exit 1
+          fi
+
+          terraform show -json "$plan_file" 2>"$work_dir/show.log" |
+            jq -r '
+              [.resource_changes[]?.change.actions[]] as $actions |
+              "Terraform plan: \($actions | map(select(. == "create")) | length) to add, \($actions | map(select(. == "update")) | length) to change, \($actions | map(select(. == "delete")) | length) to destroy."
+            ' | tee -a "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$OPERATION" == apply ]]; then
+            if ! terraform apply -no-color -lock-timeout=5m "$plan_file" \
+              > "$work_dir/apply.log" 2>&1; then
+              echo "::error::Terraform apply failed. Check the current state with a local plan before retrying."
+              exit 1
+            fi
+            echo "Terraform apply completed." >> "$GITHUB_STEP_SUMMARY"
+          fi
