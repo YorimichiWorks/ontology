@@ -25,7 +25,7 @@ application/
 
 ## ナレッジグラフ
 
-個人や本の知識を Neo4j に蓄積し、MCP ツールで検索します。
+個人や本の知識を Neo4j に蓄積し、MCP ツールで検索・追加します。
 
 ```
 (Note)-[:REFERENCES {location}]->(Source)
@@ -39,9 +39,20 @@ application/
 そこから `hops` ホップ(1〜3)以内のノード、その間のリレーションを返します。
 起点は20件、ノード全体は100件が上限です。資料の原文は返しません。
 
+`add_source(title, kind, body, url?)`: 資料を追加し、採番した `id` を返します。
+
+`add_note(title, kind, body, references?, tags?, related_notes?)`: ノートを追加し、
+採番した `id` を返します。未登録のタグは作成します。
+
+- `references`(`source_id` と任意の `location`)と `related_notes` には、`search_graph` の
+  結果の `properties.id` を指定します。存在しない ID がある場合は追加しません。
+- 同じ種類で同じタイトルがある場合は追加せず、既存の ID をエラーで知らせます。
+  同時に実行した追加の重複は防ぎません。
+- 追加したデータは Neo4j にだけ保存し、YAML には書き出しません。
+
 ### データの投入
 
-原本は YAML です。1ファイルに1件を書き、`sources/` と `notes/` に置きます。
+まとめて投入するデータは YAML で管理します。1ファイルに1件を書き、`sources/` と `notes/` に置きます。
 形式は `application/backend/data/sample/` を参照してください。
 接続先は `.env`(`.env.sample` 参照)に設定し、`application/backend` で実行します。
 

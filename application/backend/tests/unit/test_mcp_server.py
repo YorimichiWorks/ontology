@@ -6,28 +6,44 @@ from fastmcp import Client
 
 from core.container import Container
 from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
-from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSearchError
+from domain.knowledge_graph.errors import (
+    DuplicateKnowledgeError,
+    GraphUnavailableError,
+    InvalidKnowledgeError,
+    InvalidSearchError,
+)
 from presentation.mcp.server import create_mcp_server
 
 
-def _call(use_case: MagicMock, arguments: dict):
-    server = create_mcp_server(Container(search_related_nodes=use_case))
+def _container(**use_cases: MagicMock) -> Container:
+    names = ("search_related_nodes", "create_source", "create_note")
+    return Container(**{name: use_cases.get(name, MagicMock()) for name in names})
+
+
+def _call(
+    use_case: MagicMock,
+    arguments: dict,
+    tool: str = "search_graph",
+    name: str = "search_related_nodes",
+):
+    server = create_mcp_server(_container(**{name: use_case}))
 
     async def call():
         async with Client(server) as client:
-            return await client.call_tool("search_graph", arguments, raise_on_error=False)
+            return await client.call_tool(tool, arguments, raise_on_error=False)
 
     return asyncio.run(call())
 
 
-def test_exposes_only_read_only_search_tool():
-    server = create_mcp_server(Container(search_related_nodes=MagicMock()))
+def test_marks_only_search_tool_as_read_only():
+    server = create_mcp_server(_container())
 
     tools = asyncio.run(server.list_tools())
 
     hints = {tool.name: tool.annotations.read_only_hint for tool in tools}
-    assert hints == {"search_graph": True}
+    assert hints == {"search_graph": True, "add_source": False, "add_note": False}
 
 
 def test_converts_subgraph_to_response():
@@ -62,6 +78,73 @@ def test_converts_errors_to_tool_errors(error, message):
     use_case.execute.side_effect = error
 
     result = _call(use_case, {"name": "x"})
+
+    assert result.is_error
+    assert message in result.content[0].text
+    assert "secret detail" not in result.content[0].text
+
+
+def test_passes_source_input_to_use_case():
+    use_case = MagicMock()
+    use_case.execute.return_value = "source-1"
+
+    result = _call(
+        use_case,
+        {"title": "本", "kind": "本", "body": "原文"},
+        tool="add_source",
+        name="create_source",
+    )
+
+    use_case.execute.assert_called_once_with("本", "本", "原文", None)
+    assert result.structured_content == {"id": "source-1"}
+
+
+def test_converts_note_input_for_use_case():
+    use_case = MagicMock()
+    use_case.execute.return_value = "note-1"
+
+    result = _call(
+        use_case,
+        {
+            "title": "題",
+            "kind": "主張",
+            "body": "本文",
+            "references": [{"source_id": "book-001", "location": "第1章"}],
+            "tags": ["睡眠"],
+        },
+        tool="add_note",
+        name="create_note",
+    )
+
+    use_case.execute.assert_called_once_with(
+        "題",
+        "主張",
+        "本文",
+        references=[Reference("book-001", "第1章")],
+        tags=["睡眠"],
+        related_notes=[],
+    )
+    assert result.structured_content == {"id": "note-1"}
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (InvalidKnowledgeError("Unknown source: x"), "Unknown source: x"),
+        (DuplicateKnowledgeError("note-001"), "既存の ID: note-001"),
+        (GraphUnavailableError("secret detail"), "接続できません"),
+    ],
+)
+def test_converts_creation_errors_to_tool_errors(error, message):
+    use_case = MagicMock()
+    use_case.execute.side_effect = error
+
+    result = _call(
+        use_case,
+        {"title": "題", "kind": "主張", "body": "本文"},
+        tool="add_note",
+        name="create_note",
+    )
 
     assert result.is_error
     assert message in result.content[0].text
