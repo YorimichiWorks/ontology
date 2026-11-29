@@ -106,6 +106,7 @@ jobs:
     environment: terraform-apply
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       id-token: write
     defaults:
@@ -116,6 +117,15 @@ jobs:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
     steps:
+      - name: Verify deployment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state == "approved" and any(.environments[]; .name == "terraform-apply"))' >/dev/null; then
+            echo "::error::No approval was recorded for terraform-apply. Configure Required reviewers and start a new run."
+            exit 1
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
