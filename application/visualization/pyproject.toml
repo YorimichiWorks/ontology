@@ -2,7 +2,7 @@
 name = "ontology-visualization"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = ["rdflib>=7.0", "pyvis>=0.3.2"]
+dependencies = ["rdflib>=7.6.0", "pyvis>=0.3.2"]
 
 [tool.ruff]
 line-length = 100
