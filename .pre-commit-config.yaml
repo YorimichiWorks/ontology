@@ -7,9 +7,9 @@ repos:
         entry: python3 scripts/check_commit_msg.py
         language: system
         stages: [commit-msg]
-      - id: branch-name
-        name: Branch name check
-        entry: python3 scripts/check_branch_name.py
+      - id: protected-branch
+        name: Protected branch check
+        entry: python3 scripts/check_protected_branch.py
         language: system
         stages: [pre-commit]
         always_run: true
