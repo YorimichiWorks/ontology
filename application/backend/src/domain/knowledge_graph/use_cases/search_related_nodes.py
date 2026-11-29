@@ -1,7 +1,7 @@
-from app.domain.knowledge_graph.entities.node import Node
-from app.domain.knowledge_graph.entities.subgraph import Subgraph
-from app.domain.knowledge_graph.errors import InvalidSearchError
-from app.domain.knowledge_graph.ports.graph_repository import GraphRepository
+from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.subgraph import Subgraph
+from domain.knowledge_graph.errors import InvalidSearchError
+from domain.knowledge_graph.ports.graph_repository import GraphRepository
 
 MAX_HOPS = 3
 MAX_START_NODES = 20

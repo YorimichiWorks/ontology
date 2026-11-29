@@ -3,10 +3,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.domain.knowledge_graph.entities.note import Note, Reference
-from app.domain.knowledge_graph.errors import InvalidKnowledgeError
-from app.domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
-from app.infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
+from domain.knowledge_graph.entities.note import Note, Reference
+from domain.knowledge_graph.errors import InvalidKnowledgeError
+from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 SAMPLE_DIR = Path(__file__).parents[3] / "data" / "sample"
 

@@ -4,11 +4,11 @@ from unittest.mock import MagicMock
 import pytest
 from fastmcp import Client
 
-from app.core.container import Container
-from app.domain.knowledge_graph.entities.node import Node
-from app.domain.knowledge_graph.entities.subgraph import Subgraph
-from app.domain.knowledge_graph.errors import GraphUnavailableError, InvalidSearchError
-from app.presentation.mcp.server import create_mcp_server
+from core.container import Container
+from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.subgraph import Subgraph
+from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSearchError
+from presentation.mcp.server import create_mcp_server
 
 
 def _call(use_case: MagicMock, arguments: dict):

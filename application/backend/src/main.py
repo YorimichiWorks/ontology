@@ -1,7 +1,7 @@
-from app.core.auth import build_auth
-from app.core.config import get_settings
-from app.core.container import build_container
-from app.presentation.mcp.server import create_mcp_server
+from core.auth import build_auth
+from core.config import get_settings
+from core.container import build_container
+from presentation.mcp.server import create_mcp_server
 
 
 def main() -> None:

@@ -15,4 +15,4 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH=/app/src \
     PYTHONUNBUFFERED=1
 USER app
-CMD ["python", "-m", "app.main"]
+CMD ["python", "-m", "main"]

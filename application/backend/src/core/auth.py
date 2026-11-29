@@ -7,7 +7,7 @@ from key_value.aio.stores.firestore import (
 )
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
-from app.core.config import Settings
+from core.config import Settings
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 

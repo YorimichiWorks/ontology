@@ -1,8 +1,8 @@
 import pytest
 from fakes import InMemoryGraphRepository, link, node
 
-from app.domain.knowledge_graph.errors import InvalidSearchError
-from app.domain.knowledge_graph.use_cases.search_related_nodes import (
+from domain.knowledge_graph.errors import InvalidSearchError
+from domain.knowledge_graph.use_cases.search_related_nodes import (
     MAX_NODES,
     MAX_START_NODES,
     SearchRelatedNodes,

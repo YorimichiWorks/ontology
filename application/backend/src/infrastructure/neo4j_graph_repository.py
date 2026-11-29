@@ -5,11 +5,11 @@ from typing import Any, LiteralString
 from neo4j import Driver, ManagedTransaction, Query, Record, RoutingControl
 from neo4j.exceptions import DriverError, Neo4jError
 
-from app.domain.knowledge_graph.entities.node import Node
-from app.domain.knowledge_graph.entities.note import Note
-from app.domain.knowledge_graph.entities.relationship import Relationship
-from app.domain.knowledge_graph.entities.source import Source
-from app.domain.knowledge_graph.errors import GraphUnavailableError
+from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.note import Note
+from domain.knowledge_graph.entities.relationship import Relationship
+from domain.knowledge_graph.entities.source import Source
+from domain.knowledge_graph.errors import GraphUnavailableError
 
 _QUERY_TIMEOUT_SECONDS = 20
 

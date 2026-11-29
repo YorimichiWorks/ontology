@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from app.domain.knowledge_graph.errors import InvalidKnowledgeError
+from domain.knowledge_graph.errors import InvalidKnowledgeError
 
 
 @dataclass(frozen=True)

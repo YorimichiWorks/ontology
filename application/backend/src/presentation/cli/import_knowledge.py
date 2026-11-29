@@ -2,9 +2,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from app.core.config import get_settings
-from app.core.container import build_import_knowledge, build_neo4j_driver
-from app.domain.knowledge_graph.errors import GraphUnavailableError, InvalidKnowledgeError
+from core.config import get_settings
+from core.container import build_import_knowledge, build_neo4j_driver
+from domain.knowledge_graph.errors import GraphUnavailableError, InvalidKnowledgeError
 
 
 def main(argv: list[str] | None = None) -> int:

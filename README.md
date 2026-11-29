@@ -10,7 +10,7 @@ application/
     ├── mise.toml            # ツール・タスク定義
     ├── pyproject.toml       # プロジェクト・Ruff設定
     ├── data/sample/         # ナレッジの仮データ (YAML)
-    ├── src/app/
+    ├── src/
     │   ├── main.py          # MCP サーバーのエントリーポイント
     │   ├── core/            # 設定と依存関係の組み立て
     │   ├── domain/knowledge_graph/  # エンティティ、ユースケース、ポート
