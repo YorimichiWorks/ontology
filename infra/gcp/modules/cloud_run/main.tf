@@ -4,15 +4,27 @@ resource "google_cloud_run_v2_service" "this" {
   ingress  = var.ingress
 
   template {
-    service_account = var.service_account
+    service_account                  = var.service_account
+    max_instance_request_concurrency = 10
+    timeout                          = "60s"
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 2
+      max_instance_count = 1
     }
 
     containers {
       image = var.image
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+        # CPU はリクエスト処理中のみ割り当て、起動時は一時的に増やす。
+        cpu_idle          = true
+        startup_cpu_boost = true
+      }
 
       ports {
         container_port = var.container_port
