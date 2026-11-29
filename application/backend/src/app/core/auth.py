@@ -1,11 +1,25 @@
 from cryptography.fernet import Fernet
 from fastmcp.server.auth.providers.google import GoogleProvider
-from key_value.aio.stores.firestore import FirestoreStore
+from key_value.aio.stores.firestore import (
+    FirestoreStore,
+    FirestoreV1CollectionSanitizationStrategy,
+    FirestoreV1KeySanitizationStrategy,
+)
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
 from app.core.config import Settings
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def build_firestore_store(database: str) -> FirestoreStore:
+    """Firestore の ID に使えない文字を含むキーも保存できるストアを作る。"""
+    # CIMD のクライアント ID は URL のため、"/" を変換しないと保存・取得に失敗する。
+    return FirestoreStore(
+        database=database,
+        key_sanitization_strategy=FirestoreV1KeySanitizationStrategy(),
+        collection_sanitization_strategy=FirestoreV1CollectionSanitizationStrategy(),
+    )
 
 
 def build_auth(settings: Settings) -> GoogleProvider | None:
@@ -29,7 +43,7 @@ def build_auth(settings: Settings) -> GoogleProvider | None:
 
     # Cloud Run のインスタンスは入れ替わるため、登録情報とトークンは Firestore に置く。
     storage = FernetEncryptionWrapper(
-        FirestoreStore(database=settings.firestore_database),
+        build_firestore_store(settings.firestore_database),
         fernet=Fernet(settings.auth_storage_key.get_secret_value()),
     )
     return GoogleProvider(

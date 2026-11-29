@@ -1,7 +1,10 @@
+import asyncio
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 from fastmcp.server.auth import AccessToken, AuthContext
 
-from app.core.auth import build_auth
+from app.core.auth import build_auth, build_firestore_store
 from app.core.config import Settings
 from app.presentation.mcp.access import allow_emails
 
@@ -48,3 +51,27 @@ def test_build_auth_rejects_no_auth_on_public_host():
 def test_build_auth_rejects_partial_settings():
     with pytest.raises(ValueError, match="GOOGLE_CLIENT_SECRET"):
         build_auth(Settings(_env_file=None, google_client_id="id"))
+
+
+@pytest.mark.parametrize(
+    ("key", "unchanged"),
+    [
+        ("https://chatgpt.com/oauth/client.json", False),
+        ("0b8f6c1e-1111-2222-3333-444455556666", True),
+    ],
+)
+def test_firestore_store_uses_valid_document_id(monkeypatch, key, unchanged):
+    client = MagicMock()
+    document = client.collection.return_value.document
+    document.return_value.get = AsyncMock(
+        return_value=MagicMock(to_dict=MagicMock(return_value=None))
+    )
+    monkeypatch.setattr("google.cloud.firestore.AsyncClient", lambda **_: client)
+    store = build_firestore_store("db")
+
+    asyncio.run(store.get(key=key, collection="mcp-oauth-proxy-clients"))
+
+    document_id = document.call_args.args[0]
+    assert "/" not in document_id
+    assert (document_id == key) is unchanged
+    client.collection.assert_called_with("mcp-oauth-proxy-clients")
