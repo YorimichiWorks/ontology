@@ -165,6 +165,6 @@ gcloud run services update-traffic ontology-backend \
 - Cloud Run はロードバランサと内部からの通信のみ受け付ける。`run.app` の URL からは直接アクセスできない。
 - 認証は Google の OAuth。`allowed_emails` の利用者だけがツールを使える。
 - シークレットを更新した場合は、Cloud Run の新しいリビジョンをデプロイする。
-- WAF ルールは初期状態では記録のみ。ログで誤検知がないことを確認してから `waf_preview = false` にする。
+- WAF ルールは該当する通信を遮断する。正常な通信が 403 になる場合はログを確認し、原因の調査中は `waf_preview = true`(記録のみ)にする。
 - ALB、Cloud Armor、Cloud DNS はアクセスがなくても費用がかかる。
 - `.terraform.lock.hcl` はコミットする。`terraform.tfvars` と state はコミットしない。
