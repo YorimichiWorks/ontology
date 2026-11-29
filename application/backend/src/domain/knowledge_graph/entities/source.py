@@ -12,5 +12,6 @@ class Source:
     url: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.id.strip() or not self.title.strip():
-            raise InvalidKnowledgeError("Source requires id and title")
+        required = (self.id, self.title, self.kind, self.body)
+        if any(not value.strip() for value in required):
+            raise InvalidKnowledgeError("Source requires id, title, kind and body")

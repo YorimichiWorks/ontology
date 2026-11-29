@@ -20,8 +20,9 @@ class Note:
     related_notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.id.strip() or not self.title.strip():
-            raise InvalidKnowledgeError("Note requires id and title")
+        required = (self.id, self.title, self.kind, self.body)
+        if any(not value.strip() for value in required):
+            raise InvalidKnowledgeError("Note requires id, title, kind and body")
         if any(not tag.strip() for tag in self.tags):
             raise InvalidKnowledgeError(f"{self.id}: tag must not be blank")
         if self.id in self.related_notes:

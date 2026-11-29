@@ -6,6 +6,10 @@ from pathlib import Path
 import pytest
 from neo4j import GraphDatabase
 
+from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.errors import DuplicateKnowledgeError
+from domain.knowledge_graph.use_cases.create_note import CreateNote
+from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
@@ -68,3 +72,26 @@ def test_search_ignores_case(driver):
     nodes = Neo4jGraphRepository(driver, "neo4j").find_by_name("pyTH", 10)
 
     assert [node.properties["name"] for node in nodes] == ["Python"]
+
+
+def test_create_source_and_note(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    source_id = CreateSource(repository).execute("追加した本", "本", "原文")
+    create_note = CreateNote(repository)
+    first_id = create_note.execute("追加した一つ目", "主張", "本文", tags=["追加タグ"])
+    create_note.execute(
+        "追加した二つ目",
+        "主張",
+        "本文",
+        references=[Reference(source_id, "第1章")],
+        tags=["追加タグ"],
+        related_notes=[first_id],
+    )
+
+    # 資料1、ノート2、タグ1。TAGGED 2、REFERENCES 1、RELATED_TO 1。
+    assert _counts(driver) == (4, 4)
+    with pytest.raises(DuplicateKnowledgeError):
+        create_note.execute("追加した一つ目", "主張", "本文")
+    with pytest.raises(DuplicateKnowledgeError):
+        CreateSource(repository).execute("追加した本", "本", "原文")
+    assert _counts(driver) == (4, 4)

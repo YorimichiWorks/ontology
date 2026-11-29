@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict
 from typing import Any, LiteralString
 
@@ -43,6 +43,43 @@ _CONSTRAINTS = (
     "CREATE CONSTRAINT note_id IF NOT EXISTS FOR (n:Note) REQUIRE n.id IS UNIQUE",
     "CREATE CONSTRAINT tag_name IF NOT EXISTS FOR (n:Tag) REQUIRE n.name IS UNIQUE",
 )
+
+_FIND_SOURCE_ID = """
+MATCH (n:Source {name: $title})
+RETURN n.id AS id
+ORDER BY id
+LIMIT 1
+"""
+
+_FIND_NOTE_ID = """
+MATCH (n:Note {name: $title})
+RETURN n.id AS id
+ORDER BY id
+LIMIT 1
+"""
+
+_FIND_EXISTING_SOURCE_IDS = """
+MATCH (n:Source)
+WHERE n.id IN $ids
+RETURN n.id AS id
+"""
+
+_FIND_EXISTING_NOTE_IDS = """
+MATCH (n:Note)
+WHERE n.id IN $ids
+RETURN n.id AS id
+"""
+
+# 追加では既存のノードを上書きしないよう、MERGE ではなく CREATE を使う。
+_CREATE_SOURCE = """
+CREATE (s:Source)
+SET s = $row
+"""
+
+_CREATE_NOTE = """
+CREATE (n:Note)
+SET n = $row
+"""
 
 _SAVE_SOURCES = """
 UNWIND $rows AS row
@@ -105,12 +142,40 @@ class Neo4jGraphRepository:
         records = self._read(_FIND_RELATIONSHIPS, keys=list(keys))
         return [Relationship(**record.data()) for record in records]
 
+    def find_source_id(self, title: str) -> str | None:
+        records = self._read(_FIND_SOURCE_ID, title=title)
+        return records[0]["id"] if records else None
+
+    def find_note_id(self, title: str) -> str | None:
+        records = self._read(_FIND_NOTE_ID, title=title)
+        return records[0]["id"] if records else None
+
+    def find_existing_source_ids(self, ids: Collection[str]) -> set[str]:
+        return {record["id"] for record in self._read(_FIND_EXISTING_SOURCE_IDS, ids=list(ids))}
+
+    def find_existing_note_ids(self, ids: Collection[str]) -> set[str]:
+        return {record["id"] for record in self._read(_FIND_EXISTING_NOTE_IDS, ids=list(ids))}
+
+    def add_source(self, source: Source) -> None:
+        self._write(_create_source, source)
+
+    def add_note(self, note: Note) -> None:
+        self._write(_create_note, note)
+
     def save(self, sources: Sequence[Source], notes: Sequence[Note]) -> None:
+        self._write(_save_all, sources, notes)
+
+    def _write(self, work: Callable[..., None], *args: Any) -> None:
+        """一意制約を用意してから、work を1つのトランザクションで実行する。"""
         try:
             for constraint in _CONSTRAINTS:
                 self._driver.execute_query(constraint, database_=self._database)
-            with self._driver.session(database=self._database) as session:
-                session.execute_write(_save_all, sources, notes)
+            # 直後の読み取り(execute_query)に書き込みが反映されるようにする。
+            with self._driver.session(
+                database=self._database,
+                bookmark_manager=self._driver.execute_query_bookmark_manager,
+            ) as session:
+                session.execute_write(work, *args)
         except (Neo4jError, DriverError) as e:
             raise GraphUnavailableError("Failed to write to Neo4j") from e
 
@@ -135,15 +200,24 @@ def _to_node(record: Record) -> Node:
     )
 
 
+def _create_source(tx: ManagedTransaction, source: Source) -> None:
+    tx.run(_CREATE_SOURCE, row=_source_row(source))
+
+
+def _create_note(tx: ManagedTransaction, note: Note) -> None:
+    tx.run(_CREATE_NOTE, row=_note_row(note))
+    _save_note_relationships(tx, [note])
+
+
 def _save_all(tx: ManagedTransaction, sources: Sequence[Source], notes: Sequence[Note]) -> None:
-    """1つのトランザクションで保存する。YAML の title はノードの name にする。"""
-    source_rows = [_with_name(asdict(source)) for source in sources]
-    note_rows = [
-        _with_name({"id": n.id, "title": n.title, "kind": n.kind, "body": n.body}) for n in notes
-    ]
-    tx.run(_SAVE_SOURCES, rows=source_rows)
-    tx.run(_SAVE_NOTES, rows=note_rows)
+    """1つのトランザクションで保存する。"""
+    tx.run(_SAVE_SOURCES, rows=[_source_row(source) for source in sources])
+    tx.run(_SAVE_NOTES, rows=[_note_row(note) for note in notes])
     tx.run(_DELETE_NOTE_RELATIONSHIPS, ids=[note.id for note in notes])
+    _save_note_relationships(tx, notes)
+
+
+def _save_note_relationships(tx: ManagedTransaction, notes: Sequence[Note]) -> None:
     tx.run(
         _SAVE_REFERENCES,
         rows=[{"note_id": n.id, **asdict(r)} for n in notes for r in n.references],
@@ -155,6 +229,15 @@ def _save_all(tx: ManagedTransaction, sources: Sequence[Source], notes: Sequence
     )
 
 
+def _source_row(source: Source) -> dict[str, Any]:
+    return _with_name(asdict(source))
+
+
+def _note_row(note: Note) -> dict[str, Any]:
+    return _with_name({"id": note.id, "title": note.title, "kind": note.kind, "body": note.body})
+
+
 def _with_name(row: dict[str, Any]) -> dict[str, Any]:
+    """YAML の title はノードの name にする。"""
     row["name"] = row.pop("title")
     return row

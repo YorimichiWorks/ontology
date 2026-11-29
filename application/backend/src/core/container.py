@@ -4,6 +4,8 @@ from pathlib import Path
 from neo4j import Driver, GraphDatabase
 
 from core.config import Settings
+from domain.knowledge_graph.use_cases.create_note import CreateNote
+from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
@@ -13,6 +15,8 @@ from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 @dataclass(frozen=True)
 class Container:
     search_related_nodes: SearchRelatedNodes
+    create_source: CreateSource
+    create_note: CreateNote
 
 
 def build_neo4j_driver(settings: Settings) -> Driver:
@@ -31,7 +35,11 @@ def build_neo4j_driver(settings: Settings) -> Driver:
 
 def build_container(settings: Settings) -> Container:
     repository = Neo4jGraphRepository(build_neo4j_driver(settings), settings.neo4j_database)
-    return Container(search_related_nodes=SearchRelatedNodes(repository))
+    return Container(
+        search_related_nodes=SearchRelatedNodes(repository),
+        create_source=CreateSource(repository),
+        create_note=CreateNote(repository),
+    )
 
 
 def build_import_knowledge(driver: Driver, settings: Settings, directory: Path) -> ImportKnowledge:

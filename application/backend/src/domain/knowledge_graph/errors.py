@@ -6,5 +6,13 @@ class InvalidKnowledgeError(Exception):
     """取り込むナレッジの内容に不備がある。"""
 
 
+class DuplicateKnowledgeError(Exception):
+    """同じ種類で同じタイトルのナレッジがすでにある。"""
+
+    def __init__(self, existing_id: str) -> None:
+        super().__init__(f"Same title already exists: {existing_id}")
+        self.existing_id = existing_id
+
+
 class GraphUnavailableError(Exception):
     """グラフの保存先を利用できない。"""
