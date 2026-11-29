@@ -28,12 +28,12 @@ def create_mcp_server(
     middleware = [] if auth is None else [AuthMiddleware(auth=allow_emails(allowed_emails or []))]
     mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware)
 
-    @mcp.tool
+    @mcp.tool(annotations={"readOnlyHint": True})
     def search_notes(query: str) -> list[dict[str, Any]]:
         """ナレッジハブのノートをキーワードで検索する。"""
         return [_to_dict(note) for note in container.search_notes.execute(query)]
 
-    @mcp.tool
+    @mcp.tool(annotations={"readOnlyHint": True})
     def read_note(path: str) -> dict[str, Any]:
         """パスを指定してノートを1件取得する。"""
         try:
