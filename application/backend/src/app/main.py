@@ -7,7 +7,7 @@ from app.presentation.mcp.server import create_mcp_server
 def main() -> None:
     settings = get_settings()
     server = create_mcp_server(
-        build_container(),
+        build_container(settings),
         auth=build_auth(settings),
         allowed_emails=settings.auth_allowed_emails,
     )

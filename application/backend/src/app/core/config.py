@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     auth_storage_key: SecretStr | None = None
     firestore_database: str | None = None
 
+    neo4j_uri: str | None = None
+    neo4j_username: str = "neo4j"
+    neo4j_password: SecretStr | None = None
+    neo4j_database: str = "neo4j"
+
 
 @lru_cache
 def get_settings() -> Settings:

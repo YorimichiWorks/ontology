@@ -1,19 +1,41 @@
 from dataclasses import dataclass
+from pathlib import Path
 
-from app.domain.knowledge_hub.use_cases.read_note import ReadNote
-from app.domain.knowledge_hub.use_cases.search_notes import SearchNotes
-from app.infrastructure.in_memory_note_repository import InMemoryNoteRepository
+from neo4j import Driver, GraphDatabase
+
+from app.core.config import Settings
+from app.domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from app.domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
+from app.infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from app.infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
 @dataclass(frozen=True)
 class Container:
-    search_notes: SearchNotes
-    read_note: ReadNote
+    search_related_nodes: SearchRelatedNodes
 
 
-def build_container() -> Container:
-    repository = InMemoryNoteRepository()
-    return Container(
-        search_notes=SearchNotes(repository),
-        read_note=ReadNote(repository),
+def build_neo4j_driver(settings: Settings) -> Driver:
+    """Neo4j のドライバを作る。接続は最初の問い合わせまで行わない。"""
+    if not settings.neo4j_uri or not settings.neo4j_password:
+        raise ValueError("NEO4J_URI and NEO4J_PASSWORD must be set")
+    return GraphDatabase.driver(
+        settings.neo4j_uri,
+        auth=(settings.neo4j_username, settings.neo4j_password.get_secret_value()),
+        # 待機中に切れた接続を再利用しないよう、使う前に確認する。
+        liveness_check_timeout=30,
+        connection_timeout=15,
+        max_transaction_retry_time=15,
+    )
+
+
+def build_container(settings: Settings) -> Container:
+    repository = Neo4jGraphRepository(build_neo4j_driver(settings), settings.neo4j_database)
+    return Container(search_related_nodes=SearchRelatedNodes(repository))
+
+
+def build_import_knowledge(driver: Driver, settings: Settings, directory: Path) -> ImportKnowledge:
+    return ImportKnowledge(
+        loader=YamlKnowledgeLoader(directory),
+        writer=Neo4jGraphRepository(driver, settings.neo4j_database),
     )
