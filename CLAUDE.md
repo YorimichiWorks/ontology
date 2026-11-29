@@ -157,3 +157,4 @@
 - `main` へ直接コミットしない。必ず PR 経由で取り込む。
 - マージしたブランチは削除する。
 - 上記は `pre-commit` フックで強制する（`--no-verify` で回避しない）。
+- 新しい変更を始めるときは、ファイルを編集する前に最新の `main` を pull し、そこからブランチを切る（`git switch main && git pull --ff-only && git switch -c <type>/<short-description>`）。
