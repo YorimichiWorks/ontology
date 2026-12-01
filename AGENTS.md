@@ -51,10 +51,10 @@
 
 ## 依存関係
 
-- `domain/` から `config/`、`infrastructure/`、`presentation/` を import しない。
+- `domain/` から `core/`、`infrastructure/`、`presentation/` を import しない。
 - `entities/` は `use_cases/` に依存しない。エンティティ自身が保存や通信を行わない。
 - ユースケースが保存や外部通信を必要とするときは、`ports/` に必要な操作を定義し、コンストラクタまたは関数の引数で実装を受け取る。
-- `infrastructure/` がポートを満たす具象クラスを提供し、`config/` の組み立て処理がそれをユースケースに渡す。
+- `infrastructure/` がポートを満たす具象クラスを提供し、`core/` の組み立て処理がそれをユースケースに渡す。
 - ポートの定義には原則として `typing.Protocol` を使う。メソッドは利用側が実際に必要とするものに絞る。
 
 ## 実装時の判断基準
