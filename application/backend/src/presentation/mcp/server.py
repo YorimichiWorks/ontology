@@ -1,13 +1,13 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Annotated, Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import AuthMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.container import Container
 from domain.knowledge_graph.entities.note import Reference
@@ -18,6 +18,20 @@ from domain.knowledge_graph.errors import (
     InvalidKnowledgeError,
     InvalidSearchError,
 )
+from domain.knowledge_graph.limits import (
+    MAX_ID_LENGTH,
+    MAX_KIND_LENGTH,
+    MAX_LOCATION_LENGTH,
+    MAX_NOTE_BODY_LENGTH,
+    MAX_REFERENCES,
+    MAX_RELATED_NOTES,
+    MAX_SEARCH_NAME_LENGTH,
+    MAX_SOURCE_BODY_LENGTH,
+    MAX_TAG_LENGTH,
+    MAX_TAGS,
+    MAX_TITLE_LENGTH,
+    MAX_URL_LENGTH,
+)
 from presentation.mcp.access import allow_emails
 
 logger = logging.getLogger(__name__)
@@ -25,11 +39,18 @@ logger = logging.getLogger(__name__)
 _ADD_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}
 
 
+# 上限をツールのスキーマに載せ、呼び出し側が事前に分かるようにする。
+_Id = Annotated[str, Field(max_length=MAX_ID_LENGTH)]
+_Title = Annotated[str, Field(max_length=MAX_TITLE_LENGTH)]
+_Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
+_Tag = Annotated[str, Field(max_length=MAX_TAG_LENGTH)]
+
+
 class ReferenceInput(BaseModel):
     """ノートが参照する資料。source_id は資料の properties.id。"""
 
-    source_id: str
-    location: str | None = None
+    source_id: _Id
+    location: Annotated[str, Field(max_length=MAX_LOCATION_LENGTH)] | None = None
 
 
 @contextmanager
@@ -77,7 +98,9 @@ def create_mcp_server(
     mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware)
 
     @mcp.tool(annotations={"readOnlyHint": True})
-    def search_graph(name: str, hops: int = 1) -> dict[str, Any]:
+    def search_graph(
+        name: Annotated[str, Field(max_length=MAX_SEARCH_NAME_LENGTH)], hops: int = 1
+    ) -> dict[str, Any]:
         """名前が部分一致するノードと、そこから hops ホップ以内の関連ノードを取得する。
 
         対象は資料(Source)、ノート(Note)、タグ(Tag)。hops は 1〜3。
@@ -88,7 +111,12 @@ def create_mcp_server(
             return _to_dict(container.search_related_nodes.execute(name, hops))
 
     @mcp.tool(annotations=_ADD_ANNOTATIONS)
-    def add_source(title: str, kind: str, body: str, url: str | None = None) -> dict[str, str]:
+    def add_source(
+        title: _Title,
+        kind: _Kind,
+        body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)],
+        url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
+    ) -> dict[str, str]:
         """資料(Source)を1件追加し、採番した id を返す。
 
         kind は資料の種類(例: 本、Web記事)、body は資料の原文。
@@ -99,12 +127,12 @@ def create_mcp_server(
 
     @mcp.tool(annotations=_ADD_ANNOTATIONS)
     def add_note(
-        title: str,
-        kind: str,
-        body: str,
-        references: list[ReferenceInput] | None = None,
-        tags: list[str] | None = None,
-        related_notes: list[str] | None = None,
+        title: _Title,
+        kind: _Kind,
+        body: Annotated[str, Field(max_length=MAX_NOTE_BODY_LENGTH)],
+        references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)] | None = None,
+        tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
+        related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
     ) -> dict[str, str]:
         """ノート(Note)を1件追加し、採番した id を返す。
 

@@ -149,3 +149,29 @@ def test_converts_creation_errors_to_tool_errors(error, message):
     assert result.is_error
     assert message in result.content[0].text
     assert "secret detail" not in result.content[0].text
+
+
+@pytest.mark.parametrize(
+    ("tool", "name", "arguments"),
+    [
+        ("search_graph", "search_related_nodes", {"name": "a" * 201}),
+        ("add_source", "create_source", {"title": "t", "kind": "k", "body": "a" * 100_001}),
+        (
+            "add_note",
+            "create_note",
+            {"title": "t", "kind": "k", "body": "b", "tags": ["a"] * 21},
+        ),
+        (
+            "add_note",
+            "create_note",
+            {"title": "t", "kind": "k", "body": "b", "references": [{"source_id": "a" * 101}]},
+        ),
+    ],
+)
+def test_rejects_oversized_arguments_before_use_case(tool, name, arguments):
+    use_case = MagicMock()
+
+    result = _call(use_case, arguments, tool=tool, name=name)
+
+    assert result.is_error
+    use_case.execute.assert_not_called()

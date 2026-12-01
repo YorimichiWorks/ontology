@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     mcp_path: str = "/mcp"
+    # リクエストボディの上限(バイト)。MCP は資料の原文を受け取るため大きくする。
+    # 小さくしすぎると、入力の上限内の原文も 413 になる。
+    mcp_max_body_bytes: PositiveInt = 1024 * 1024
+    http_max_body_bytes: PositiveInt = 64 * 1024  # MCP 以外(OAuth など)
 
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
