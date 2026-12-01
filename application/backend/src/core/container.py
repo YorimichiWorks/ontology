@@ -6,9 +6,12 @@ from neo4j import Driver, GraphDatabase
 from core.config import Settings
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
-from domain.knowledge_graph.use_cases.edit_knowledge import EditKnowledge
+from domain.knowledge_graph.use_cases.delete_note import DeleteNote
+from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
+from domain.knowledge_graph.use_cases.update_note import UpdateNote
+from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
@@ -18,7 +21,10 @@ class Container:
     search_related_nodes: SearchRelatedNodes
     create_source: CreateSource
     create_note: CreateNote
-    edit_knowledge: EditKnowledge
+    update_note: UpdateNote
+    update_source: UpdateSource
+    delete_note: DeleteNote
+    delete_source: DeleteSource
 
 
 def build_neo4j_driver(settings: Settings) -> Driver:
@@ -41,7 +47,10 @@ def build_container(settings: Settings) -> Container:
         search_related_nodes=SearchRelatedNodes(repository),
         create_source=CreateSource(repository),
         create_note=CreateNote(repository),
-        edit_knowledge=EditKnowledge(repository),
+        update_note=UpdateNote(repository),
+        update_source=UpdateSource(repository),
+        delete_note=DeleteNote(repository),
+        delete_source=DeleteSource(repository),
     )
 
 

@@ -171,7 +171,7 @@ def create_mcp_server(
     ) -> dict[str, str]:
         """ノート(Note)の properties.id を指定し、指定した項目を更新する。"""
         with _tool_errors():
-            container.edit_knowledge.update_note(id, title, kind, body)
+            container.update_note.execute(id, title, kind, body)
         return {"id": id, "status": "updated"}
 
     @mcp.tool(annotations=_EDIT_ANNOTATIONS)
@@ -187,14 +187,14 @@ def create_mcp_server(
         URL を削除する場合は空文字列を指定する。
         """
         with _tool_errors():
-            container.edit_knowledge.update_source(id, title, kind, body, url)
+            container.update_source.execute(id, title, kind, body, url)
         return {"id": id, "status": "updated"}
 
     @mcp.tool(annotations=_EDIT_ANNOTATIONS)
     def delete_note(id: _Id) -> dict[str, str]:
         """ノート(Note)の properties.id を指定し、接続するリレーションとともに削除する。"""
         with _tool_errors():
-            container.edit_knowledge.delete_note(id)
+            container.delete_note.execute(id)
         return {"id": id, "status": "deleted"}
 
     @mcp.tool(annotations=_EDIT_ANNOTATIONS)
@@ -204,7 +204,7 @@ def create_mcp_server(
         ノートから参照されている資料を削除する場合は force=true を指定する。
         """
         with _tool_errors():
-            container.edit_knowledge.delete_source(id, force)
+            container.delete_source.execute(id, force)
         return {"id": id, "status": "deleted"}
 
     return mcp
