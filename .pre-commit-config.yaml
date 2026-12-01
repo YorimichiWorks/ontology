@@ -40,7 +40,7 @@ repos:
 
   # lint / format（設定は各 application の pyproject.toml）
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.6
+    rev: v0.17.6
     hooks:
       - id: ruff
         args: [--no-fix]
