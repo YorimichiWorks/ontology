@@ -9,7 +9,12 @@ from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.note import Note
 from domain.knowledge_graph.entities.relationship import Relationship
 from domain.knowledge_graph.entities.source import Source
-from domain.knowledge_graph.errors import GraphUnavailableError
+from domain.knowledge_graph.errors import (
+    GraphUnavailableError,
+    KnowledgeNotFoundError,
+    SourceReferencedError,
+)
+from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
 
 _QUERY_TIMEOUT_SECONDS = 20
 
@@ -121,6 +126,35 @@ MERGE (n)-[:RELATED_TO]->(m)
 """
 
 
+_UPDATE_NOTE = """
+MATCH (n:Note {id: $id})
+SET n += $changes
+RETURN n.id AS id
+"""
+
+_UPDATE_SOURCE = """
+MATCH (n:Source {id: $id})
+SET n += $changes
+RETURN n.id AS id
+"""
+
+_DELETE_NOTE = """
+MATCH (n:Note {id: $id})
+WITH n, n.id AS id
+DETACH DELETE n
+RETURN id
+"""
+
+# id への自己代入で、参照を調べる前に Source の書き込みロックを取る。
+_DELETE_SOURCE = """
+MATCH (s:Source {id: $id})
+SET s.id = s.id
+WITH s, $force OR NOT EXISTS { MATCH (:Note)-[:REFERENCES]->(s) } AS allowed
+FOREACH (_ IN CASE WHEN allowed THEN [1] ELSE [] END | DETACH DELETE s)
+RETURN allowed
+"""
+
+
 class Neo4jGraphRepository:
     def __init__(self, driver: Driver, database: str) -> None:
         self._driver = driver
@@ -162,6 +196,17 @@ class Neo4jGraphRepository:
     def add_note(self, note: Note) -> None:
         self._write(_create_note, note)
 
+    def update(self, label: KnowledgeLabel, id: str, changes: dict[str, str | None]) -> None:
+        query = _UPDATE_NOTE if label == "Note" else _UPDATE_SOURCE
+        row = _with_name(dict(changes)) if "title" in changes else changes
+        self._write(_change_node, query, label, id, {"changes": row})
+
+    def delete_note(self, id: str) -> None:
+        self._write(_change_node, _DELETE_NOTE, "Note", id, {})
+
+    def delete_source(self, id: str, force: bool) -> None:
+        self._write(_change_node, _DELETE_SOURCE, "Source", id, {"force": force})
+
     def save(self, sources: Sequence[Source], notes: Sequence[Note]) -> None:
         self._write(_save_all, sources, notes)
 
@@ -198,6 +243,23 @@ def _to_node(record: Record) -> Node:
         labels=tuple(record["labels"]),
         properties=record["properties"],
     )
+
+
+def _change_node(
+    tx: ManagedTransaction,
+    query: LiteralString,
+    label: KnowledgeLabel,
+    id: str,
+    parameters: dict[str, Any],
+) -> None:
+    record = tx.run(query, id=id, **parameters).single()
+    if record is None:
+        raise KnowledgeNotFoundError(f"{label} が見つかりません (id={id})")
+    if query == _DELETE_SOURCE and not record["allowed"]:
+        raise SourceReferencedError(
+            f"資料 (id={id}) はノートから参照されています。"
+            "削除するには force=true を指定してください。"
+        )
 
 
 def _create_source(tx: ManagedTransaction, source: Source) -> None:
@@ -238,6 +300,6 @@ def _note_row(note: Note) -> dict[str, Any]:
 
 
 def _with_name(row: dict[str, Any]) -> dict[str, Any]:
-    """YAML の title はノードの name にする。"""
+    """title はノードの name にする。"""
     row["name"] = row.pop("title")
     return row

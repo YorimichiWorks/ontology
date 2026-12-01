@@ -17,6 +17,8 @@ from domain.knowledge_graph.errors import (
     GraphUnavailableError,
     InvalidKnowledgeError,
     InvalidSearchError,
+    KnowledgeNotFoundError,
+    SourceReferencedError,
 )
 from domain.knowledge_graph.limits import (
     MAX_ID_LENGTH,
@@ -37,6 +39,7 @@ from presentation.mcp.access import allow_emails
 logger = logging.getLogger(__name__)
 
 _ADD_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}
+_EDIT_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True}
 
 
 # 上限をツールのスキーマに載せ、呼び出し側が事前に分かるようにする。
@@ -58,7 +61,12 @@ def _tool_errors() -> Iterator[None]:
     """業務上の失敗を、利用者に伝える ToolError に変換する。"""
     try:
         yield
-    except (InvalidSearchError, InvalidKnowledgeError) as e:
+    except (
+        InvalidSearchError,
+        InvalidKnowledgeError,
+        KnowledgeNotFoundError,
+        SourceReferencedError,
+    ) as e:
         raise ToolError(str(e)) from e
     except DuplicateKnowledgeError as e:
         raise ToolError(
@@ -153,5 +161,50 @@ def create_mcp_server(
                 related_notes=related_notes or [],
             )
         return {"id": note_id}
+
+    @mcp.tool(annotations=_EDIT_ANNOTATIONS)
+    def update_note(
+        id: _Id,
+        title: _Title | None = None,
+        kind: _Kind | None = None,
+        body: Annotated[str, Field(max_length=MAX_NOTE_BODY_LENGTH)] | None = None,
+    ) -> dict[str, str]:
+        """ノート(Note)の properties.id を指定し、指定した項目を更新する。"""
+        with _tool_errors():
+            container.edit_knowledge.update_note(id, title, kind, body)
+        return {"id": id, "status": "updated"}
+
+    @mcp.tool(annotations=_EDIT_ANNOTATIONS)
+    def update_source(
+        id: _Id,
+        title: _Title | None = None,
+        kind: _Kind | None = None,
+        body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)] | None = None,
+        url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
+    ) -> dict[str, str]:
+        """資料(Source)の properties.id を指定し、指定した項目を更新する。
+
+        URL を削除する場合は空文字列を指定する。
+        """
+        with _tool_errors():
+            container.edit_knowledge.update_source(id, title, kind, body, url)
+        return {"id": id, "status": "updated"}
+
+    @mcp.tool(annotations=_EDIT_ANNOTATIONS)
+    def delete_note(id: _Id) -> dict[str, str]:
+        """ノート(Note)の properties.id を指定し、接続するリレーションとともに削除する。"""
+        with _tool_errors():
+            container.edit_knowledge.delete_note(id)
+        return {"id": id, "status": "deleted"}
+
+    @mcp.tool(annotations=_EDIT_ANNOTATIONS)
+    def delete_source(id: _Id, force: bool = False) -> dict[str, str]:
+        """資料(Source)の properties.id を指定し、接続するリレーションとともに削除する。
+
+        ノートから参照されている資料を削除する場合は force=true を指定する。
+        """
+        with _tool_errors():
+            container.edit_knowledge.delete_source(id, force)
+        return {"id": id, "status": "deleted"}
 
     return mcp
