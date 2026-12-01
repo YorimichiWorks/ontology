@@ -14,9 +14,12 @@ from domain.knowledge_graph.errors import (
 )
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
-from domain.knowledge_graph.use_cases.edit_knowledge import EditKnowledge
+from domain.knowledge_graph.use_cases.delete_note import DeleteNote
+from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
+from domain.knowledge_graph.use_cases.update_note import UpdateNote
+from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
@@ -117,10 +120,13 @@ def test_edit_knowledge_preserves_neighbors(driver):
         tags=["タグ"],
         related_notes=[related_id],
     )
-    editor = EditKnowledge(repository)
+    update_note = UpdateNote(repository)
+    update_source = UpdateSource(repository)
+    delete_note = DeleteNote(repository)
+    delete_source = DeleteSource(repository)
 
-    editor.update_note(note_id, "更新後のノート", None, None)
-    editor.update_source(source_id, None, None, "更新後の原文", "")
+    update_note.execute(note_id, "更新後のノート", None, None)
+    update_source.execute(source_id, None, None, "更新後の原文", "")
     note = repository.find_by_name("更新後のノート", 1)[0]
     source = repository.find_by_name("資料", 2)
     source = next(node for node in source if node.properties["id"] == source_id)
@@ -139,20 +145,20 @@ def test_edit_knowledge_preserves_neighbors(driver):
     assert _counts(driver) == (5, 3)
 
     with pytest.raises(SourceReferencedError, match="force=true"):
-        editor.delete_source(source_id)
+        delete_source.execute(source_id)
     assert _counts(driver) == (5, 3)
 
-    editor.delete_source(unreferenced_id)
-    editor.delete_source(source_id, force=True)
+    delete_source.execute(unreferenced_id)
+    delete_source.execute(source_id, force=True)
     assert _counts(driver) == (3, 2)
-    editor.delete_note(note_id)
+    delete_note.execute(note_id)
     assert _counts(driver) == (2, 0)
 
     with pytest.raises(KnowledgeNotFoundError):
-        editor.update_note(note_id, None, None, None)
+        update_note.execute(note_id, None, None, None)
     with pytest.raises(KnowledgeNotFoundError):
-        editor.update_source(source_id, None, None, None, None)
+        update_source.execute(source_id, None, None, None, None)
     with pytest.raises(KnowledgeNotFoundError):
-        editor.delete_note(note_id)
+        delete_note.execute(note_id)
     with pytest.raises(KnowledgeNotFoundError):
-        editor.delete_source(source_id, force=True)
+        delete_source.execute(source_id, force=True)

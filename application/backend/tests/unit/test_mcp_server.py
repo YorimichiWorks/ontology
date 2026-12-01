@@ -20,7 +20,15 @@ from presentation.mcp.server import create_mcp_server
 
 
 def _container(**use_cases: MagicMock) -> Container:
-    names = ("search_related_nodes", "create_source", "create_note", "edit_knowledge")
+    names = (
+        "search_related_nodes",
+        "create_source",
+        "create_note",
+        "update_note",
+        "update_source",
+        "delete_note",
+        "delete_source",
+    )
     return Container(**{name: use_cases.get(name, MagicMock()) for name in names})
 
 
@@ -210,9 +218,9 @@ def test_hides_details_of_unexpected_errors():
 def test_edit_tools_return_result(tool, arguments, expected_call, status):
     use_case = MagicMock()
 
-    result = _call(use_case, {"id": "target", **arguments}, tool, "edit_knowledge")
+    result = _call(use_case, {"id": "target", **arguments}, tool, tool)
 
-    getattr(use_case, tool).assert_called_once_with(*expected_call)
+    use_case.execute.assert_called_once_with(*expected_call)
     assert not result.is_error
     assert result.structured_content == {"id": "target", "status": status}
 
@@ -226,9 +234,9 @@ def test_edit_tools_return_result(tool, arguments, expected_call, status):
 )
 def test_edit_tools_return_domain_errors(tool, error):
     use_case = MagicMock()
-    getattr(use_case, tool).side_effect = error
+    use_case.execute.side_effect = error
 
-    result = _call(use_case, {"id": "target"}, tool, "edit_knowledge")
+    result = _call(use_case, {"id": "target"}, tool, tool)
 
     assert result.is_error
     assert str(error) in result.content[0].text
