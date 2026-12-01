@@ -175,3 +175,13 @@ def test_rejects_oversized_arguments_before_use_case(tool, name, arguments):
 
     assert result.is_error
     use_case.execute.assert_not_called()
+
+
+def test_hides_details_of_unexpected_errors():
+    use_case = MagicMock()
+    use_case.execute.side_effect = RuntimeError("secret detail")
+
+    result = _call(use_case, {"name": "睡眠"})
+
+    assert result.is_error
+    assert "secret detail" not in result.content[0].text
