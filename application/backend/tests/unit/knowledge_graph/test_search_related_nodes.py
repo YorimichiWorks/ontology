@@ -2,6 +2,7 @@ import pytest
 from fakes import InMemoryGraphRepository, link, node
 
 from domain.knowledge_graph.errors import InvalidSearchError
+from domain.knowledge_graph.limits import MAX_SEARCH_NAME_LENGTH
 from domain.knowledge_graph.use_cases.search_related_nodes import (
     MAX_NODES,
     MAX_START_NODES,
@@ -47,6 +48,13 @@ def test_returns_empty_result_when_nothing_matches():
 def test_rejects_invalid_conditions(name, hops):
     with pytest.raises(InvalidSearchError):
         _chain().execute(name, hops)
+
+
+def test_limits_name_length():
+    _chain().execute("a" * MAX_SEARCH_NAME_LENGTH)
+
+    with pytest.raises(InvalidSearchError):
+        _chain().execute("a" * (MAX_SEARCH_NAME_LENGTH + 1))
 
 
 def test_hides_body_of_sources_only():

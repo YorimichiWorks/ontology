@@ -5,6 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
     "pydantic-settings>=2.0",
     "fastmcp>=4.2,<5",
+    "mcp>=2.3,<3",
     "py-key-value-aio[firestore]>=0.5",
     "cryptography",
     "starlette",

@@ -1,6 +1,7 @@
 from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import InvalidSearchError
+from domain.knowledge_graph.limits import MAX_SEARCH_NAME_LENGTH
 from domain.knowledge_graph.ports.graph_repository import GraphRepository
 
 MAX_HOPS = 3
@@ -16,6 +17,8 @@ class SearchRelatedNodes:
         keyword = name.strip()
         if not keyword:
             raise InvalidSearchError("name must not be blank")
+        if len(keyword) > MAX_SEARCH_NAME_LENGTH:
+            raise InvalidSearchError(f"name exceeds the limit of {MAX_SEARCH_NAME_LENGTH}")
         if not 1 <= hops <= MAX_HOPS:
             raise InvalidSearchError(f"hops must be between 1 and {MAX_HOPS}")
 

@@ -1,21 +1,36 @@
 from starlette.middleware import Middleware
 
 from core.auth import build_auth
-from core.config import get_settings
+from core.config import Settings, get_settings
 from core.container import build_container
+from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
 from presentation.mcp.server import create_mcp_server
+
+
+def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middleware]:
+    """HTTP のミドルウェアを、適用する順に並べて返す。"""
+    middleware = []
+    # OAuth のエンドポイントは認証が有効な場合だけ公開される。
+    # 制限を超えた接続元のボディを読まないよう、回数の制限を先に置く。
+    if auth_enabled:
+        middleware.append(
+            Middleware(RateLimitMiddleware, limit=settings.auth_rate_limit_per_minute)
+        )
+    middleware.append(
+        Middleware(
+            BodyLimitMiddleware,
+            mcp_path=settings.mcp_path,
+            mcp_limit=settings.mcp_max_body_bytes,
+            other_limit=settings.http_max_body_bytes,
+        )
+    )
+    return middleware
 
 
 def main() -> None:
     settings = get_settings()
     auth = build_auth(settings)
-    # OAuth のエンドポイントは認証が有効な場合だけ公開される。
-    middleware = (
-        []
-        if auth is None
-        else [Middleware(RateLimitMiddleware, limit=settings.auth_rate_limit_per_minute)]
-    )
     server = create_mcp_server(
         build_container(settings),
         auth=auth,
@@ -27,7 +42,7 @@ def main() -> None:
         port=settings.port,
         path=settings.mcp_path,
         stateless_http=True,
-        middleware=middleware,
+        middleware=build_http_middleware(settings, auth_enabled=auth is not None),
     )
 
 
