@@ -16,3 +16,11 @@ class DuplicateKnowledgeError(Exception):
 
 class GraphUnavailableError(Exception):
     """グラフの保存先を利用できない。"""
+
+
+class KnowledgeNotFoundError(Exception):
+    """指定された ID のノートまたは資料が存在しない。"""
+
+
+class SourceReferencedError(Exception):
+    """ノートから参照されている資料は通常の削除ができない。"""

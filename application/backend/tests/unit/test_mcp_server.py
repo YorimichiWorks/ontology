@@ -13,12 +13,14 @@ from domain.knowledge_graph.errors import (
     GraphUnavailableError,
     InvalidKnowledgeError,
     InvalidSearchError,
+    KnowledgeNotFoundError,
+    SourceReferencedError,
 )
 from presentation.mcp.server import create_mcp_server
 
 
 def _container(**use_cases: MagicMock) -> Container:
-    names = ("search_related_nodes", "create_source", "create_note")
+    names = ("search_related_nodes", "create_source", "create_note", "edit_knowledge")
     return Container(**{name: use_cases.get(name, MagicMock()) for name in names})
 
 
@@ -43,7 +45,15 @@ def test_marks_only_search_tool_as_read_only():
     tools = asyncio.run(server.list_tools())
 
     hints = {tool.name: tool.annotations.read_only_hint for tool in tools}
-    assert hints == {"search_graph": True, "add_source": False, "add_note": False}
+    assert hints == {
+        "search_graph": True,
+        "add_source": False,
+        "add_note": False,
+        "update_note": False,
+        "update_source": False,
+        "delete_note": False,
+        "delete_source": False,
+    }
 
 
 def test_converts_subgraph_to_response():
@@ -185,3 +195,40 @@ def test_hides_details_of_unexpected_errors():
 
     assert result.is_error
     assert "secret detail" not in result.content[0].text
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected_call", "status"),
+    [
+        ("update_note", {"title": "新しい名前"}, ("target", "新しい名前", None, None), "updated"),
+        ("update_source", {"url": ""}, ("target", None, None, None, ""), "updated"),
+        ("delete_note", {}, ("target",), "deleted"),
+        ("delete_source", {}, ("target", False), "deleted"),
+        ("delete_source", {"force": True}, ("target", True), "deleted"),
+    ],
+)
+def test_edit_tools_return_result(tool, arguments, expected_call, status):
+    use_case = MagicMock()
+
+    result = _call(use_case, {"id": "target", **arguments}, tool, "edit_knowledge")
+
+    getattr(use_case, tool).assert_called_once_with(*expected_call)
+    assert not result.is_error
+    assert result.structured_content == {"id": "target", "status": status}
+
+
+@pytest.mark.parametrize(
+    ("tool", "error"),
+    [
+        ("update_note", KnowledgeNotFoundError("Note が見つかりません")),
+        ("delete_source", SourceReferencedError("force=true を指定してください")),
+    ],
+)
+def test_edit_tools_return_domain_errors(tool, error):
+    use_case = MagicMock()
+    getattr(use_case, tool).side_effect = error
+
+    result = _call(use_case, {"id": "target"}, tool, "edit_knowledge")
+
+    assert result.is_error
+    assert str(error) in result.content[0].text

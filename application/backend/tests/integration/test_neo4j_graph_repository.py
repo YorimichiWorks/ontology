@@ -7,9 +7,14 @@ import pytest
 from neo4j import GraphDatabase
 
 from domain.knowledge_graph.entities.note import Reference
-from domain.knowledge_graph.errors import DuplicateKnowledgeError
+from domain.knowledge_graph.errors import (
+    DuplicateKnowledgeError,
+    KnowledgeNotFoundError,
+    SourceReferencedError,
+)
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
+from domain.knowledge_graph.use_cases.edit_knowledge import EditKnowledge
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
@@ -95,3 +100,59 @@ def test_create_source_and_note(driver):
     with pytest.raises(DuplicateKnowledgeError):
         CreateSource(repository).execute("追加した本", "本", "原文")
     assert _counts(driver) == (4, 4)
+
+
+def test_edit_knowledge_preserves_neighbors(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    create_source = CreateSource(repository)
+    source_id = create_source.execute("資料", "本", "原文", "https://example.org")
+    unreferenced_id = create_source.execute("未参照の資料", "本", "原文")
+    create_note = CreateNote(repository)
+    related_id = create_note.execute("関連ノート", "主張", "関連する本文")
+    note_id = create_note.execute(
+        "ノート",
+        "主張",
+        "本文",
+        references=[Reference(source_id, "第1章")],
+        tags=["タグ"],
+        related_notes=[related_id],
+    )
+    editor = EditKnowledge(repository)
+
+    editor.update_note(note_id, "更新後のノート", None, None)
+    editor.update_source(source_id, None, None, "更新後の原文", "")
+    note = repository.find_by_name("更新後のノート", 1)[0]
+    source = repository.find_by_name("資料", 2)
+    source = next(node for node in source if node.properties["id"] == source_id)
+    assert note.properties == {
+        "id": note_id,
+        "name": "更新後のノート",
+        "kind": "主張",
+        "body": "本文",
+    }
+    assert source.properties == {
+        "id": source_id,
+        "name": "資料",
+        "kind": "本",
+        "body": "更新後の原文",
+    }
+    assert _counts(driver) == (5, 3)
+
+    with pytest.raises(SourceReferencedError, match="force=true"):
+        editor.delete_source(source_id)
+    assert _counts(driver) == (5, 3)
+
+    editor.delete_source(unreferenced_id)
+    editor.delete_source(source_id, force=True)
+    assert _counts(driver) == (3, 2)
+    editor.delete_note(note_id)
+    assert _counts(driver) == (2, 0)
+
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.update_note(note_id, None, None, None)
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.update_source(source_id, None, None, None, None)
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.delete_note(note_id)
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.delete_source(source_id, force=True)
