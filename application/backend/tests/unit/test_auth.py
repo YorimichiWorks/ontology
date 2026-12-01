@@ -2,7 +2,11 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from cryptography.fernet import Fernet
 from fastmcp.server.auth import AccessToken, AuthContext
+from key_value.aio.stores.memory import MemoryStore
+from mcp.server.auth.provider import RegistrationError
+from mcp.shared.auth import OAuthClientInformationFull
 
 from core.auth import build_auth, build_firestore_store
 from core.config import Settings
@@ -75,3 +79,36 @@ def test_firestore_store_uses_valid_document_id(monkeypatch, key, unchanged):
     assert "/" not in document_id
     assert (document_id == key) is unchanged
     client.collection.assert_called_with("mcp-oauth-proxy-clients")
+
+
+@pytest.mark.parametrize(
+    ("redirect_uri", "allowed"),
+    [
+        ("https://chatgpt.com/connector/oauth/abc123", True),
+        ("https://chatgpt.com/connector_platform_oauth_redirect", True),
+        ("https://chatgpt.com/other", False),
+        ("https://chatgpt.com.example.com/connector/oauth/abc123", False),
+        ("https://example.com/connector/oauth/abc123", False),
+        ("http://localhost:3000/callback", False),
+    ],
+)
+def test_build_auth_restricts_redirect_uris(monkeypatch, redirect_uri, allowed):
+    monkeypatch.setattr("core.auth.build_firestore_store", lambda _: MemoryStore())
+    settings = Settings(
+        _env_file=None,
+        google_client_id="id",
+        google_client_secret="secret",
+        auth_base_url="https://backend.example.com",
+        auth_allowed_emails=["me@example.com"],
+        auth_signing_key="signing-key-for-test",
+        auth_storage_key=Fernet.generate_key().decode(),
+        firestore_database="db",
+    )
+    provider = build_auth(settings)
+    client = OAuthClientInformationFull(client_id="client", redirect_uris=[redirect_uri])
+
+    if allowed:
+        asyncio.run(provider.register_client(client))
+    else:
+        with pytest.raises(RegistrationError):
+            asyncio.run(provider.register_client(client))

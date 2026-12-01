@@ -53,4 +53,5 @@ def build_auth(settings: Settings) -> GoogleProvider | None:
         required_scopes=["openid", "email"],
         jwt_signing_key=settings.auth_signing_key.get_secret_value(),
         client_storage=storage,
+        allowed_client_redirect_uris=settings.auth_allowed_redirect_uris,
     )
