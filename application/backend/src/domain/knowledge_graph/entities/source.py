@@ -1,14 +1,19 @@
 from dataclasses import dataclass
 
-from domain.knowledge_graph.errors import InvalidKnowledgeError
+from domain.knowledge_graph.entities.knowledge_properties import (
+    TITLE_AND_KIND_LIMITS,
+    build_text_changes,
+    check_required_text,
+    check_text_properties,
+)
 from domain.knowledge_graph.limits import (
     MAX_ID_LENGTH,
-    MAX_KIND_LENGTH,
     MAX_SOURCE_BODY_LENGTH,
-    MAX_TITLE_LENGTH,
     MAX_URL_LENGTH,
 )
 from domain.knowledge_graph.utils.check_limit import check_limit
+
+_TEXT_LIMITS = {**TITLE_AND_KIND_LIMITS, "body": MAX_SOURCE_BODY_LENGTH}
 
 
 @dataclass(frozen=True)
@@ -20,11 +25,26 @@ class Source:
     url: str | None = None
 
     def __post_init__(self) -> None:
-        required = (self.id, self.title, self.kind, self.body)
-        if any(not value.strip() for value in required):
-            raise InvalidKnowledgeError("Source requires id, title, kind and body")
-        check_limit("Source id", self.id, MAX_ID_LENGTH)
-        check_limit("Source title", self.title, MAX_TITLE_LENGTH)
-        check_limit("Source kind", self.kind, MAX_KIND_LENGTH)
-        check_limit("Source body", self.body, MAX_SOURCE_BODY_LENGTH)
-        check_limit("Source url", self.url or "", MAX_URL_LENGTH)
+        check_required_text("Source id", self.id, MAX_ID_LENGTH)
+        check_text_properties(
+            "Source", {"title": self.title, "kind": self.kind, "body": self.body}, _TEXT_LIMITS
+        )
+        _check_url(self.url)
+
+    @staticmethod
+    def build_update_changes(
+        title: str | None = None,
+        kind: str | None = None,
+        body: str | None = None,
+        url: str | None = None,
+    ) -> dict[str, str | None]:
+        """指定された更新項目を検証し、保存する値を返す。"""
+        changes = build_text_changes("Source", _TEXT_LIMITS, title, kind, body)
+        if url is not None:
+            _check_url(url)
+            changes["url"] = url.strip() or None
+        return changes
+
+
+def _check_url(url: str | None) -> None:
+    check_limit("Source url", url or "", MAX_URL_LENGTH)

@@ -48,3 +48,36 @@ def test_accepts_value_at_limit_and_rejects_over_limit(build, limit):
 
     with pytest.raises(InvalidKnowledgeError, match=f"limit of {limit}"):
         build(limit + 1)
+
+
+@pytest.mark.parametrize(
+    ("entity", "build", "body_limit"),
+    [(Note, _note, limits.MAX_NOTE_BODY_LENGTH), (Source, _source, limits.MAX_SOURCE_BODY_LENGTH)],
+)
+def test_partial_update_uses_entity_text_constraints(entity, build, body_limit):
+    for field, limit in (
+        ("title", limits.MAX_TITLE_LENGTH),
+        ("kind", limits.MAX_KIND_LENGTH),
+        ("body", body_limit),
+    ):
+        value = _text(limit)
+        assert entity.build_update_changes(**{field: value}) == {field: value}
+        for validate in (build, entity.build_update_changes):
+            with pytest.raises(InvalidKnowledgeError, match="must not be blank"):
+                validate(**{field: "  "})
+            with pytest.raises(InvalidKnowledgeError, match=f"limit of {limit}"):
+                validate(**{field: value + "あ"})
+
+
+def test_update_changes_preserve_body_and_distinguish_omitted_url_from_clear():
+    assert Note.build_update_changes(title=" 新しい名前 ", body=" 本文\n") == {
+        "title": "新しい名前",
+        "body": " 本文\n",
+    }
+    assert Source.build_update_changes() == {}
+    assert Source.build_update_changes(url="") == {"url": None}
+    assert Source.build_update_changes(url=" https://example.org ") == {
+        "url": "https://example.org"
+    }
+    with pytest.raises(InvalidKnowledgeError, match=f"limit of {limits.MAX_URL_LENGTH}"):
+        Source.build_update_changes(url=_text(limits.MAX_URL_LENGTH + 1))
