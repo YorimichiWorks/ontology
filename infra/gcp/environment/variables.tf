@@ -15,16 +15,6 @@ variable "backend_image" {
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
-variable "domain_name" {
-  description = "公開に使うドメイン名(末尾のドットなし)"
-  type        = string
-
-  validation {
-    condition     = can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.domain_name))
-    error_message = "domain_name は example.com の形式で指定してください。"
-  }
-}
-
 variable "google_client_id" {
   description = "OAuth クライアント ID(秘密情報ではない)"
   type        = string
@@ -55,18 +45,6 @@ variable "neo4j_database" {
   description = "Neo4j のデータベース名"
   type        = string
   default     = "neo4j"
-}
-
-variable "rate_limit_per_minute" {
-  description = "接続元 IP ごとの1分あたりの上限リクエスト数"
-  type        = number
-  default     = 20
-}
-
-variable "waf_preview" {
-  description = "true の間、WAF ルールは記録のみで遮断しない"
-  type        = bool
-  default     = false
 }
 
 variable "github_repository" {

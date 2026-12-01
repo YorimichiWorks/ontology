@@ -1,16 +1,6 @@
 output "backend_url" {
-  description = "backend の URL(ロードバランサ経由)"
-  value       = "https://${var.domain_name}"
-}
-
-output "load_balancer_ip" {
-  description = "ロードバランサの固定 IP"
-  value       = module.load_balancer.ip_address
-}
-
-output "dns_name_servers" {
-  description = "ドメインに設定するネームサーバー"
-  value       = module.load_balancer.dns_name_servers
+  description = "backend の URL"
+  value       = local.backend_url
 }
 
 output "artifact_registry_repository" {
