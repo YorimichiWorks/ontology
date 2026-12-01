@@ -28,6 +28,7 @@ class Settings(BaseSettings):
         "https://chatgpt.com/connector_platform_oauth_redirect",
     ]
     auth_rate_limit_per_minute: PositiveInt = 20
+    auth_register_limit_per_minute: PositiveInt = 30  # 全接続元の合計
     auth_signing_key: SecretStr | None = None
     auth_storage_key: SecretStr | None = None
     firestore_database: str | None = None

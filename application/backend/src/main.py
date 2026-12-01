@@ -15,7 +15,11 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
     # 制限を超えた接続元のボディを読まないよう、回数の制限を先に置く。
     if auth_enabled:
         middleware.append(
-            Middleware(RateLimitMiddleware, limit=settings.auth_rate_limit_per_minute)
+            Middleware(
+                RateLimitMiddleware,
+                limit=settings.auth_rate_limit_per_minute,
+                register_limit=settings.auth_register_limit_per_minute,
+            )
         )
     middleware.append(
         Middleware(
