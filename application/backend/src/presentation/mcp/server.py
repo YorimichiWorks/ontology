@@ -95,7 +95,8 @@ def create_mcp_server(
     allowed_emails: list[str] | None = None,
 ) -> FastMCP:
     middleware = [] if auth is None else [AuthMiddleware(auth=allow_emails(allowed_emails or []))]
-    mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware)
+    # 想定外の例外の内容は返さない。ToolError のメッセージはそのまま返る。
+    mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware, mask_error_details=True)
 
     @mcp.tool(annotations={"readOnlyHint": True})
     def search_graph(
