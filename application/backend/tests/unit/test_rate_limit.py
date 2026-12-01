@@ -16,12 +16,20 @@ class FakeClock:
         return self.now
 
 
-def _client(clock: FakeClock, limit: int = 2, max_clients: int = 100) -> TestClient:
+def _client(
+    clock: FakeClock, limit: int = 2, max_clients: int = 100, register_limit: int = 100
+) -> TestClient:
     paths = ["/register", "/authorize", "/token", "/mcp"]
     app = Starlette(
         routes=[Route(path, lambda _: PlainTextResponse("ok")) for path in paths],
         middleware=[
-            Middleware(RateLimitMiddleware, limit=limit, max_clients=max_clients, clock=clock)
+            Middleware(
+                RateLimitMiddleware,
+                limit=limit,
+                register_limit=register_limit,
+                max_clients=max_clients,
+                clock=clock,
+            )
         ],
     )
     return TestClient(app)
@@ -89,3 +97,40 @@ def test_forgets_oldest_client_when_full():
     _get(client, "/token", "203.0.113.2")
 
     assert _get(client, "/token", "203.0.113.1").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "status"),
+    [
+        ("2001:db8:1:2::1", "2001:db8:1:2:ffff:ffff:ffff:ffff", 429),
+        ("2001:db8:1:2::1", "2001:db8:1:3::1", 200),
+        ("::ffff:203.0.113.1", "::ffff:203.0.113.2", 200),
+        ("::ffff:203.0.113.1", "203.0.113.1", 429),
+    ],
+)
+def test_groups_ipv6_clients_by_prefix(first, second, status):
+    client = _client(FakeClock(), limit=1)
+    _get(client, "/token", first)
+
+    assert _get(client, "/token", second).status_code == status
+
+
+def test_limits_registrations_across_clients():
+    clock = FakeClock()
+    client = _client(clock, register_limit=2)
+
+    statuses = [_get(client, "/register", f"203.0.113.{i}").status_code for i in range(3)]
+
+    assert statuses == [200, 200, 429]
+    assert _get(client, "/token", "203.0.113.9").status_code == 200
+
+    clock.now += 60
+    assert _get(client, "/register").status_code == 200
+
+
+def test_rejected_client_does_not_use_registration_quota():
+    client = _client(FakeClock(), limit=1, register_limit=2)
+    _get(client, "/register", "203.0.113.1")
+    _get(client, "/register", "203.0.113.1")
+
+    assert _get(client, "/register", "203.0.113.2").status_code == 200
