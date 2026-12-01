@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     auth_base_url: str | None = None
     auth_allowed_emails: list[str] = []
+    # MCP クライアントが認証結果を受け取る URL。ここにないものは登録・認可を拒否する。
+    auth_allowed_redirect_uris: list[str] = [
+        "https://chatgpt.com/connector/oauth/*",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+    ]
+    auth_rate_limit_per_minute: PositiveInt = 20
     auth_signing_key: SecretStr | None = None
     auth_storage_key: SecretStr | None = None
     firestore_database: str | None = None

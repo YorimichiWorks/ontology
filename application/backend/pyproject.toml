@@ -7,6 +7,7 @@ dependencies = [
     "fastmcp>=4.2,<5",
     "py-key-value-aio[firestore]>=0.5",
     "cryptography",
+    "starlette",
     "neo4j>=5.28",
     "pyyaml>=6",
 ]

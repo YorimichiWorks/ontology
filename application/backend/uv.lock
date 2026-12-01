@@ -854,6 +854,7 @@ dependencies = [
     { name = "py-key-value-aio", extra = ["firestore"] },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
+    { name = "starlette" },
 ]
 
 [package.dev-dependencies]
@@ -869,6 +870,7 @@ requires-dist = [
     { name = "py-key-value-aio", extras = ["firestore"], specifier = ">=0.5" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "starlette" },
 ]
 
 [package.metadata.requires-dev]
