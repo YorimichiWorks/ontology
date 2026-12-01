@@ -1,10 +1,14 @@
 locals {
+  service_name = "ontology-backend"
+
+  # Cloud Run が割り当てる URL のうち、作成前に決まる形式を使う。
+  backend_url = "https://${local.service_name}-${data.google_project.current.number}.${var.region}.run.app"
+
   required_apis = [
     "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
-    "compute.googleapis.com",
-    "dns.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
     "firestore.googleapis.com",
     "secretmanager.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -17,6 +21,13 @@ resource "google_project_service" "required" {
 
   service            = each.value
   disable_on_destroy = false
+}
+
+# URL の組み立てにプロジェクト番号を使う。
+data "google_project" "current" {
+  project_id = var.project_id
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_artifact_registry_repository" "app" {
@@ -62,7 +73,7 @@ resource "google_secret_manager_secret_iam_member" "neo4j_password" {
 module "backend" {
   source = "../modules/cloud_run"
 
-  name            = "ontology-backend"
+  name            = local.service_name
   location        = var.region
   image           = var.backend_image
   service_account = google_service_account.backend.email
@@ -71,7 +82,7 @@ module "backend" {
     APP_ENV             = "prod"
     HOST                = "0.0.0.0"
     GOOGLE_CLIENT_ID    = var.google_client_id
-    AUTH_BASE_URL       = "https://${var.domain_name}"
+    AUTH_BASE_URL       = local.backend_url
     AUTH_ALLOWED_EMAILS = jsonencode(var.allowed_emails)
     FIRESTORE_DATABASE  = module.auth.firestore_database_name
     NEO4J_URI           = var.neo4j_uri
@@ -83,8 +94,9 @@ module "backend" {
     NEO4J_PASSWORD = google_secret_manager_secret.neo4j_password.secret_id
   })
 
-  # ALB は ID トークンを付けないため IAM 認証は使わない。
-  # 直接アクセスは ingress で塞ぎ、利用者の認証はアプリの OAuth で行う。
+  # MCP クライアントは ID トークンを付けないため IAM 認証は使わない。
+  # インターネットに公開し、利用者の認証とレート制限はアプリで行う。
+  ingress               = "INGRESS_TRAFFIC_ALL"
   allow_unauthenticated = true
 
   # 権限の付与後に Cloud Run が参照するようにする。
@@ -94,27 +106,13 @@ module "backend" {
   ]
 }
 
-module "cloud_armor" {
-  source = "../modules/cloud_armor"
+# ドメインが参照している DNS ゾーンは GCP に残し、管理対象から外すだけにする。
+removed {
+  from = module.load_balancer.google_dns_managed_zone.main
 
-  name                  = "ontology-backend"
-  rate_limit_per_minute = var.rate_limit_per_minute
-  waf_preview           = var.waf_preview
-
-  depends_on = [google_project_service.required]
-}
-
-module "load_balancer" {
-  source = "../modules/load_balancer"
-
-  name                   = "ontology-backend"
-  region                 = var.region
-  domain_name            = var.domain_name
-  dns_zone_name          = "yorimichiworks-com"
-  cloud_run_service_name = module.backend.name
-  security_policy_id     = module.cloud_armor.id
-
-  depends_on = [google_project_service.required]
+  lifecycle {
+    destroy = false
+  }
 }
 
 module "deploy" {
