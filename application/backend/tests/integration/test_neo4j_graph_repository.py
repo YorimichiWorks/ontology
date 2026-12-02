@@ -162,3 +162,37 @@ def test_edit_knowledge_preserves_neighbors(driver):
         delete_note.execute(note_id)
     with pytest.raises(KnowledgeNotFoundError):
         delete_source.execute(source_id, force=True)
+
+
+def test_update_note_replaces_only_specified_links(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    create_source = CreateSource(repository)
+    first_id = create_source.execute("資料1", "本", "原文")
+    second_id = create_source.execute("資料2", "本", "原文")
+    create_note = CreateNote(repository)
+    related_id = create_note.execute("関連", "主張", "本文")
+    note_id = create_note.execute(
+        "対象",
+        "主張",
+        "本文",
+        references=[Reference(first_id)],
+        tags=["旧タグ"],
+        related_notes=[related_id],
+    )
+
+    UpdateNote(repository).execute(
+        note_id, references=[Reference(second_id, "第2章")], tags=["新タグ"]
+    )
+
+    records, _, _ = driver.execute_query(
+        "MATCH (n:Note {id: $id})-[r]->(m) "
+        "RETURN type(r) AS type, coalesce(m.id, m.name) AS target ORDER BY type, target",
+        id=note_id,
+    )
+    assert [(r["type"], r["target"]) for r in records] == [
+        ("REFERENCES", second_id),
+        ("RELATED_TO", related_id),
+        ("TAGGED", "新タグ"),
+    ]
+    with pytest.raises(KnowledgeNotFoundError):
+        UpdateNote(repository).execute("note-missing", tags=["x"])

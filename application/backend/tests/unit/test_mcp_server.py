@@ -208,7 +208,6 @@ def test_hides_details_of_unexpected_errors():
 @pytest.mark.parametrize(
     ("tool", "arguments", "expected_call", "status"),
     [
-        ("update_note", {"title": "新しい名前"}, ("target", "新しい名前", None, None), "updated"),
         ("update_source", {"url": ""}, ("target", None, None, None, ""), "updated"),
         ("delete_note", {}, ("target",), "deleted"),
         ("delete_source", {}, ("target", False), "deleted"),
@@ -223,6 +222,43 @@ def test_edit_tools_return_result(tool, arguments, expected_call, status):
     use_case.execute.assert_called_once_with(*expected_call)
     assert not result.is_error
     assert result.structured_content == {"id": "target", "status": status}
+
+
+def test_update_note_passes_optional_links():
+    use_case = MagicMock()
+
+    result = _call(
+        use_case,
+        {
+            "id": "target",
+            "references": [{"source_id": "source-1", "location": "第1章"}],
+            "tags": [],
+            "related_notes": ["note-2"],
+        },
+        "update_note",
+        "update_note",
+    )
+
+    assert not result.is_error
+    use_case.execute.assert_called_once_with(
+        "target",
+        None,
+        None,
+        None,
+        references=[Reference("source-1", "第1章")],
+        tags=[],
+        related_notes=["note-2"],
+    )
+
+
+def test_update_note_leaves_omitted_links_unchanged():
+    use_case = MagicMock()
+
+    _call(use_case, {"id": "target", "title": "新しい名前"}, "update_note", "update_note")
+
+    use_case.execute.assert_called_once_with(
+        "target", "新しい名前", None, None, references=None, tags=None, related_notes=None
+    )
 
 
 @pytest.mark.parametrize(
