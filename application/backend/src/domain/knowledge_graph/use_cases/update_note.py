@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from domain.knowledge_graph.entities.knowledge_properties import check_knowledge_id
 from domain.knowledge_graph.entities.note import Note, Reference
 from domain.knowledge_graph.ports.knowledge_editor import NoteEditor
-from domain.knowledge_graph.utils.check_note_targets import check_note_targets
+from domain.knowledge_graph.use_cases.check_note_targets import check_note_targets
 
 
 class UpdateNote:

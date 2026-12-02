@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from domain.knowledge_graph.entities.note import Note, Reference
 from domain.knowledge_graph.errors import DuplicateKnowledgeError
 from domain.knowledge_graph.ports.knowledge_creator import NoteCreator
-from domain.knowledge_graph.utils.check_note_targets import check_note_targets
+from domain.knowledge_graph.use_cases.check_note_targets import check_note_targets
 from domain.knowledge_graph.utils.new_id import new_id
 
 
