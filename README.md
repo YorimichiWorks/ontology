@@ -35,9 +35,27 @@ application/
 
 ### MCP ツール
 
-`search_graph(name, hops=1)`: `name` を名前に含むノード(大文字と小文字は区別しない)と、
+`search_graph(name, hops=1)`: `name` をもとに名前で検索したノードと、
 そこから `hops` ホップ(1〜3)以内のノード、その間のリレーションを返します。
 起点は20件、ノード全体は100件が上限です。資料の原文は返しません。
+
+`.env` または環境変数の `GRAPH_SEARCH_BACKEND` で方式を選び、サーバーを再起動します。
+
+| 設定値 | 検索方式 |
+| --- | --- |
+| `bm25`（既定） | ノード名を文字の1-gramと2-gramに分けてBM25で順位付けします。日本語の単語境界に依存せず、大文字と小文字を区別しません。 |
+| `gemini` | Vertex AI が生成する埋め込みのコサイン類似度でノード名を順位付けします。 |
+
+`gemini` では `VERTEX_AI_PROJECT` が必須です。`VERTEX_AI_LOCATION` の既定は
+`us-central1`、`GEMINI_EMBEDDING_MODEL` の既定は `gemini-embedding-001` です。
+モデルは指定リージョンで公開され、Vertex AI の `predict` によるテキスト埋め込みに対応しているものを指定します。
+対象プロジェクトで Vertex AI API を有効にし、Application Default Credentials の
+実行主体に予測権限（例 `roles/aiplatform.user`）を付与します。
+Cloud Run では実行サービスアカウントが認証に使われます。
+
+Vertex AI に送るテキストは検索語とノード名です。ノード名の埋め込みはプロセス内に
+キャッシュするため、初回検索やモデル変更・再起動直後は既存の名前の埋め込み生成に
+時間がかかることがあります。新しく追加・変更された名前は次回検索時に取り込みます。
 
 `add_source(title, kind, body, url?)`: 資料を追加し、採番した `id` を返します。
 

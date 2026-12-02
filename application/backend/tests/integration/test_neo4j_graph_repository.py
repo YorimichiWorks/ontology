@@ -20,6 +20,7 @@ from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
+from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
@@ -60,7 +61,7 @@ def test_import_and_search(driver):
     importer.execute()
 
     assert _counts(driver) == first
-    result = SearchRelatedNodes(repository).execute("朝食", 1)
+    result = SearchRelatedNodes(repository, Bm25NodeSearch(repository)).execute("朝食", 1)
     names = {node.properties["name"] for node in result.nodes}
     assert names == {
         "勉強は朝食の直後に始める",
@@ -77,7 +78,7 @@ def test_import_and_search(driver):
 def test_search_ignores_case(driver):
     driver.execute_query("CREATE (:Tag {name: 'Python'})")
 
-    nodes = Neo4jGraphRepository(driver, "neo4j").find_by_name("pyTH", 10)
+    nodes = Bm25NodeSearch(Neo4jGraphRepository(driver, "neo4j")).search("pyTH", 10)
 
     assert [node.properties["name"] for node in nodes] == ["Python"]
 

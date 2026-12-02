@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Annotated, Literal
 
-from pydantic import PositiveInt, SecretStr
+from pydantic import PositiveInt, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,6 +38,21 @@ class Settings(BaseSettings):
     neo4j_username: str = "neo4j"
     neo4j_password: SecretStr | None = None
     neo4j_database: str = "neo4j"
+
+    graph_search_backend: Literal["bm25", "gemini"] = "bm25"
+    vertex_ai_project: str | None = None
+    vertex_ai_location: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]+$")] = "us-central1"
+    gemini_embedding_model: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._-]+$")] = (
+        "gemini-embedding-001"
+    )
+
+    @model_validator(mode="after")
+    def validate_graph_search(self) -> "Settings":
+        if self.graph_search_backend == "gemini" and not (
+            self.vertex_ai_project and self.vertex_ai_project.strip()
+        ):
+            raise ValueError("VERTEX_AI_PROJECT must be set for Gemini graph search")
+        return self
 
 
 @lru_cache

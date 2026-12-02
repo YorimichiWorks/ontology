@@ -18,12 +18,17 @@ from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
 
 _QUERY_TIMEOUT_SECONDS = 20
 
-_FIND_BY_NAME = """
+_LIST_SEARCH_NAMES = """
 MATCH (n)
-WHERE toLower(n.name) CONTAINS toLower($name)
-RETURN elementId(n) AS key, labels(n) AS labels, properties(n) AS properties
-ORDER BY n.name, key
-LIMIT $limit
+WHERE n.name IS :: STRING NOT NULL
+RETURN elementId(n) AS key, n.name AS name
+"""
+
+_FIND_BY_KEYS = """
+UNWIND $keys AS key
+MATCH (n)
+WHERE elementId(n) = key
+RETURN key, labels(n) AS labels, properties(n) AS properties
 """
 
 _FIND_NEIGHBORS = """
@@ -175,9 +180,16 @@ class Neo4jGraphRepository:
         self._driver = driver
         self._database = database
 
-    def find_by_name(self, name: str, limit: int) -> list[Node]:
-        records = self._read(_FIND_BY_NAME, name=name, limit=limit)
-        return [_to_node(record) for record in records]
+    def list_search_names(self) -> dict[str, str]:
+        return {record["key"]: record["name"] for record in self._read(_LIST_SEARCH_NAMES)}
+
+    def find_by_keys(self, keys: Sequence[str]) -> list[Node]:
+        if not keys:
+            return []
+        nodes = {
+            record["key"]: _to_node(record) for record in self._read(_FIND_BY_KEYS, keys=list(keys))
+        }
+        return [nodes[key] for key in keys if key in nodes]
 
     def find_neighbors(
         self, keys: Collection[str], excluded_keys: Collection[str], limit: int

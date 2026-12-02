@@ -6,10 +6,6 @@ from domain.knowledge_graph.entities.relationship import Relationship
 
 
 class GraphRepository(Protocol):
-    def find_by_name(self, name: str, limit: int) -> list[Node]:
-        """名前に name を含むノードを、大文字と小文字を区別せずに返す。"""
-        ...
-
     def find_neighbors(
         self, keys: Collection[str], excluded_keys: Collection[str], limit: int
     ) -> list[Node]:

@@ -10,9 +10,13 @@ from domain.knowledge_graph.use_cases.search_related_nodes import (
 )
 
 
+def _use_case(repository: InMemoryGraphRepository) -> SearchRelatedNodes:
+    return SearchRelatedNodes(repository, repository)
+
+
 def _chain() -> SearchRelatedNodes:
     # a -> b <- c -> d
-    return SearchRelatedNodes(
+    return _use_case(
         InMemoryGraphRepository(
             [node("Alpha"), node("b"), node("c"), node("d")],
             [link("Alpha", "b"), link("c", "b"), link("c", "d")],
@@ -58,7 +62,7 @@ def test_limits_name_length():
 
 
 def test_hides_body_of_sources_only():
-    use_case = SearchRelatedNodes(
+    use_case = _use_case(
         InMemoryGraphRepository(
             [node("book", "Source", body="原文"), node("memo", body="本文")],
             [link("memo", "book")],
@@ -77,7 +81,7 @@ def test_hides_body_of_sources_only():
 )
 def test_limits_number_of_nodes(count, truncated):
     others = [node(f"n{i}") for i in range(count)]
-    use_case = SearchRelatedNodes(
+    use_case = _use_case(
         InMemoryGraphRepository(
             [node("hub"), *others], [link("hub", other.key) for other in others]
         )
@@ -91,7 +95,7 @@ def test_limits_number_of_nodes(count, truncated):
 
 def test_limits_number_of_start_nodes():
     nodes = [node(f"same{i}") for i in range(MAX_START_NODES + 1)]
-    result = SearchRelatedNodes(InMemoryGraphRepository(nodes, [])).execute("same")
+    result = _use_case(InMemoryGraphRepository(nodes, [])).execute("same")
 
     assert len(result.start_keys) == MAX_START_NODES
     assert result.truncated is True

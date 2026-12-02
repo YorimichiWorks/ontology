@@ -3,6 +3,7 @@ from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import InvalidSearchError
 from domain.knowledge_graph.limits import MAX_SEARCH_NAME_LENGTH
 from domain.knowledge_graph.ports.graph_repository import GraphRepository
+from domain.knowledge_graph.ports.start_node_search import StartNodeSearch
 
 MAX_HOPS = 3
 MAX_START_NODES = 20
@@ -10,8 +11,9 @@ MAX_NODES = 100
 
 
 class SearchRelatedNodes:
-    def __init__(self, repository: GraphRepository) -> None:
+    def __init__(self, repository: GraphRepository, search: StartNodeSearch) -> None:
         self._repository = repository
+        self._search = search
 
     def execute(self, name: str, hops: int = 1) -> Subgraph:
         keyword = name.strip()
@@ -23,7 +25,7 @@ class SearchRelatedNodes:
             raise InvalidSearchError(f"hops must be between 1 and {MAX_HOPS}")
 
         # 打ち切りの有無を知るため、上限より1件多く取得する。
-        matched = self._repository.find_by_name(keyword, MAX_START_NODES + 1)
+        matched = self._search.search(keyword, MAX_START_NODES + 1)
         truncated = len(matched) > MAX_START_NODES
         start_nodes = matched[:MAX_START_NODES]
         nodes = {node.key: node for node in start_nodes}

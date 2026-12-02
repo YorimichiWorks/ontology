@@ -14,6 +14,7 @@ from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
+    EmbeddingUnavailableError,
     GraphUnavailableError,
     InvalidKnowledgeError,
     InvalidSearchError,
@@ -72,6 +73,9 @@ def _tool_errors() -> Iterator[None]:
         raise ToolError(
             f"同じタイトルがすでに登録されているため追加しませんでした。既存の ID: {e.existing_id}"
         ) from e
+    except EmbeddingUnavailableError as e:
+        logger.exception("Embedding search failed")
+        raise ToolError("検索用の埋め込みを取得できません。時間をおいて再試行してください。") from e
     except GraphUnavailableError as e:
         logger.exception("Graph access failed")
         raise ToolError("ナレッジグラフに接続できません。時間をおいて再試行してください。") from e
@@ -110,7 +114,7 @@ def create_mcp_server(
     def search_graph(
         name: Annotated[str, Field(max_length=MAX_SEARCH_NAME_LENGTH)], hops: int = 1
     ) -> dict[str, Any]:
-        """名前が部分一致するノードと、そこから hops ホップ以内の関連ノードを取得する。
+        """名前で検索したノードと、そこから hops ホップ以内の関連ノードを取得する。
 
         対象は資料(Source)、ノート(Note)、タグ(Tag)。hops は 1〜3。
         資料の原文は結果に含まない。truncated が true の場合は件数の上限で打ち切られている。
