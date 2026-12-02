@@ -1,4 +1,4 @@
-from functools import lru_cache
+from array import array
 from math import fsum
 from threading import Lock
 
@@ -12,27 +12,30 @@ class GeminiNodeSearch:
     def __init__(self, repository: Neo4jGraphRepository, embedding: VertexAiEmbedding) -> None:
         self._repository = repository
         self._embedding = embedding
-        self._document_vector = lru_cache(maxsize=8192)(self._embed_document)
+        self._document_vectors: dict[str, array] = {}
         self._lock = Lock()
 
-    def _embed_document(self, name: str) -> tuple[float, ...]:
-        return self._embedding.embed(name, "RETRIEVAL_DOCUMENT")
-
     def search(self, name: str, limit: int) -> list[Node]:
-        names = {
-            key: title
-            for key, title in self._repository.list_search_names().items()
-            if title.strip()
-        }
-        if not names:
-            return []
-
         scores = {}
-        # Share the Vertex session and avoid duplicate requests on concurrent cache misses.
+        # Keep the graph snapshot and cache in sync across concurrent searches.
         with self._lock:
+            names = {
+                key: title
+                for key, title in self._repository.list_search_names().items()
+                if title.strip()
+            }
+            for removed in self._document_vectors.keys() - set(names.values()):
+                del self._document_vectors[removed]
+            if not names:
+                return []
+
             query = self._embedding.embed(name, "RETRIEVAL_QUERY")
             for key, title in names.items():
-                document = self._document_vector(title)
+                document = self._document_vectors.get(title)
+                if document is None:
+                    document = array("d", self._embedding.embed(title, "RETRIEVAL_DOCUMENT"))
+                    if len(query) == len(document):
+                        self._document_vectors[title] = document
                 if len(query) != len(document):
                     raise EmbeddingUnavailableError(
                         "Vertex AI returned inconsistent embedding dimensions"
