@@ -52,6 +52,21 @@ def test_gemini_ranks_names_and_only_embeds_new_titles_on_following_searches():
     ]
 
 
+def test_gemini_reuses_all_document_embeddings_above_the_previous_cache_limit():
+    names = {str(index): f"ノート {index:04d}" for index in range(8193)}
+    embedding = Mock(spec=VertexAiEmbedding)
+    embedding.embed.return_value = (1.0, 0.0)
+    search = GeminiNodeSearch(_repository(names), embedding)
+
+    assert [result.key for result in search.search("ノート", 1)] == ["0"]
+    assert embedding.embed.call_count == len(names) + 1
+    embedding.embed.reset_mock()
+
+    assert [result.key for result in search.search("ノート", 1)] == ["0"]
+    assert embedding.embed.call_count == 1
+    embedding.embed.assert_called_once_with("ノート", "RETRIEVAL_QUERY")
+
+
 def test_vertex_uses_configured_model_and_normalizes_embedding(monkeypatch):
     auth = Mock(return_value=(Mock(), "example-project"))
     session = Mock()
