@@ -168,10 +168,32 @@ def create_mcp_server(
         title: _Title | None = None,
         kind: _Kind | None = None,
         body: Annotated[str, Field(max_length=MAX_NOTE_BODY_LENGTH)] | None = None,
+        references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)] | None = None,
+        tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
+        related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
     ) -> dict[str, str]:
-        """ノート(Note)の properties.id を指定し、指定した項目を更新する。"""
+        """ノート(Note)の properties.id を指定し、指定した項目を更新する。
+
+        references / tags / related_notes は、指定した項目を渡した一覧で置き換える。
+        省略した項目は変更しない。空リストを指定すると、その項目をすべて削除する。
+        references の source_id と related_notes には、登録済みの資料・ノートの
+        properties.id を指定する。存在しない id があると何も更新しない。
+        tags はタグ名で指定し、未登録のタグは作成する。
+        """
         with _tool_errors():
-            container.update_note.execute(id, title, kind, body)
+            container.update_note.execute(
+                id,
+                title,
+                kind,
+                body,
+                references=(
+                    None
+                    if references is None
+                    else [Reference(item.source_id, item.location) for item in references]
+                ),
+                tags=tags,
+                related_notes=related_notes,
+            )
         return {"id": id, "status": "updated"}
 
     @mcp.tool(annotations=_EDIT_ANNOTATIONS)

@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from domain.knowledge_graph.entities.knowledge_properties import (
     TITLE_AND_KIND_LIMITS,
@@ -46,17 +48,7 @@ class Note:
         check_text_properties(
             "Note", {"title": self.title, "kind": self.kind, "body": self.body}, _TEXT_LIMITS
         )
-        check_limit("Note references", self.references, MAX_REFERENCES)
-        check_limit("Note tags", self.tags, MAX_TAGS)
-        check_limit("Note related_notes", self.related_notes, MAX_RELATED_NOTES)
-        for tag in self.tags:
-            check_limit("Note tag", tag, MAX_TAG_LENGTH)
-        for related in self.related_notes:
-            check_limit("Note related_notes id", related, MAX_ID_LENGTH)
-        if any(not tag.strip() for tag in self.tags):
-            raise InvalidKnowledgeError(f"{self.id}: tag must not be blank")
-        if self.id in self.related_notes:
-            raise InvalidKnowledgeError(f"{self.id}: note cannot relate to itself")
+        _check_links(self.id, self.references, self.tags, self.related_notes)
 
     @staticmethod
     def build_update_changes(
@@ -66,3 +58,45 @@ class Note:
     ) -> dict[str, str | None]:
         """指定された更新項目を検証し、保存する値を返す。"""
         return build_text_changes("Note", _TEXT_LIMITS, title, kind, body)
+
+    @staticmethod
+    def build_link_changes(
+        id: str,
+        references: Sequence[Reference] | None = None,
+        tags: Sequence[str] | None = None,
+        related_notes: Sequence[str] | None = None,
+    ) -> dict[str, tuple[Any, ...]]:
+        """指定されたリレーション項目を整えて検証し、置き換える値を返す。"""
+        changes: dict[str, tuple[Any, ...]] = {}
+        if references is not None:
+            changes["references"] = tuple(dict.fromkeys(references))
+        if tags is not None:
+            changes["tags"] = tuple(dict.fromkeys(tag.strip() for tag in tags))
+        if related_notes is not None:
+            changes["related_notes"] = tuple(dict.fromkeys(related_notes))
+        _check_links(
+            id,
+            changes.get("references", ()),
+            changes.get("tags", ()),
+            changes.get("related_notes", ()),
+        )
+        return changes
+
+
+def _check_links(
+    id: str,
+    references: Sequence[Reference],
+    tags: Sequence[str],
+    related_notes: Sequence[str],
+) -> None:
+    check_limit("Note references", references, MAX_REFERENCES)
+    check_limit("Note tags", tags, MAX_TAGS)
+    check_limit("Note related_notes", related_notes, MAX_RELATED_NOTES)
+    for tag in tags:
+        check_limit("Note tag", tag, MAX_TAG_LENGTH)
+    for related in related_notes:
+        check_limit("Note related_notes id", related, MAX_ID_LENGTH)
+    if any(not tag.strip() for tag in tags):
+        raise InvalidKnowledgeError(f"{id}: tag must not be blank")
+    if id in related_notes:
+        raise InvalidKnowledgeError(f"{id}: note cannot relate to itself")

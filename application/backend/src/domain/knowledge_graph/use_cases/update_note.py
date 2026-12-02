@@ -1,14 +1,32 @@
+from collections.abc import Sequence
+
 from domain.knowledge_graph.entities.knowledge_properties import check_knowledge_id
-from domain.knowledge_graph.entities.note import Note
-from domain.knowledge_graph.ports.knowledge_editor import KnowledgeEditor
+from domain.knowledge_graph.entities.note import Note, Reference
+from domain.knowledge_graph.ports.knowledge_editor import NoteEditor
+from domain.knowledge_graph.utils.check_note_targets import check_note_targets
 
 
 class UpdateNote:
-    def __init__(self, editor: KnowledgeEditor) -> None:
+    def __init__(self, editor: NoteEditor) -> None:
         self._editor = editor
 
     def execute(
-        self, id: str, title: str | None = None, kind: str | None = None, body: str | None = None
+        self,
+        id: str,
+        title: str | None = None,
+        kind: str | None = None,
+        body: str | None = None,
+        references: Sequence[Reference] | None = None,
+        tags: Sequence[str] | None = None,
+        related_notes: Sequence[str] | None = None,
     ) -> None:
+        """指定した項目だけを更新する。リレーションは指定した種類ごとに置き換える。"""
         check_knowledge_id(id)
-        self._editor.update("Note", id, Note.build_update_changes(title, kind, body))
+        changes = Note.build_update_changes(title, kind, body)
+        links = Note.build_link_changes(id, references, tags, related_notes)
+        check_note_targets(
+            self._editor,
+            {reference.source_id for reference in links.get("references", ())},
+            links.get("related_notes", ()),
+        )
+        self._editor.update_note(id, changes, links)

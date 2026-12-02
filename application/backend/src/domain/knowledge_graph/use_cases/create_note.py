@@ -1,8 +1,9 @@
 from collections.abc import Sequence
 
 from domain.knowledge_graph.entities.note import Note, Reference
-from domain.knowledge_graph.errors import DuplicateKnowledgeError, InvalidKnowledgeError
+from domain.knowledge_graph.errors import DuplicateKnowledgeError
 from domain.knowledge_graph.ports.knowledge_creator import NoteCreator
+from domain.knowledge_graph.utils.check_note_targets import check_note_targets
 from domain.knowledge_graph.utils.new_id import new_id
 
 
@@ -32,18 +33,10 @@ class CreateNote:
         existing_id = self._creator.find_note_id(note.title)
         if existing_id is not None:
             raise DuplicateKnowledgeError(existing_id)
-        self._check_targets(note)
+        check_note_targets(
+            self._creator,
+            {reference.source_id for reference in note.references},
+            note.related_notes,
+        )
         self._creator.add_note(note)
         return note.id
-
-    def _check_targets(self, note: Note) -> None:
-        source_ids = {reference.source_id for reference in note.references}
-        if source_ids:
-            missing = source_ids - self._creator.find_existing_source_ids(source_ids)
-            if missing:
-                raise InvalidKnowledgeError(f"Unknown source: {', '.join(sorted(missing))}")
-        note_ids = set(note.related_notes)
-        if note_ids:
-            missing = note_ids - self._creator.find_existing_note_ids(note_ids)
-            if missing:
-                raise InvalidKnowledgeError(f"Unknown note: {', '.join(sorted(missing))}")

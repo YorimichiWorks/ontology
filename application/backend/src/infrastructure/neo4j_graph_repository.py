@@ -105,6 +105,21 @@ WHERE n.id IN $ids
 DELETE r
 """
 
+_DELETE_NOTE_LINKS = {
+    "references": """
+MATCH (:Note {id: $id})-[r:REFERENCES]->()
+DELETE r
+""",
+    "tags": """
+MATCH (:Note {id: $id})-[r:TAGGED]->()
+DELETE r
+""",
+    "related_notes": """
+MATCH (:Note {id: $id})-[r:RELATED_TO]->()
+DELETE r
+""",
+}
+
 _SAVE_REFERENCES = """
 UNWIND $rows AS row
 MATCH (n:Note {id: row.note_id}), (s:Source {id: row.source_id})
@@ -201,6 +216,12 @@ class Neo4jGraphRepository:
         row = _with_name(dict(changes)) if "title" in changes else changes
         self._write(_change_node, query, label, id, {"changes": row})
 
+    def update_note(
+        self, id: str, changes: dict[str, str | None], links: dict[str, Sequence[Any]]
+    ) -> None:
+        row = _with_name(dict(changes)) if "title" in changes else changes
+        self._write(_update_note, id, row, links)
+
     def delete_note(self, id: str) -> None:
         self._write(_change_node, _DELETE_NOTE, "Note", id, {})
 
@@ -260,6 +281,21 @@ def _change_node(
             f"資料 (id={id}) はノートから参照されています。"
             "削除するには force=true を指定してください。"
         )
+
+
+def _update_note(
+    tx: ManagedTransaction, id: str, changes: dict[str, Any], links: dict[str, Sequence[Any]]
+) -> None:
+    """プロパティと、指定された種類のリレーションを1つのトランザクションで置き換える。"""
+    _change_node(tx, _UPDATE_NOTE, "Note", id, {"changes": changes})
+    for name, values in links.items():
+        tx.run(_DELETE_NOTE_LINKS[name], id=id)
+        if name == "references":
+            tx.run(_SAVE_REFERENCES, rows=[{"note_id": id, **asdict(r)} for r in values])
+        elif name == "tags":
+            tx.run(_SAVE_TAGS, rows=[{"note_id": id, "tag": t} for t in values])
+        else:
+            tx.run(_SAVE_RELATED_NOTES, rows=[{"note_id": id, "related_id": r} for r in values])
 
 
 def _create_source(tx: ManagedTransaction, source: Source) -> None:
