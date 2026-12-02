@@ -291,11 +291,26 @@ def _update_note(
     for name, values in links.items():
         tx.run(_DELETE_NOTE_LINKS[name], id=id)
         if name == "references":
-            tx.run(_SAVE_REFERENCES, rows=[{"note_id": id, **asdict(r)} for r in values])
+            rows = [{"note_id": id, **asdict(r)} for r in values]
+            _save_links(tx, _SAVE_REFERENCES, rows, len(rows))
         elif name == "tags":
             tx.run(_SAVE_TAGS, rows=[{"note_id": id, "tag": t} for t in values])
         else:
-            tx.run(_SAVE_RELATED_NOTES, rows=[{"note_id": id, "related_id": r} for r in values])
+            rows = [{"note_id": id, "related_id": r} for r in set(values)]
+            _save_links(tx, _SAVE_RELATED_NOTES, rows, len(rows))
+
+
+def _save_links(
+    tx: ManagedTransaction, query: LiteralString, rows: list[dict[str, Any]], expected: int
+) -> None:
+    """置換先が削除済みで MATCH から外れた場合は、例外でロールバックする。
+
+    リレーションの作成は両端のノードをロックするため、作成できた時点で
+    置換先はコミットまで削除されない。
+    """
+    created = tx.run(query, rows=rows).consume().counters.relationships_created
+    if created != expected:
+        raise KnowledgeNotFoundError("置換先のノートまたは資料が見つかりません")
 
 
 def _create_source(tx: ManagedTransaction, source: Source) -> None:
