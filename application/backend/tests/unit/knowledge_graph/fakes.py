@@ -7,7 +7,7 @@ class InMemoryGraphRepository:
         self._nodes = nodes
         self._relationships = relationships
 
-    def find_by_name(self, name, limit):
+    def search(self, name, limit):
         keyword = name.lower()
         return [n for n in self._nodes if keyword in n.properties["name"].lower()][:limit]
 

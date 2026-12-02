@@ -850,11 +850,13 @@ source = { virtual = "." }
 dependencies = [
     { name = "cryptography" },
     { name = "fastmcp" },
+    { name = "google-auth" },
     { name = "mcp" },
     { name = "neo4j" },
     { name = "py-key-value-aio", extra = ["firestore"] },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "starlette" },
 ]
 
@@ -867,11 +869,13 @@ dev = [
 requires-dist = [
     { name = "cryptography" },
     { name = "fastmcp", specifier = ">=4.2,<5" },
+    { name = "google-auth", specifier = ">=2" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "neo4j", specifier = ">=5.28" },
     { name = "py-key-value-aio", extras = ["firestore"], specifier = ">=0.5" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "requests", specifier = ">=2" },
     { name = "starlette" },
 ]
 
