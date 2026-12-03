@@ -4,6 +4,7 @@ from typing import Any, LiteralString
 
 from neo4j import Driver, ManagedTransaction, Query, Record, RoutingControl
 from neo4j.exceptions import DriverError, Neo4jError
+from neo4j.time import DateTime
 
 from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.note import Note
@@ -80,27 +81,32 @@ WHERE n.id IN $ids
 RETURN n.id AS id
 """
 
+# created_at と updated_at は、アプリではなく DB の時刻で記録する。
 # 追加では既存のノードを上書きしないよう、MERGE ではなく CREATE を使う。
 _CREATE_SOURCE = """
 CREATE (s:Source)
-SET s = $row
+SET s = $row, s.created_at = datetime(), s.updated_at = datetime()
 """
 
 _CREATE_NOTE = """
 CREATE (n:Note)
-SET n = $row
+SET n = $row, n.created_at = datetime(), n.updated_at = datetime()
 """
 
 _SAVE_SOURCES = """
 UNWIND $rows AS row
 MERGE (s:Source {id: row.id})
-SET s = row
+ON CREATE SET s.created_at = datetime()
+WITH s, row, s.created_at AS created_at
+SET s = row, s.created_at = created_at, s.updated_at = datetime()
 """
 
 _SAVE_NOTES = """
 UNWIND $rows AS row
 MERGE (n:Note {id: row.id})
-SET n = row
+ON CREATE SET n.created_at = datetime()
+WITH n, row, n.created_at AS created_at
+SET n = row, n.created_at = created_at, n.updated_at = datetime()
 """
 
 # 取り込むノートから出るリレーションは、YAML の内容で作り直す。
@@ -136,6 +142,7 @@ _SAVE_TAGS = """
 UNWIND $rows AS row
 MATCH (n:Note {id: row.note_id})
 MERGE (t:Tag {name: row.tag})
+ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
 MERGE (n)-[:TAGGED]->(t)
 """
 
@@ -148,13 +155,13 @@ MERGE (n)-[:RELATED_TO]->(m)
 
 _UPDATE_NOTE = """
 MATCH (n:Note {id: $id})
-SET n += $changes
+SET n += $changes, n.updated_at = datetime()
 RETURN n.id AS id
 """
 
 _UPDATE_SOURCE = """
 MATCH (n:Source {id: $id})
-SET n += $changes
+SET n += $changes, n.updated_at = datetime()
 RETURN n.id AS id
 """
 
@@ -274,7 +281,11 @@ def _to_node(record: Record) -> Node:
     return Node(
         key=record["key"],
         labels=tuple(record["labels"]),
-        properties=record["properties"],
+        properties={
+            # Neo4j の日時型は JSON にできないため、ISO 8601 の文字列にする。
+            name: value.iso_format() if isinstance(value, DateTime) else value
+            for name, value in record["properties"].items()
+        },
     )
 
 
