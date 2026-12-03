@@ -109,7 +109,7 @@ def test_create_source_and_note(driver):
 def test_edit_knowledge_preserves_neighbors(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
     create_source = CreateSource(repository)
-    source_id = create_source.execute("資料", "本", "原文", "https://example.org")
+    source_id = create_source.execute("資料", "本", "原文", "https://example.org", "旧概要")
     unreferenced_id = create_source.execute("未参照の資料", "本", "原文")
     create_note = CreateNote(repository)
     related_id = create_note.execute("関連ノート", "主張", "関連する本文")
@@ -127,7 +127,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
     delete_source = DeleteSource(repository)
 
     update_note.execute(note_id, "更新後のノート", None, None)
-    update_source.execute(source_id, None, None, "更新後の原文", "")
+    update_source.execute(source_id, None, None, "更新後の原文", "", "新概要")
     nodes = repository.find_by_keys(list(repository.list_search_names()))
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
@@ -144,6 +144,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
         "name": "資料",
         "kind": "本",
         "body": "更新後の原文",
+        "summary": "新概要",
     }
     assert _counts(driver) == (5, 3)
 

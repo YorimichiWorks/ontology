@@ -65,6 +65,7 @@ def _to_source(data: dict[str, Any]) -> Source:
         kind=_text(data["kind"]),
         body=_text(data["body"]),
         url=_optional_text(data.get("url")),
+        summary=_optional_text(data.get("summary")),
     )
 
 

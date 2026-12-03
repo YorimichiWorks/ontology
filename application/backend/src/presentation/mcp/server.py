@@ -30,6 +30,7 @@ from domain.knowledge_graph.limits import (
     MAX_RELATED_NOTES,
     MAX_SEARCH_NAME_LENGTH,
     MAX_SOURCE_BODY_LENGTH,
+    MAX_SUMMARY_LENGTH,
     MAX_TAG_LENGTH,
     MAX_TAGS,
     MAX_TITLE_LENGTH,
@@ -47,6 +48,7 @@ _EDIT_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotent
 _Id = Annotated[str, Field(max_length=MAX_ID_LENGTH)]
 _Title = Annotated[str, Field(max_length=MAX_TITLE_LENGTH)]
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
+_Summary = Annotated[str, Field(max_length=MAX_SUMMARY_LENGTH)]
 _Tag = Annotated[str, Field(max_length=MAX_TAG_LENGTH)]
 
 
@@ -129,14 +131,16 @@ def create_mcp_server(
         kind: _Kind,
         body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)],
         url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
+        summary: _Summary | None = None,
     ) -> dict[str, str]:
         """資料(Source)を1件追加し、採番した id を返す。
 
         kind は資料の種類(例: 本、Web記事)、body は資料の原文。
+        summary は資料の概要(任意)。
         同じタイトルの資料がある場合は追加せず、既存の id をエラーで知らせる。
         """
         with _tool_errors():
-            return {"id": container.create_source.execute(title, kind, body, url)}
+            return {"id": container.create_source.execute(title, kind, body, url, summary)}
 
     @mcp.tool(annotations=_ADD_ANNOTATIONS)
     def add_note(
@@ -207,13 +211,14 @@ def create_mcp_server(
         kind: _Kind | None = None,
         body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)] | None = None,
         url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
+        summary: _Summary | None = None,
     ) -> dict[str, str]:
         """資料(Source)の properties.id を指定し、指定した項目を更新する。
 
-        URL を削除する場合は空文字列を指定する。
+        URL や概要(summary)を削除する場合は空文字列を指定する。
         """
         with _tool_errors():
-            container.update_source.execute(id, title, kind, body, url)
+            container.update_source.execute(id, title, kind, body, url, summary)
         return {"id": id, "status": "updated"}
 
     @mcp.tool(annotations=_EDIT_ANNOTATIONS)

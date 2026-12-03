@@ -14,6 +14,8 @@ class UpdateSource:
         kind: str | None = None,
         body: str | None = None,
         url: str | None = None,
+        summary: str | None = None,
     ) -> None:
         check_knowledge_id(id)
-        self._editor.update("Source", id, Source.build_update_changes(title, kind, body, url))
+        changes = Source.build_update_changes(title, kind, body, url, summary)
+        self._editor.update("Source", id, changes)
