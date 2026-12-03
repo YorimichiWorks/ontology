@@ -1,7 +1,9 @@
 import asyncio
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+import yaml
 from fastmcp import Client
 
 from core.container import Container
@@ -16,6 +18,7 @@ from domain.knowledge_graph.errors import (
     KnowledgeNotFoundError,
     SourceReferencedError,
 )
+from presentation.mcp import server as mcp_server
 from presentation.mcp.server import create_mcp_server
 
 
@@ -45,6 +48,21 @@ def _call(
             return await client.call_tool(tool, arguments, raise_on_error=False)
 
     return asyncio.run(call())
+
+
+def test_lists_tool_descriptions_from_yaml():
+    server = create_mcp_server(_container())
+    path = Path(mcp_server.__file__).with_name("tool_descriptions.yaml")
+    descriptions = yaml.safe_load(path.read_text(encoding="utf-8"))
+
+    async def list_tools():
+        async with Client(server) as client:
+            return await client.list_tools()
+
+    tools = asyncio.run(list_tools())
+
+    assert {tool.name: tool.description for tool in tools} == descriptions
+    assert all(tool.description and tool.description.strip() for tool in tools)
 
 
 def test_marks_only_search_tool_as_read_only():
