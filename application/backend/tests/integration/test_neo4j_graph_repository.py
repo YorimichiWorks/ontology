@@ -197,3 +197,45 @@ def test_update_note_replaces_only_specified_links(driver):
     ]
     with pytest.raises(KnowledgeNotFoundError):
         UpdateNote(repository).execute("note-missing", tags=["x"])
+
+
+def test_node_timestamps(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+
+    def properties(label):
+        keys = list(repository.list_search_names())
+        nodes = repository.find_by_keys(keys)
+        return next(node.properties for node in nodes if label in node.labels)
+
+    note_id = CreateNote(repository).execute("ノート", "主張", "本文", tags=["タグ"])
+    created = properties("Note")
+    assert created["created_at"] == created["updated_at"]
+    assert properties("Tag")["created_at"] == properties("Tag")["updated_at"]
+
+    UpdateNote(repository).execute(note_id, tags=["タグ"])
+    updated = properties("Note")
+    assert updated["created_at"] == created["created_at"]
+    assert updated["updated_at"] > created["updated_at"]
+
+
+def test_import_preserves_created_at(driver):
+    importer = ImportKnowledge(
+        YamlKnowledgeLoader(SAMPLE_DIR), Neo4jGraphRepository(driver, "neo4j")
+    )
+    query = (
+        "MATCH (n) RETURN coalesce(n.id, n.name) AS id, "
+        "n.created_at AS created_at, n.updated_at AS updated_at"
+    )
+
+    def timestamps():
+        records = driver.execute_query(query).records
+        return {r["id"]: (r["created_at"], r["updated_at"]) for r in records}
+
+    importer.execute()
+    first = timestamps()
+    importer.execute()
+    second = timestamps()
+
+    for id, (created_at, updated_at) in first.items():
+        assert created_at is not None and updated_at is not None
+        assert second[id][0] == created_at
