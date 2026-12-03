@@ -128,16 +128,18 @@ def test_edit_knowledge_preserves_neighbors(driver):
 
     update_note.execute(note_id, "更新後のノート", None, None)
     update_source.execute(source_id, None, None, "更新後の原文", "")
-    note = repository.find_by_name("更新後のノート", 1)[0]
-    source = repository.find_by_name("資料", 2)
-    source = next(node for node in source if node.properties["id"] == source_id)
-    assert note.properties == {
+    nodes = repository.find_by_keys(list(repository.list_search_names()))
+    by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
+    note, source = by_id[note_id], by_id[source_id]
+    for properties in (note, source):
+        assert properties.pop("created_at") < properties.pop("updated_at")
+    assert note == {
         "id": note_id,
         "name": "更新後のノート",
         "kind": "主張",
         "body": "本文",
     }
-    assert source.properties == {
+    assert source == {
         "id": source_id,
         "name": "資料",
         "kind": "本",
