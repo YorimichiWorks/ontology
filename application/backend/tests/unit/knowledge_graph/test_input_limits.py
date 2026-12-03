@@ -28,6 +28,7 @@ _CASES = [
     (lambda n: _source(kind=_text(n)), limits.MAX_KIND_LENGTH),
     (lambda n: _source(body=_text(n)), limits.MAX_SOURCE_BODY_LENGTH),
     (lambda n: _source(url=_text(n)), limits.MAX_URL_LENGTH),
+    (lambda n: _source(summary=_text(n)), limits.MAX_SUMMARY_LENGTH),
     (lambda n: _note(id=_text(n)), limits.MAX_ID_LENGTH),
     (lambda n: _note(title=_text(n)), limits.MAX_TITLE_LENGTH),
     (lambda n: _note(kind=_text(n)), limits.MAX_KIND_LENGTH),
@@ -76,6 +77,10 @@ def test_update_changes_preserve_body_and_distinguish_omitted_url_from_clear():
     }
     assert Source.build_update_changes() == {}
     assert Source.build_update_changes(url="") == {"url": None}
+    assert Source.build_update_changes(summary="") == {"summary": None}
+    assert Source.build_update_changes(summary=" 概要 ") == {"summary": "概要"}
+    with pytest.raises(InvalidKnowledgeError, match=f"limit of {limits.MAX_SUMMARY_LENGTH}"):
+        Source.build_update_changes(summary=_text(limits.MAX_SUMMARY_LENGTH + 1))
     assert Source.build_update_changes(url=" https://example.org ") == {
         "url": "https://example.org"
     }

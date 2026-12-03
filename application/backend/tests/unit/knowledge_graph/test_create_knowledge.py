@@ -40,6 +40,15 @@ def test_creates_source_with_generated_id():
     assert creator.sources == [Source(source_id, "本の題", "本", "原文", url=None)]
 
 
+@pytest.mark.parametrize(("summary", "expected"), [(" 概要 ", "概要"), (" ", None)])
+def test_creates_source_with_summary(summary, expected):
+    creator = InMemoryKnowledgeCreator()
+
+    CreateSource(creator).execute("本の題", "本", "原文", summary=summary)
+
+    assert creator.sources[0].summary == expected
+
+
 def test_creates_note_linked_to_existing_nodes():
     creator = InMemoryKnowledgeCreator()
     source_id = CreateSource(creator).execute("本の題", "本", "原文")

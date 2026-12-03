@@ -8,7 +8,14 @@ class CreateSource:
     def __init__(self, creator: SourceCreator) -> None:
         self._creator = creator
 
-    def execute(self, title: str, kind: str, body: str, url: str | None = None) -> str:
+    def execute(
+        self,
+        title: str,
+        kind: str,
+        body: str,
+        url: str | None = None,
+        summary: str | None = None,
+    ) -> str:
         """資料を追加し、採番した ID を返す。"""
         source = Source(
             id=new_id("source"),
@@ -16,6 +23,7 @@ class CreateSource:
             kind=kind.strip(),
             body=body,
             url=(url or "").strip() or None,
+            summary=(summary or "").strip() or None,
         )
         existing_id = self._creator.find_source_id(source.title)
         if existing_id is not None:
