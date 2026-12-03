@@ -1,0 +1,44 @@
+search_graph: |-
+  名前で検索したノードと、そこから hops ホップ以内の関連ノードを取得する。
+
+  対象は資料(Source)、ノート(Note)、タグ(Tag)。hops は 1〜3。
+  資料の原文は結果に含まない。truncated が true の場合は件数の上限で打ち切られている。
+  結果の id はグラフ内部の ID。資料とノートを指定するツールには properties.id を渡す。
+
+add_source: |-
+  資料(Source)を1件追加し、採番した id を返す。
+
+  kind は資料の種類(例: 本、Web記事)、body は資料の原文。
+  summary は資料の概要(任意)。
+  同じタイトルの資料がある場合は追加せず、既存の id をエラーで知らせる。
+
+add_note: |-
+  ノート(Note)を1件追加し、採番した id を返す。
+
+  kind はノートの種類(例: 自分の考え、主張)。
+  references の source_id と related_notes には、登録済みの資料・ノートの
+  properties.id を指定する。存在しない id があるとノートは追加されない。
+  tags はタグ名で指定し、未登録のタグは作成する。
+  同じタイトルのノートがある場合は追加せず、既存の id をエラーで知らせる。
+
+update_note: |-
+  ノート(Note)の properties.id を指定し、指定した項目を更新する。
+
+  references / tags / related_notes は、指定した項目を渡した一覧で置き換える。
+  省略した項目は変更しない。空リストを指定すると、その項目をすべて削除する。
+  references の source_id と related_notes には、登録済みの資料・ノートの
+  properties.id を指定する。存在しない id があると何も更新しない。
+  tags はタグ名で指定し、未登録のタグは作成する。
+
+update_source: |-
+  資料(Source)の properties.id を指定し、指定した項目を更新する。
+
+  URL や概要(summary)を削除する場合は空文字列を指定する。
+
+delete_note: |-
+  ノート(Note)の properties.id を指定し、接続するリレーションとともに削除する。
+
+delete_source: |-
+  資料(Source)の properties.id を指定し、接続するリレーションとともに削除する。
+
+  ノートから参照されている資料を削除する場合は force=true を指定する。
