@@ -17,6 +17,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
+    # Environment を指定しないジョブのトークンには environment がない。
+    "attribute.environment" = "has(assertion.environment) ? assertion.environment : ''"
   }
 
   # このリポジトリの main ブランチで実行したワークフローだけを許可する。

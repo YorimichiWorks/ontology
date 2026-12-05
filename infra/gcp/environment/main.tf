@@ -13,6 +13,7 @@ locals {
     "secretmanager.googleapis.com",
     "iamcredentials.googleapis.com",
     "sts.googleapis.com",
+    "storage.googleapis.com",
   ]
 }
 
@@ -123,6 +124,20 @@ module "deploy" {
   artifact_repository_id       = google_artifact_registry_repository.app.repository_id
   cloud_run_service_name       = module.backend.name
   runtime_service_account_name = google_service_account.backend.name
+
+  depends_on = [google_project_service.required]
+}
+
+module "backup" {
+  source = "../modules/backup"
+
+  bucket_name                 = "${var.project_id}-neo4j-backup"
+  region                      = var.region
+  retention_days              = var.backup_retention_days
+  github_repository           = var.github_repository
+  workload_identity_pool_name = module.deploy.workload_identity_pool_name
+  restore_environment         = "neo4j-restore"
+  neo4j_password_secret_id    = google_secret_manager_secret.neo4j_password.id
 
   depends_on = [google_project_service.required]
 }
