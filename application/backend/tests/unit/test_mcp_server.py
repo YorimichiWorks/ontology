@@ -126,12 +126,12 @@ def test_passes_source_input_to_use_case():
 
     result = _call(
         use_case,
-        {"title": "本", "kind": "本", "body": "原文"},
+        {"title": "本", "kind": "本"},
         tool="add_source",
         name="create_source",
     )
 
-    use_case.execute.assert_called_once_with("本", "本", "原文", None, None)
+    use_case.execute.assert_called_once_with("本", "本", None, None)
     assert result.structured_content == {"id": "source-1"}
 
 
@@ -191,11 +191,10 @@ def test_converts_creation_errors_to_tool_errors(error, message):
     ("tool", "name", "arguments"),
     [
         ("search_graph", "search_related_nodes", {"name": "a" * 201}),
-        ("add_source", "create_source", {"title": "t", "kind": "k", "body": "a" * 100_001}),
         (
             "add_source",
             "create_source",
-            {"title": "t", "kind": "k", "body": "b", "summary": "a" * 1_001},
+            {"title": "t", "kind": "k", "summary": "a" * 1_001},
         ),
         (
             "add_note",
@@ -231,11 +230,11 @@ def test_hides_details_of_unexpected_errors():
 @pytest.mark.parametrize(
     ("tool", "arguments", "expected_call", "status"),
     [
-        ("update_source", {"url": ""}, ("target", None, None, None, "", None), "updated"),
+        ("update_source", {"url": ""}, ("target", None, None, "", None), "updated"),
         (
             "update_source",
             {"summary": "概要"},
-            ("target", None, None, None, None, "概要"),
+            ("target", None, None, None, "概要"),
             "updated",
         ),
         ("delete_note", {}, ("target",), "deleted"),

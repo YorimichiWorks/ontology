@@ -10,12 +10,14 @@
 
 | ノード | 意味 | プロパティ |
 | --- | --- | --- |
-| Source(資料) | 知識の出どころ | `id`、`name`、`kind`、`body`(原文)、`url`、`summary` |
+| Source(資料) | 知識の出どころ | `id`、`name`、`kind`、`url`、`summary` |
 | Note(ノート) | 考えや主張 | `id`、`name`、`kind`、`body` |
 | Tag(タグ) | 分類 | `name` |
 
 - 入力の `title` は、ノードの `name` として保存する。
 - `url` と `summary` は省略できる。
+- 以前に登録した Source には、原文の `body` が残っている場合がある。
+  同じ `id` の資料を YAML で投入すると、この `body` は削除される。
 - `kind` は自由な文字列で、値の一覧は定めない。
 - `location` は資料内の参照箇所で、省略できる。
 - Source と Note は `created_at` と `updated_at` を持ち、DB の時刻で記録する。
@@ -47,7 +49,6 @@
 | --- | --- |
 | `title` | 200 文字 |
 | `kind` | 50 文字 |
-| 資料の `body` | 100,000 文字 |
 | 資料の `summary` | 1,000 文字 |
 | ノートの `body` | 20,000 文字 |
 | `url` | 2,048 文字 |

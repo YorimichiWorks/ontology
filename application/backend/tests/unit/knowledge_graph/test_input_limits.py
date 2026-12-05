@@ -7,7 +7,7 @@ from domain.knowledge_graph.errors import InvalidKnowledgeError
 
 
 def _source(**values) -> Source:
-    return Source(**{"id": "s", "title": "t", "kind": "k", "body": "b"} | values)
+    return Source(**{"id": "s", "title": "t", "kind": "k"} | values)
 
 
 def _note(**values) -> Note:
@@ -26,7 +26,6 @@ _CASES = [
     (lambda n: _source(id=_text(n)), limits.MAX_ID_LENGTH),
     (lambda n: _source(title=_text(n)), limits.MAX_TITLE_LENGTH),
     (lambda n: _source(kind=_text(n)), limits.MAX_KIND_LENGTH),
-    (lambda n: _source(body=_text(n)), limits.MAX_SOURCE_BODY_LENGTH),
     (lambda n: _source(url=_text(n)), limits.MAX_URL_LENGTH),
     (lambda n: _source(summary=_text(n)), limits.MAX_SUMMARY_LENGTH),
     (lambda n: _note(id=_text(n)), limits.MAX_ID_LENGTH),
@@ -52,22 +51,23 @@ def test_accepts_value_at_limit_and_rejects_over_limit(build, limit):
 
 
 @pytest.mark.parametrize(
-    ("entity", "build", "body_limit"),
-    [(Note, _note, limits.MAX_NOTE_BODY_LENGTH), (Source, _source, limits.MAX_SOURCE_BODY_LENGTH)],
+    ("entity", "build", "field", "limit"),
+    [
+        (Note, _note, "title", limits.MAX_TITLE_LENGTH),
+        (Note, _note, "kind", limits.MAX_KIND_LENGTH),
+        (Note, _note, "body", limits.MAX_NOTE_BODY_LENGTH),
+        (Source, _source, "title", limits.MAX_TITLE_LENGTH),
+        (Source, _source, "kind", limits.MAX_KIND_LENGTH),
+    ],
 )
-def test_partial_update_uses_entity_text_constraints(entity, build, body_limit):
-    for field, limit in (
-        ("title", limits.MAX_TITLE_LENGTH),
-        ("kind", limits.MAX_KIND_LENGTH),
-        ("body", body_limit),
-    ):
-        value = _text(limit)
-        assert entity.build_update_changes(**{field: value}) == {field: value}
-        for validate in (build, entity.build_update_changes):
-            with pytest.raises(InvalidKnowledgeError, match="must not be blank"):
-                validate(**{field: "  "})
-            with pytest.raises(InvalidKnowledgeError, match=f"limit of {limit}"):
-                validate(**{field: value + "あ"})
+def test_partial_update_uses_entity_text_constraints(entity, build, field, limit):
+    value = _text(limit)
+    assert entity.build_update_changes(**{field: value}) == {field: value}
+    for validate in (build, entity.build_update_changes):
+        with pytest.raises(InvalidKnowledgeError, match="must not be blank"):
+            validate(**{field: "  "})
+        with pytest.raises(InvalidKnowledgeError, match=f"limit of {limit}"):
+            validate(**{field: value + "あ"})
 
 
 def test_update_changes_preserve_body_and_distinguish_omitted_url_from_clear():

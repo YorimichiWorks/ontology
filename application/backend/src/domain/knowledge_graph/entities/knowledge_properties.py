@@ -25,7 +25,7 @@ def build_text_changes(
     limits: dict[str, int],
     title: str | None,
     kind: str | None,
-    body: str | None,
+    body: str | None = None,
 ) -> dict[str, str | None]:
     values = {
         field: value
