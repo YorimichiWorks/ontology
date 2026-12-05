@@ -34,7 +34,7 @@ def main() -> int:
     for error in errors:
         print(f"  - {error}")
     print(f"  使用できる type: {TYPES.replace('|', ', ')}")
-    print("  例: fix(visualization): handle empty projects.ttl")
+    print("  例: fix(knowledge_hub): handle empty search keyword")
     return 1
 
 
