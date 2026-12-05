@@ -3,7 +3,7 @@ import pytest
 from core.config import Settings
 from core.container import build_neo4j_driver
 from domain.knowledge_graph.errors import InvalidSnapshotError
-from infrastructure.neo4j_graph_repository import _read_all
+from infrastructure.neo4j_store.neo4j_snapshot_repository import _read_all
 
 
 class FakeTransaction:

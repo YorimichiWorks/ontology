@@ -20,7 +20,12 @@ from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.file_snapshot_store import FileSnapshotStore
-from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
+from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
+from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
+from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
+from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
+from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
@@ -57,33 +62,36 @@ def build_neo4j_driver(settings: Settings) -> Driver:
 
 
 def build_container(settings: Settings) -> Container:
-    repository = Neo4jGraphRepository(build_neo4j_driver(settings), settings.neo4j_database)
+    executor = Neo4jExecutor(build_neo4j_driver(settings), settings.neo4j_database)
+    search = Neo4jSearchRepository(executor)
+    editor = Neo4jEditRepository(executor)
+    lister = Neo4jListRepository(executor)
     return Container(
         search_related_nodes=SearchRelatedNodes(
-            repository, Bm25NodeSearch(repository), settings.graph_search_hops
+            search, Bm25NodeSearch(search), settings.graph_search_hops
         ),
-        create_source=CreateSource(repository),
-        create_note=CreateNote(repository),
-        update_note=UpdateNote(repository),
-        update_source=UpdateSource(repository),
-        delete_note=DeleteNote(repository),
-        delete_source=DeleteSource(repository),
-        list_tags=ListTags(repository),
-        list_notes=ListNotes(repository),
-        list_sources=ListSources(repository),
+        create_source=CreateSource(editor),
+        create_note=CreateNote(editor),
+        update_note=UpdateNote(editor),
+        update_source=UpdateSource(editor),
+        delete_note=DeleteNote(editor),
+        delete_source=DeleteSource(editor),
+        list_tags=ListTags(lister),
+        list_notes=ListNotes(lister),
+        list_sources=ListSources(lister),
     )
 
 
 def build_import_knowledge(driver: Driver, settings: Settings, directory: Path) -> ImportKnowledge:
     return ImportKnowledge(
         loader=YamlKnowledgeLoader(directory),
-        writer=Neo4jGraphRepository(driver, settings.neo4j_database),
+        writer=Neo4jImportRepository(Neo4jExecutor(driver, settings.neo4j_database)),
     )
 
 
 def build_export_graph(driver: Driver, settings: Settings, path: Path) -> ExportGraph:
     return ExportGraph(
-        reader=Neo4jGraphRepository(driver, settings.neo4j_database),
+        reader=Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)),
         store=FileSnapshotStore(path),
     )
 
@@ -91,5 +99,5 @@ def build_export_graph(driver: Driver, settings: Settings, path: Path) -> Export
 def build_restore_graph(driver: Driver, settings: Settings, path: Path) -> RestoreGraph:
     return RestoreGraph(
         store=FileSnapshotStore(path),
-        restorer=Neo4jGraphRepository(driver, settings.neo4j_database),
+        restorer=Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)),
     )

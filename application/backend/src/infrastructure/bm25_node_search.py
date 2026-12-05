@@ -4,7 +4,7 @@ from collections import Counter
 from math import log1p
 
 from domain.knowledge_graph.entities.node import Node
-from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 
 # 長い本文の一致より、名前の一致を優先する。
 _NAME_WEIGHT = 3.0
@@ -47,7 +47,7 @@ def _scores(texts: dict[str, str], query: set[str]) -> dict[str, float]:
 
 
 class Bm25NodeSearch:
-    def __init__(self, repository: Neo4jGraphRepository) -> None:
+    def __init__(self, repository: Neo4jSearchRepository) -> None:
         self._repository = repository
 
     def search(self, name: str, limit: int) -> list[Node]:
