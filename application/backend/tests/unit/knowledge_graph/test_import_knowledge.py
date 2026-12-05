@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -8,19 +7,26 @@ from domain.knowledge_graph.errors import InvalidKnowledgeError
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
-SAMPLE_DIR = Path(__file__).parents[3] / "data" / "sample"
-
 
 def _note(note_id: str = "note-1", **fields) -> Note:
     return Note(id=note_id, title="t", kind="k", body="b", **fields)
 
 
-def test_imports_sample_data():
+def test_imports_yaml_knowledge(tmp_path):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "sources" / "book.yaml").write_text(
+        "id: book-1\ntitle: t\nkind: k", encoding="utf-8"
+    )
+    (tmp_path / "notes" / "note.yaml").write_text(
+        "id: note-1\ntitle: t\nkind: k\nbody: b\nreferences:\n  - source_id: book-1",
+        encoding="utf-8",
+    )
     writer = MagicMock()
 
-    counts = ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), writer).execute()
+    counts = ImportKnowledge(YamlKnowledgeLoader(tmp_path), writer).execute()
 
-    assert counts == (3, 8)
+    assert counts == (1, 1)
     writer.save.assert_called_once()
 
 

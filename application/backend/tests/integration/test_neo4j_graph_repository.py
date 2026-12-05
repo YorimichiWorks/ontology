@@ -1,14 +1,14 @@
 """空の Neo4j に対して実行する。NEO4J_TEST_URI が未設定ならスキップする。"""
 
 import os
-from pathlib import Path
 
 import pytest
 from neo4j import GraphDatabase
 
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
-from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.entities.note import Note, Reference
+from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
@@ -37,9 +37,34 @@ from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportReposi
 from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
 from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
-from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
-SAMPLE_DIR = Path(__file__).parents[2] / "data" / "sample"
+
+class _SampleLoader:
+    """投入するテストデータを返す。"""
+
+    def load(self) -> tuple[list[Source], list[Note]]:
+        source = Source(id="book-1", title="習慣の本", kind="本", summary="習慣の概要")
+        notes = [
+            Note(
+                id="note-1",
+                title="勉強は朝食の直後に始める",
+                kind="自分の考え",
+                body="朝食を食べたら参考書を開く。",
+                references=(Reference("book-1", "第1章・12ページ"),),
+                tags=("習慣", "学習"),
+            ),
+            Note(
+                id="note-2",
+                title="小さく始めて続ける",
+                kind="主張",
+                body="始める量を小さくする。",
+                tags=("習慣",),
+                related_notes=("note-1",),
+            ),
+            Note(id="note-3", title="散歩する", kind="要約", body="短く歩く。", tags=("運動",)),
+            Note(id="note-4", title="画面を控える", kind="要約", body="寝る前は見ない。"),
+        ]
+        return [source], notes
 
 
 @pytest.fixture
@@ -71,7 +96,7 @@ def test_import_and_search(driver):
     executor = Neo4jExecutor(driver, "neo4j")
     search = Neo4jSearchRepository(executor)
     importer_repository = Neo4jImportRepository(executor)
-    importer = ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), importer_repository)
+    importer = ImportKnowledge(_SampleLoader(), importer_repository)
 
     importer.execute()
     first = _counts(driver)
@@ -82,7 +107,7 @@ def test_import_and_search(driver):
     names = {node.properties["name"] for node in result.nodes}
     assert names == {
         "勉強は朝食の直後に始める",
-        "続ける習慣のつくり方(架空の本)",
+        "習慣の本",
         "習慣",
         "学習",
         "小さく始めて続ける",
@@ -278,7 +303,7 @@ def test_node_timestamps(driver):
 
 def test_import_preserves_created_at(driver):
     importer = ImportKnowledge(
-        YamlKnowledgeLoader(SAMPLE_DIR), Neo4jImportRepository(Neo4jExecutor(driver, "neo4j"))
+        _SampleLoader(), Neo4jImportRepository(Neo4jExecutor(driver, "neo4j"))
     )
     query = (
         "MATCH (n) RETURN coalesce(n.id, n.name) AS id, "
@@ -313,7 +338,7 @@ def test_export_and_restore(driver, tmp_path):
     executor = Neo4jExecutor(driver, "neo4j")
     snapshots = Neo4jSnapshotRepository(executor)
     importer_repository = Neo4jImportRepository(executor)
-    ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), importer_repository).execute()
+    ImportKnowledge(_SampleLoader(), importer_repository).execute()
     original = snapshots.read_snapshot()
     store = FileSnapshotStore(tmp_path / "graph.jsonl.gz")
     ExportGraph(snapshots, store).execute()
