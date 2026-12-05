@@ -9,6 +9,7 @@ GCP のインフラを Terraform で管理する。環境は1つ(dev/prd の分�
 | `gcp/environment/` | ルートモジュール。`terraform` はここで実行する(API 有効化、Artifact Registry、サービスアカウント、各モジュールの呼び出し) |
 | `gcp/modules/cloud_run/` | Cloud Run サービス |
 | `gcp/modules/auth/` | OAuth 用の Firestore、Secret Manager、権限 |
+| `gcp/modules/backup/` | Neo4j のバックアップ用バケット、サービスアカウント、権限 |
 | `gcp/modules/deploy/` | デプロイ用サービスアカウント、Workload Identity 連携 |
 
 通信経路: Client → Cloud Run(`run.app` の URL)
@@ -91,6 +92,19 @@ read -rs VALUE && printf '%s' "$VALUE" |
 
 データの投入は、リポジトリの `README.md` を参照する。
 既存の環境に追加する場合は、シークレットの登録と `terraform apply` を済ませてからデプロイする。
+
+## Neo4j のバックアップ先
+
+バックアップは `gs://<PROJECT_ID>-neo4j-backup` に保存する。
+定期実行と復元のワークフローは未実装。
+
+- 保持日数は `terraform.tfvars` の `backup_retention_days`(既定は30)で変更し、
+  `terraform apply` する。短くすると、期限を過ぎる既存のバックアップも削除される。
+- 削除されたバックアップは、7日間は論理削除から戻せる。
+- バックアップ用サービスアカウントは追加だけできる。
+- 復元用サービスアカウントは、GitHub の Environment `neo4j-restore` を指定した
+  `main` のジョブだけが使える。Environment には承認者と、デプロイ元を `main` に
+  限る設定を登録する。
 
 ## デプロイ
 

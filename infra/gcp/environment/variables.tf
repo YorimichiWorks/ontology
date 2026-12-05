@@ -51,3 +51,14 @@ variable "github_repository" {
   description = "デプロイを許可する GitHub リポジトリ(owner/name)"
   type        = string
 }
+
+variable "backup_retention_days" {
+  description = "Neo4j のバックアップを保持する日数"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.backup_retention_days >= 1 && floor(var.backup_retention_days) == var.backup_retention_days
+    error_message = "1以上の整数を指定してください。"
+  }
+}

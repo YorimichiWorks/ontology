@@ -17,3 +17,18 @@ output "workload_identity_provider" {
   description = "GitHub の Variables に設定する値"
   value       = module.deploy.workload_identity_provider
 }
+
+output "backup_bucket" {
+  description = "GitHub の Variables に設定する値"
+  value       = module.backup.bucket_name
+}
+
+output "backup_service_account" {
+  description = "GitHub の Variables に設定する値"
+  value       = module.backup.backup_service_account
+}
+
+output "restore_service_account" {
+  description = "GitHub の Variables に設定する値"
+  value       = module.backup.restore_service_account
+}
