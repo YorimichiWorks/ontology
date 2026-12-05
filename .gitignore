@@ -32,3 +32,6 @@ Thumbs.db
 terraform.tfvars
 *.auto.tfvars
 crash.log
+
+# グラフのバックアップ(原文を含むためコミットしない)
+*.jsonl.gz

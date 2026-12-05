@@ -6,9 +6,12 @@ from pathlib import Path
 import pytest
 from neo4j import GraphDatabase
 
+from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
 from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
+    GraphNotEmptyError,
+    GraphUnavailableError,
     KnowledgeNotFoundError,
     SourceReferencedError,
 )
@@ -16,11 +19,14 @@ from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
 from domain.knowledge_graph.use_cases.delete_source import DeleteSource
+from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.bm25_node_search import Bm25NodeSearch
+from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
@@ -242,3 +248,45 @@ def test_import_preserves_created_at(driver):
     for id, (created_at, updated_at) in first.items():
         assert created_at is not None and updated_at is not None
         assert second[id][0] == created_at
+
+
+def _content(snapshot):
+    """復元で変わるキーを、ノードの内容に置き換えて比較できる形にする。"""
+    nodes = {n.key: repr((n.labels, sorted(n.properties.items()))) for n in snapshot.nodes}
+    relationships = sorted(
+        repr((nodes[r.start_key], r.type, nodes[r.end_key], sorted(r.properties.items())))
+        for r in snapshot.relationships
+    )
+    return sorted(nodes.values()), relationships
+
+
+def test_export_and_restore(driver, tmp_path):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), repository).execute()
+    original = repository.read_snapshot()
+    store = FileSnapshotStore(tmp_path / "graph.jsonl.gz")
+    ExportGraph(repository, store).execute()
+    restore = RestoreGraph(store, repository)
+
+    with pytest.raises(GraphNotEmptyError):
+        restore.execute()
+    restore.execute(replace=True)
+    assert _content(repository.read_snapshot()) == _content(original)
+
+    driver.execute_query("MATCH (n) DETACH DELETE n")
+    restore.execute()
+    assert _content(repository.read_snapshot()) == _content(original)
+
+
+def test_failed_restore_keeps_existing_data(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    driver.execute_query("CREATE (:Tag {name: '残る'})")
+    duplicated = GraphSnapshot(
+        (SnapshotNode("a", ("Tag",), {"name": "x"}), SnapshotNode("b", ("Tag",), {"name": "x"})),
+        (),
+    )
+
+    with pytest.raises(GraphUnavailableError):
+        repository.restore_snapshot(duplicated, replace=True)
+
+    assert [n.properties["name"] for n in repository.read_snapshot().nodes] == ["残る"]
