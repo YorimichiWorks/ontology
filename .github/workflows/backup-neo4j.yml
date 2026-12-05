@@ -1,0 +1,85 @@
+name: Backup Neo4j
+
+on:
+  schedule:
+    - cron: "17 18 * * *"  # 毎日 03:17 (JST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-neo4j
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity 連携に使う
+    env:
+      PYTHONPATH: src
+      BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+    services:
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/test-password
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p test-password 'RETURN 1'"
+          --health-interval 5s --health-timeout 10s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 版は Dockerfile で管理する
+      - name: Read uv version
+        id: uv
+        run: |
+          version=$(sed -nE 's#^FROM ghcr.io/astral-sh/uv:([0-9.]+).*#\1#p' \
+            application/backend/Dockerfile)
+          if [ -z "$version" ]; then
+            echo "::error::uv version not found"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ steps.uv.outputs.version }}
+      - name: Install dependencies
+        working-directory: application/backend
+        run: uv sync --locked --no-dev --python 3.13
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BACKUP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Export
+        working-directory: application/backend
+        env:
+          NEO4J_URI: ${{ secrets.NEO4J_URI }}
+          NEO4J_USERNAME: ${{ vars.NEO4J_USERNAME }}
+          NEO4J_DATABASE: ${{ vars.NEO4J_DATABASE }}
+        run: |
+          NEO4J_PASSWORD=$(gcloud secrets versions access latest \
+            --secret ontology-neo4j-password --project "$PROJECT_ID")
+          echo "::add-mask::${NEO4J_PASSWORD}"
+          export NEO4J_PASSWORD
+          uv run --no-sync python -m presentation.cli.export_graph "${RUNNER_TEMP}/graph.jsonl.gz"
+      - name: Upload
+        run: |
+          object="neo4j/$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.jsonl.gz"
+          bash scripts/gcs_upload.sh "${RUNNER_TEMP}/graph.jsonl.gz" "$object"
+          echo "Uploaded: ${object}" | tee -a "$GITHUB_STEP_SUMMARY"
+      # 保存の後に確認する。失敗しても、取得したファイルは残る。
+      - name: Verify that the backup can be restored
+        working-directory: application/backend
+        env:
+          NEO4J_URI: bolt://localhost:7687
+          NEO4J_USERNAME: neo4j
+          NEO4J_PASSWORD: test-password
+          NEO4J_DATABASE: neo4j
+        run: uv run --no-sync python -m presentation.cli.restore_graph "${RUNNER_TEMP}/graph.jsonl.gz"
