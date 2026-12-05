@@ -103,6 +103,21 @@ mise run import -- data/sample
 - 再実行しても重複しません。ノートの参照、タグ、関連は YAML の内容に置き換わります。
 - YAML ファイルを削除しても、Neo4j のノードは削除されません。使われなくなったタグも残ります。
 
+## グラフの書き出しと復元
+
+`application/backend` で実行します。接続先は `NEO4J_*` の設定です。
+
+```bash
+mise run export -- graph.jsonl.gz
+mise run restore -- graph.jsonl.gz
+```
+
+- 書き出したファイルにはノートと資料の原文が含まれます。コミットしないでください。
+- 復元先にデータがある場合は中止します。`--replace` を指定すると、全データを削除してから復元します。
+- 空のグラフは書き出しません。必要な場合は `--allow-empty` を指定します。
+- 一意制約はアプリが定義するものを作ります。手動で追加した制約と索引は保存しません。
+- 日時と日付以外の特殊な型(期間、座標など)があると、書き出しは失敗します。
+
 ## 必要環境
 
 - [mise](https://mise.jdx.dev/)（Python 3.13 / uv / ruff を自動で用意します）
@@ -128,6 +143,8 @@ mise install
 | `mise run format:check` | フォーマットチェックのみ |
 | `mise run test` | テスト |
 | `mise run import -- <dir>` | ナレッジを Neo4j に投入 |
+| `mise run export -- <file>` | Neo4j のグラフを書き出す |
+| `mise run restore -- <file>` | 書き出したファイルから復元 |
 | `mise run check` | lint とフォーマットチェック（CI用） |
 
 ## コーディング規約

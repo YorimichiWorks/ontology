@@ -31,6 +31,14 @@ run = "uv run --locked pytest"
 description = "Import knowledge YAML into Neo4j (usage: mise run import -- <dir>)"
 run = "uv run --locked python -m presentation.cli.import_knowledge"
 
+[tasks.export]
+description = "Export the Neo4j graph (usage: mise run export -- <file.jsonl.gz>)"
+run = "uv run --locked python -m presentation.cli.export_graph"
+
+[tasks.restore]
+description = "Restore the Neo4j graph (usage: mise run restore -- <file.jsonl.gz>)"
+run = "uv run --locked python -m presentation.cli.restore_graph"
+
 [tasks.check]
 description = "Run lint and format check (for CI)"
 depends = ["lint", "format:check"]
