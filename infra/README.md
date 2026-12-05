@@ -93,18 +93,83 @@ read -rs VALUE && printf '%s' "$VALUE" |
 データの投入は、リポジトリの `README.md` を参照する。
 既存の環境に追加する場合は、シークレットの登録と `terraform apply` を済ませてからデプロイする。
 
-## Neo4j のバックアップ先
+## Neo4j のバックアップと復元
 
-バックアップは `gs://<PROJECT_ID>-neo4j-backup` に保存する。
-定期実行と復元のワークフローは未実装。
+| ワークフロー | 実行 | 内容 |
+| --- | --- | --- |
+| `Backup Neo4j` | 毎日 03:17 (JST) と手動 | 書き出して `gs://<PROJECT_ID>-neo4j-backup/neo4j/` に保存し、一時的な Neo4j に復元して確認する |
+| `Restore Neo4j` | 手動(承認が必要) | 指定したバックアップを確認し、`production` の場合は本番に復元する |
 
-- 保持日数は `terraform.tfvars` の `backup_retention_days`(既定は30)で変更し、
-  `terraform apply` する。短くすると、期限を過ぎる既存のバックアップも削除される。
+定期実行の時刻は GitHub 側の都合で遅れることがある。時刻と頻度は
+`.github/workflows/backup-neo4j.yml` の `cron` で変更する。
+
+### 初回設定
+
+1. `terraform apply` する。
+2. Settings → Environments で `neo4j-restore` を作る。承認者(Required reviewers)を
+   設定し、Deployment branches を `main` だけにする。
+3. Settings → Secrets and variables → Actions に次の値を登録する
+   (`GCP_PROJECT_ID` と `GCP_WORKLOAD_IDENTITY_PROVIDER` はデプロイと共通)。
+
+| 種類 | 名前 | 値 |
+| --- | --- | --- |
+| Secret | `NEO4J_URI` | AuraDB の接続 URI(公開ログに出さないため Secret にする) |
+| Variable | `NEO4J_USERNAME` | `terraform.tfvars` の `neo4j_username` |
+| Variable | `NEO4J_DATABASE` | `terraform.tfvars` の `neo4j_database` |
+| Variable | `BACKUP_BUCKET` | `terraform output -raw backup_bucket` |
+| Variable | `GCP_BACKUP_SERVICE_ACCOUNT` | `terraform output -raw backup_service_account` |
+| Variable | `GCP_RESTORE_SERVICE_ACCOUNT` | `terraform output -raw restore_service_account` |
+
+4. `Backup Neo4j` を手動で実行して成功を確認し、続けて `Restore Neo4j` を
+   `verify` で実行する。
+
+```bash
+gh workflow run backup-neo4j.yml --ref main
+```
+
+### 保持期間
+
+- `terraform.tfvars` の `backup_retention_days`(既定は30)で変更し、`terraform apply` する。
+  短くすると、期限を過ぎる既存のバックアップも削除される。
 - 削除されたバックアップは、7日間は論理削除から戻せる。
-- バックアップ用サービスアカウントは追加だけできる。
-- 復元用サービスアカウントは、GitHub の Environment `neo4j-restore` を指定した
-  `main` のジョブだけが使える。Environment には承認者と、デプロイ元を `main` に
-  限る設定を登録する。
+- 上書き前に退避した `neo4j/pre-restore/` も、同じ日数で削除される。
+
+### 復元手順
+
+1. 本番を復元する場合は、復元が終わるまで MCP からの追加と編集を止める。
+2. AuraDB が一時停止していれば、Aura のコンソールから再開する。
+3. 戻したい時点のバックアップを選ぶ。
+
+```bash
+gcloud storage ls --recursive gs://<PROJECT_ID>-neo4j-backup/neo4j/
+```
+
+4. まず `verify` で実行し、件数を確認する。
+
+```bash
+gh workflow run restore-neo4j.yml --ref main \
+  -f backup=neo4j/<ファイル名> -f target=verify
+```
+
+5. `target=production` で実行して承認する。本番にデータが残っている場合は
+   `-f replace=true` も指定する。現在のデータを `neo4j/pre-restore/` に退避してから、
+   全件を削除して復元する。
+6. 件数を確認し、MCP の検索で内容を確かめる。誤った場合は、退避したファイルを
+   同じ手順で復元する。
+
+状況別の注意:
+
+- **インスタンスを作り直した場合:** 新しい接続情報を `terraform.tfvars`、
+  Secret Manager の `ontology-neo4j-password`、GitHub の `NEO4J_URI` などに反映する。
+  `terraform apply` とデプロイをしてから、`replace` なしで復元する。
+- **現在のデータの退避に失敗する場合:** 復元は中止される。Aura のコンソールで
+  スナップショットを取得してから、手元で `mise run restore -- <file> --replace` を実行する。
+
+### 失敗の確認
+
+- 定期実行の失敗は GitHub の通知で確認する。通知が有効か確認しておく。
+- 公開リポジトリは60日間活動がないと定期実行が無効になる。この場合は通知が出ないため、
+  月に1回は最新のバックアップの日付を確認し、あわせて `verify` を実行する。
 
 ## デプロイ
 
