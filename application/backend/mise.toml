@@ -39,6 +39,10 @@ run = "uv run --locked python -m presentation.cli.export_graph"
 description = "Restore the Neo4j graph (usage: mise run restore -- <file.jsonl.gz>)"
 run = "uv run --locked python -m presentation.cli.restore_graph"
 
+[tasks.inspect]
+description = "Inspect the Neo4j graph (usage: mise run inspect -- [--json])"
+run = "uv run --locked python -m presentation.cli.inspect_graph"
+
 [tasks.check]
 description = "Run lint and format check (for CI)"
 depends = ["lint", "format:check"]

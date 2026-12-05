@@ -12,6 +12,7 @@ from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.delete_tag import DeleteTag
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from domain.knowledge_graph.use_cases.list_notes import ListNotes
 from domain.knowledge_graph.use_cases.list_sources import ListSources
 from domain.knowledge_graph.use_cases.list_tags import ListTags
@@ -97,6 +98,10 @@ def build_export_graph(driver: Driver, settings: Settings, path: Path) -> Export
         reader=Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)),
         store=FileSnapshotStore(path),
     )
+
+
+def build_inspect_graph(driver: Driver, settings: Settings) -> InspectGraph:
+    return InspectGraph(Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)))
 
 
 def build_restore_graph(driver: Driver, settings: Settings, path: Path) -> RestoreGraph:

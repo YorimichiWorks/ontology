@@ -66,6 +66,17 @@ mise run restore -- graph.jsonl.gz
 `--replace`、`--allow-empty` などの振る舞いは
 [投入・書き出し・復元](docs/application/backend/data-transfer.md)を参照してください。
 
+## グラフの検査
+
+`application/backend` で実行します。接続先は `NEO4J_*` の設定です。
+
+```bash
+mise run inspect
+mise run inspect -- --json
+```
+
+検査ルールは[グラフの検査](docs/application/backend/inspection.md)を参照してください。
+
 ## 必要環境
 
 - [mise](https://mise.jdx.dev/)（Python 3.13 / uv / ruff を自動で用意します）
@@ -93,6 +104,7 @@ mise install
 | `mise run import -- <dir>` | ナレッジを Neo4j に投入 |
 | `mise run export -- <file>` | Neo4j のグラフを書き出す |
 | `mise run restore -- <file>` | 書き出したファイルから復元 |
+| `mise run inspect` | Neo4j のグラフを検査 |
 | `mise run check` | lint とフォーマットチェック（CI用） |
 
 ## コーディング規約
