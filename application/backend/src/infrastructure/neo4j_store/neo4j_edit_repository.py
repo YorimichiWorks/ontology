@@ -6,7 +6,11 @@ from neo4j import ManagedTransaction
 
 from domain.knowledge_graph.entities.note import Note
 from domain.knowledge_graph.entities.source import Source
-from domain.knowledge_graph.errors import KnowledgeNotFoundError, SourceReferencedError
+from domain.knowledge_graph.errors import (
+    KnowledgeNotFoundError,
+    SourceReferencedError,
+    TagReferencedError,
+)
 from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
 from infrastructure.neo4j_store.knowledge_writes import (
     SAVE_REFERENCES,
@@ -100,6 +104,15 @@ FOREACH (_ IN CASE WHEN allowed THEN [1] ELSE [] END | DETACH DELETE s)
 RETURN allowed
 """
 
+# _DELETE_SOURCE と同じく、使用状況を調べる前に Tag の書き込みロックを取る。
+_DELETE_TAG = """
+MATCH (t:Tag {name: $name})
+SET t.name = t.name
+WITH t, $force OR NOT EXISTS { MATCH (:Note)-[:TAGGED]->(t) } AS allowed
+FOREACH (_ IN CASE WHEN allowed THEN [1] ELSE [] END | DETACH DELETE t)
+RETURN allowed
+"""
+
 
 class Neo4jEditRepository:
     def __init__(self, executor: Neo4jExecutor) -> None:
@@ -145,6 +158,20 @@ class Neo4jEditRepository:
 
     def delete_source(self, id: str, force: bool) -> None:
         self._executor.write(_change_node, _DELETE_SOURCE, "Source", id, {"force": force})
+
+    def delete_tag(self, name: str, force: bool) -> None:
+        self._executor.write(_delete_tag, name, force)
+
+
+def _delete_tag(tx: ManagedTransaction, name: str, force: bool) -> None:
+    record = tx.run(_DELETE_TAG, name=name, force=force).single()
+    if record is None:
+        raise KnowledgeNotFoundError(f"Tag が見つかりません (name={name})")
+    if not record["allowed"]:
+        raise TagReferencedError(
+            f"タグ (name={name}) はノートに付いています。"
+            "削除するには force=true を指定してください。"
+        )
 
 
 def _change_node(

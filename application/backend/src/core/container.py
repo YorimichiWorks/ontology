@@ -9,6 +9,7 @@ from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
 from domain.knowledge_graph.use_cases.delete_source import DeleteSource
+from domain.knowledge_graph.use_cases.delete_tag import DeleteTag
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.list_notes import ListNotes
@@ -38,6 +39,7 @@ class Container:
     update_source: UpdateSource
     delete_note: DeleteNote
     delete_source: DeleteSource
+    delete_tag: DeleteTag
     list_tags: ListTags
     list_notes: ListNotes
     list_sources: ListSources
@@ -76,6 +78,7 @@ def build_container(settings: Settings) -> Container:
         update_source=UpdateSource(editor),
         delete_note=DeleteNote(editor),
         delete_source=DeleteSource(editor),
+        delete_tag=DeleteTag(editor),
         list_tags=ListTags(lister),
         list_notes=ListNotes(lister),
         list_sources=ListSources(lister),

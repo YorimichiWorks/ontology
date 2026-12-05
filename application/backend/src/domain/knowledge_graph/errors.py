@@ -19,11 +19,15 @@ class GraphUnavailableError(Exception):
 
 
 class KnowledgeNotFoundError(Exception):
-    """指定された ID のノートまたは資料が存在しない。"""
+    """指定されたノート、資料、タグが存在しない。"""
 
 
 class SourceReferencedError(Exception):
     """ノートから参照されている資料は通常の削除ができない。"""
+
+
+class TagReferencedError(Exception):
+    """ノートに付いているタグは通常の削除ができない。"""
 
 
 class InvalidSnapshotError(Exception):

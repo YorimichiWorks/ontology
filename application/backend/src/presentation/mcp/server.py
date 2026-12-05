@@ -22,6 +22,7 @@ from domain.knowledge_graph.errors import (
     InvalidSearchError,
     KnowledgeNotFoundError,
     SourceReferencedError,
+    TagReferencedError,
 )
 from domain.knowledge_graph.limits import (
     DEFAULT_LIST_LIMIT,
@@ -75,6 +76,7 @@ def _tool_errors() -> Iterator[None]:
         InvalidKnowledgeError,
         KnowledgeNotFoundError,
         SourceReferencedError,
+        TagReferencedError,
     ) as e:
         raise ToolError(str(e)) from e
     except DuplicateKnowledgeError as e:
@@ -230,5 +232,11 @@ def create_mcp_server(
         with _tool_errors():
             container.delete_source.execute(id, force)
         return {"id": id, "status": "deleted"}
+
+    @mcp.tool(description=descriptions["delete_tag"], annotations=_EDIT_ANNOTATIONS)
+    def delete_tag(name: _Tag, force: bool = False) -> dict[str, str]:
+        with _tool_errors():
+            container.delete_tag.execute(name, force)
+        return {"name": name.strip(), "status": "deleted"}
 
     return mcp

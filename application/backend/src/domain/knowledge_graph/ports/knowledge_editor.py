@@ -13,6 +13,8 @@ class KnowledgeEditor(Protocol):
 
     def delete_source(self, id: str, force: bool) -> None: ...
 
+    def delete_tag(self, name: str, force: bool) -> None: ...
+
 
 class NoteEditor(NoteTargetFinder, Protocol):
     def update_note(

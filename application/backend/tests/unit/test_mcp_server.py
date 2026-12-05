@@ -19,6 +19,7 @@ from domain.knowledge_graph.errors import (
     InvalidSearchError,
     KnowledgeNotFoundError,
     SourceReferencedError,
+    TagReferencedError,
 )
 from presentation.mcp import server as mcp_server
 from presentation.mcp.server import create_mcp_server
@@ -33,6 +34,7 @@ def _container(**use_cases: MagicMock) -> Container:
         "update_source",
         "delete_note",
         "delete_source",
+        "delete_tag",
         "list_tags",
         "list_notes",
         "list_sources",
@@ -87,6 +89,7 @@ def test_marks_only_reading_tools_as_read_only():
         "update_source": False,
         "delete_note": False,
         "delete_source": False,
+        "delete_tag": False,
     }
 
 
@@ -258,6 +261,39 @@ def test_edit_tools_return_result(tool, arguments, expected_call, status):
     use_case.execute.assert_called_once_with(*expected_call)
     assert not result.is_error
     assert result.structured_content == {"id": "target", "status": status}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_call"),
+    [
+        ({"name": " 睡眠 "}, (" 睡眠 ", False)),
+        ({"name": "睡眠", "force": True}, ("睡眠", True)),
+    ],
+)
+def test_delete_tag_returns_result(arguments, expected_call):
+    use_case = MagicMock()
+
+    result = _call(use_case, arguments, "delete_tag", "delete_tag")
+
+    use_case.execute.assert_called_once_with(*expected_call)
+    assert result.structured_content == {"name": "睡眠", "status": "deleted"}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KnowledgeNotFoundError("Tag が見つかりません"),
+        TagReferencedError("force=true を指定してください"),
+    ],
+)
+def test_delete_tag_returns_domain_errors(error):
+    use_case = MagicMock()
+    use_case.execute.side_effect = error
+
+    result = _call(use_case, {"name": "睡眠"}, "delete_tag", "delete_tag")
+
+    assert result.is_error
+    assert str(error) in result.content[0].text
 
 
 def test_update_note_passes_optional_links():
