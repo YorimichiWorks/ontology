@@ -10,17 +10,18 @@ from domain.knowledge_graph.use_cases.search_related_nodes import (
 )
 
 
-def _use_case(repository: InMemoryGraphRepository) -> SearchRelatedNodes:
-    return SearchRelatedNodes(repository, repository)
+def _use_case(repository: InMemoryGraphRepository, hops: int = 1) -> SearchRelatedNodes:
+    return SearchRelatedNodes(repository, repository, hops)
 
 
-def _chain() -> SearchRelatedNodes:
+def _chain(hops: int = 1) -> SearchRelatedNodes:
     # a -> b <- c -> d
     return _use_case(
         InMemoryGraphRepository(
             [node("Alpha"), node("b"), node("c"), node("d")],
             [link("Alpha", "b"), link("c", "b"), link("c", "d")],
-        )
+        ),
+        hops,
     )
 
 
@@ -33,7 +34,7 @@ def _chain() -> SearchRelatedNodes:
     ],
 )
 def test_follows_both_directions_up_to_hops(hops, expected):
-    result = _chain().execute("alp", hops)
+    result = _chain(hops).execute("alp")
 
     assert result.start_keys == ("Alpha",)
     assert {n.key for n in result.nodes} == expected
@@ -48,10 +49,15 @@ def test_returns_empty_result_when_nothing_matches():
     assert result.relationships == ()
 
 
-@pytest.mark.parametrize(("name", "hops"), [(" ", 1), ("a", 0), ("a", 4)])
-def test_rejects_invalid_conditions(name, hops):
+def test_rejects_blank_name():
     with pytest.raises(InvalidSearchError):
-        _chain().execute(name, hops)
+        _chain().execute(" ")
+
+
+@pytest.mark.parametrize("hops", [0, 4])
+def test_rejects_hops_out_of_range(hops):
+    with pytest.raises(ValueError):
+        _chain(hops)
 
 
 def test_limits_name_length():

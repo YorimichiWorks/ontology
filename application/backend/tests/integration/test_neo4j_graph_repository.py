@@ -67,7 +67,7 @@ def test_import_and_search(driver):
     importer.execute()
 
     assert _counts(driver) == first
-    result = SearchRelatedNodes(repository, Bm25NodeSearch(repository)).execute("朝食", 1)
+    result = SearchRelatedNodes(repository, Bm25NodeSearch(repository)).execute("朝食")
     names = {node.properties["name"] for node in result.nodes}
     assert names == {
         "勉強は朝食の直後に始める",
@@ -87,6 +87,20 @@ def test_search_ignores_case(driver):
     nodes = Bm25NodeSearch(Neo4jGraphRepository(driver, "neo4j")).search("pyTH", 10)
 
     assert [node.properties["name"] for node in nodes] == ["Python"]
+
+
+def test_searches_summary_and_note_body_but_not_source_body(driver):
+    repository = Neo4jGraphRepository(driver, "neo4j")
+    CreateSource(repository).execute("資料A", "本", "原文の玄米", summary="概要の納豆")
+    CreateNote(repository).execute("ノートB", "主張", "本文の豆腐")
+    search = Bm25NodeSearch(repository)
+
+    def names(keyword):
+        return [node.properties["name"] for node in search.search(keyword, 10)]
+
+    assert names("納豆") == ["資料A"]
+    assert names("豆腐") == ["ノートB"]
+    assert names("玄米") == []
 
 
 def test_create_source_and_note(driver):
@@ -134,7 +148,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
 
     update_note.execute(note_id, "更新後のノート", None, None)
     update_source.execute(source_id, None, None, "更新後の原文", "", "新概要")
-    nodes = repository.find_by_keys(list(repository.list_search_names()))
+    nodes = repository.find_by_keys(list(repository.list_search_documents()))
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
     for properties in (note, source):
@@ -212,7 +226,7 @@ def test_node_timestamps(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
 
     def properties(label):
-        keys = list(repository.list_search_names())
+        keys = list(repository.list_search_documents())
         nodes = repository.find_by_keys(keys)
         return next(node.properties for node in nodes if label in node.labels)
 

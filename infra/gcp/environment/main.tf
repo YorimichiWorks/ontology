@@ -89,6 +89,7 @@ module "backend" {
     NEO4J_URI           = var.neo4j_uri
     NEO4J_USERNAME      = var.neo4j_username
     NEO4J_DATABASE      = var.neo4j_database
+    GRAPH_SEARCH_HOPS   = tostring(var.graph_search_hops)
   }
 
   secret_env = merge(module.auth.secret_env, {

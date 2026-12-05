@@ -27,10 +27,15 @@ from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
 
 _QUERY_TIMEOUT_SECONDS = 20
 
-_LIST_SEARCH_NAMES = """
+# 資料の原文(body)は検索対象にしない。
+_LIST_SEARCH_DOCUMENTS = """
 MATCH (n)
 WHERE n.name IS :: STRING NOT NULL
-RETURN elementId(n) AS key, n.name AS name
+RETURN elementId(n) AS key, n.name AS name,
+       CASE
+         WHEN n:Note THEN n.body
+         WHEN n:Source THEN n.summary
+       END AS text
 """
 
 _FIND_BY_KEYS = """
@@ -207,8 +212,12 @@ class Neo4jGraphRepository:
         self._driver = driver
         self._database = database
 
-    def list_search_names(self) -> dict[str, str]:
-        return {record["key"]: record["name"] for record in self._read(_LIST_SEARCH_NAMES)}
+    def list_search_documents(self) -> dict[str, tuple[str, str]]:
+        """ノードごとの名前と、名前以外の検索対象の文章を返す。"""
+        return {
+            record["key"]: (record["name"], record["text"] or "")
+            for record in self._read(_LIST_SEARCH_DOCUMENTS)
+        }
 
     def find_by_keys(self, keys: Sequence[str]) -> list[Node]:
         if not keys:

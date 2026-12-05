@@ -53,7 +53,9 @@ def build_neo4j_driver(settings: Settings) -> Driver:
 def build_container(settings: Settings) -> Container:
     repository = Neo4jGraphRepository(build_neo4j_driver(settings), settings.neo4j_database)
     return Container(
-        search_related_nodes=SearchRelatedNodes(repository, Bm25NodeSearch(repository)),
+        search_related_nodes=SearchRelatedNodes(
+            repository, Bm25NodeSearch(repository), settings.graph_search_hops
+        ),
         create_source=CreateSource(repository),
         create_note=CreateNote(repository),
         update_note=UpdateNote(repository),

@@ -1,28 +1,28 @@
 from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import InvalidSearchError
-from domain.knowledge_graph.limits import MAX_SEARCH_NAME_LENGTH
+from domain.knowledge_graph.limits import MAX_HOPS, MAX_SEARCH_NAME_LENGTH
 from domain.knowledge_graph.ports.graph_repository import GraphRepository
 from domain.knowledge_graph.ports.start_node_search import StartNodeSearch
 
-MAX_HOPS = 3
 MAX_START_NODES = 20
 MAX_NODES = 100
 
 
 class SearchRelatedNodes:
-    def __init__(self, repository: GraphRepository, search: StartNodeSearch) -> None:
+    def __init__(self, repository: GraphRepository, search: StartNodeSearch, hops: int = 1) -> None:
+        if not 1 <= hops <= MAX_HOPS:
+            raise ValueError(f"hops must be between 1 and {MAX_HOPS}")
         self._repository = repository
         self._search = search
+        self._hops = hops
 
-    def execute(self, name: str, hops: int = 1) -> Subgraph:
+    def execute(self, name: str) -> Subgraph:
         keyword = name.strip()
         if not keyword:
             raise InvalidSearchError("name must not be blank")
         if len(keyword) > MAX_SEARCH_NAME_LENGTH:
             raise InvalidSearchError(f"name exceeds the limit of {MAX_SEARCH_NAME_LENGTH}")
-        if not 1 <= hops <= MAX_HOPS:
-            raise InvalidSearchError(f"hops must be between 1 and {MAX_HOPS}")
 
         # 打ち切りの有無を知るため、上限より1件多く取得する。
         matched = self._search.search(keyword, MAX_START_NODES + 1)
@@ -31,7 +31,7 @@ class SearchRelatedNodes:
         nodes = {node.key: node for node in start_nodes}
 
         frontier = list(nodes)
-        for _ in range(hops):
+        for _ in range(self._hops):
             if not frontier:
                 break
             remaining = MAX_NODES - len(nodes)
