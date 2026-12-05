@@ -6,6 +6,21 @@ search_graph: |-
   truncated が true の場合は件数の上限で打ち切られている。
   結果の id はグラフ内部の ID。資料とノートを指定するツールには properties.id を渡す。
 
+list_tags: |-
+  すべてのタグ名と、付いているノートの件数を、件数の多い順に返す。
+
+list_notes: |-
+  ノート(Note)の id、タイトル、種類、更新日時を、更新日時の新しい順に返す。本文は返さない。
+
+  tag と kind は完全一致で絞り込み、両方指定した場合は両方に一致するものを返す。
+  返った件数が limit と同じ場合は、offset を増やすと続きを取得できる。
+
+list_sources: |-
+  資料(Source)の id、タイトル、種類、更新日時を、更新日時の新しい順に返す。本文は返さない。
+
+  kind は完全一致で絞り込む。
+  返った件数が limit と同じ場合は、offset を増やすと続きを取得できる。
+
 add_source: |-
   資料(Source)を1件追加し、採番した id を返す。
 
@@ -21,6 +36,7 @@ add_note: |-
   references の source_id と related_notes には、登録済みの資料・ノートの
   properties.id を指定する。存在しない id があるとノートは追加されない。
   tags はタグ名で指定し、未登録のタグは作成する。
+  タグは list_tags で確認して既存のものを使う。
   同じタイトルのノートがある場合は追加せず、既存の id をエラーで知らせる。
 
 update_note: |-
@@ -31,6 +47,7 @@ update_note: |-
   references の source_id と related_notes には、登録済みの資料・ノートの
   properties.id を指定する。存在しない id があると何も更新しない。
   tags はタグ名で指定し、未登録のタグは作成する。
+  タグは list_tags で確認して既存のものを使う。
 
 update_source: |-
   資料(Source)の properties.id を指定し、指定した項目を更新する。

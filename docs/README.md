@@ -14,6 +14,7 @@
 | backend の全体像 | [overview.md](application/backend/overview.md) |
 | backend のデータモデル、入力の上限 | [data-model.md](application/backend/data-model.md) |
 | backend の検索 | [search.md](application/backend/search.md) |
+| backend の一覧 | [listing.md](application/backend/listing.md) |
 | backend の追加・更新・削除 | [editing.md](application/backend/editing.md) |
 | backend の認証と保護 | [access-control.md](application/backend/access-control.md) |
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
