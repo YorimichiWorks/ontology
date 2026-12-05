@@ -33,70 +33,24 @@ application/
 (Note)-[:RELATED_TO]->(Note)
 ```
 
-### MCP ツール
+### 仕様
 
-`search_graph(name)`: 検索語 `name` で見つけたノードと、そこから一定のホップ数以内の
-ノード、その間のリレーションを返します。起点は20件、ノード全体は100件が上限です。
-資料の原文は返しません。
-
-ホップ数は `.env` または環境変数の `GRAPH_SEARCH_HOPS`(1〜3、既定 1)で設定し、
-サーバーを再起動します。本番では Terraform の `graph_search_hops` で設定します。
-
-起点ノードは次の項目から検索します。資料の原文は検索しません。
-
-| ノード | 検索する項目 |
+| 内容 | 仕様書 |
 | --- | --- |
-| 資料(Source) | 名前、`summary` |
-| ノート(Note) | 名前、`body` |
-| タグ(Tag) | 名前 |
-
-文字の1-gramと2-gramに分けてBM25で順位付けします。日本語の単語境界に依存せず、
-大文字と小文字を区別しません。名前と本文は別々に採点し、名前の一致を重く扱います。
-2文字以上の検索語は、2文字の並びが1つでも一致すればヒットします。
-
-`add_source(title, kind, body, url?)`: 資料を追加し、採番した `id` を返します。
-
-`add_note(title, kind, body, references?, tags?, related_notes?)`: ノートを追加し、
-採番した `id` を返します。未登録のタグは作成します。
-
-- `references`(`source_id` と任意の `location`)と `related_notes` には、`search_graph` の
-  結果の `properties.id` を指定します。存在しない ID がある場合は追加しません。
-- 同じ種類で同じタイトルがある場合は追加せず、既存の ID をエラーで知らせます。
-  同時に実行した追加の重複は防ぎません。
-- 追加したデータは Neo4j にだけ保存し、YAML には書き出しません。
-
-### 入力の上限
-
-文字列は文字数で数えます。MCP ツールとデータの投入の両方に適用します。
-
-| 項目 | 上限 |
-| --- | --- |
-| `title` | 200 文字 |
-| `kind` | 50 文字 |
-| 資料の `body` | 100,000 文字 |
-| ノートの `body` | 20,000 文字 |
-| `url` | 2,048 文字 |
-| `references`、`related_notes` | 各 50 件 |
-| `references` の `location` | 200 文字 |
-| `tags` | 20 件、各 50 文字 |
-| ID | 100 文字 |
-| `search_graph` の `name` | 200 文字 |
-
-HTTP のリクエストボディは、MCP のエンドポイントが 1 MiB、それ以外(OAuth など)が 64 KiB までです。
-超える場合は 413 を返します。この2つは環境変数 `MCP_MAX_BODY_BYTES` と `HTTP_MAX_BODY_BYTES` で変更できます。
+| 検索(`search_graph`) | [search.md](docs/application/backend/search.md) |
+| 追加・更新・削除のツール | [editing.md](docs/application/backend/editing.md) |
+| 入力の上限 | [data-model.md](docs/application/backend/data-model.md#入力の上限) |
+| 認証、回数とリクエストボディの制限 | [access-control.md](docs/application/backend/access-control.md) |
 
 ### データの投入
 
-まとめて投入するデータは YAML で管理します。1ファイルに1件を書き、`sources/` と `notes/` に置きます。
-形式は `application/backend/data/sample/` を参照してください。
+投入するデータの形式と、再実行時の振る舞いは
+[投入・書き出し・復元](docs/application/backend/data-transfer.md)を参照してください。
 接続先は `.env`(`.env.sample` 参照)に設定し、`application/backend` で実行します。
 
 ```bash
 mise run import -- data/sample
 ```
-
-- 再実行しても重複しません。ノートの参照、タグ、関連は YAML の内容に置き換わります。
-- YAML ファイルを削除しても、Neo4j のノードは削除されません。使われなくなったタグも残ります。
 
 ## グラフの書き出しと復元
 
@@ -107,11 +61,9 @@ mise run export -- graph.jsonl.gz
 mise run restore -- graph.jsonl.gz
 ```
 
-- 書き出したファイルにはノートと資料の原文が含まれます。コミットしないでください。
-- 復元先にデータがある場合は中止します。`--replace` を指定すると、全データを削除してから復元します。
-- 空のグラフは書き出しません。必要な場合は `--allow-empty` を指定します。
-- 一意制約はアプリが定義するものを作ります。手動で追加した制約と索引は保存しません。
-- 日時と日付以外の特殊な型(期間、座標など)があると、書き出しは失敗します。
+書き出したファイルにはノートと資料の原文が含まれます。コミットしないでください。
+`--replace`、`--allow-empty` などの振る舞いは
+[投入・書き出し・復元](docs/application/backend/data-transfer.md)を参照してください。
 
 ## 必要環境
 

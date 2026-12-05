@@ -9,11 +9,15 @@
 
 ## 目次
 
-仕様書は、まだここにはない。現在の情報は次を参照する。
-
 | 内容 | 参照先 |
 | --- | --- |
-| backend の概要、MCP ツール、入力の上限、開発手順 | [README.md](../README.md) |
+| backend の全体像 | [overview.md](application/backend/overview.md) |
+| backend のデータモデル、入力の上限 | [data-model.md](application/backend/data-model.md) |
+| backend の検索 | [search.md](application/backend/search.md) |
+| backend の追加・更新・削除 | [editing.md](application/backend/editing.md) |
+| backend の認証と保護 | [access-control.md](application/backend/access-control.md) |
+| backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
+| backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
 | インフラの構成、初回セットアップ、デプロイ | [infra/README.md](../infra/README.md) |
 | Neo4j のバックアップの仕組みと設定 | [infra/README.md](../infra/README.md#neo4j-のバックアップと復元) |
