@@ -16,11 +16,13 @@ from domain.knowledge_graph.errors import (
     GraphUnavailableError,
     KnowledgeNotFoundError,
     SourceReferencedError,
+    TagReferencedError,
 )
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
 from domain.knowledge_graph.use_cases.delete_source import DeleteSource
+from domain.knowledge_graph.use_cases.delete_tag import DeleteTag
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
@@ -197,6 +199,27 @@ def test_edit_knowledge_preserves_neighbors(driver):
         delete_note.execute(note_id)
     with pytest.raises(KnowledgeNotFoundError):
         delete_source.execute(source_id, force=True)
+
+
+def test_delete_tag(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    create_note = CreateNote(editor)
+    note_id = create_note.execute("ノート", "主張", "本文", tags=["使用中", "未使用"])
+    UpdateNote(editor).execute(note_id, tags=["使用中"])
+    delete_tag = DeleteTag(editor)
+
+    delete_tag.execute("未使用")
+    assert _counts(driver) == (2, 1)
+
+    with pytest.raises(TagReferencedError, match="force=true"):
+        delete_tag.execute("使用中")
+    assert _counts(driver) == (2, 1)
+
+    delete_tag.execute("使用中", force=True)
+    assert _counts(driver) == (1, 0)
+
+    with pytest.raises(KnowledgeNotFoundError):
+        delete_tag.execute("使用中", force=True)
 
 
 def test_update_note_replaces_only_specified_links(driver):

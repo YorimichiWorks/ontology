@@ -61,3 +61,8 @@ delete_source: |-
   資料(Source)の properties.id を指定し、接続するリレーションとともに削除する。
 
   ノートから参照されている資料を削除する場合は force=true を指定する。
+
+delete_tag: |-
+  タグ(Tag)の名前を指定して削除する。名前は list_tags で確認する。
+
+  ノートに付いているタグを削除する場合は force=true を指定する。ノート自体は残る。
