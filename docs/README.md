@@ -9,14 +9,15 @@
 
 ## 目次
 
-仕様書と手順書は、まだここにはない。現在の情報は次を参照する。
+仕様書は、まだここにはない。現在の情報は次を参照する。
 
 | 内容 | 参照先 |
 | --- | --- |
 | backend の概要、MCP ツール、入力の上限、開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
 | インフラの構成、初回セットアップ、デプロイ | [infra/README.md](../infra/README.md) |
-| Neo4j のバックアップと復元(運用手順) | [infra/README.md](../infra/README.md#neo4j-のバックアップと復元) |
+| Neo4j のバックアップの仕組みと設定 | [infra/README.md](../infra/README.md#neo4j-のバックアップと復元) |
+| Neo4j の復元手順 | [neo4j-restore.md](infra/runbooks/neo4j-restore.md) |
 
 文書を追加したら、この表を更新する。
 
