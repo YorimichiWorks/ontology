@@ -9,7 +9,6 @@ application/
 └── backend/
     ├── mise.toml            # ツール・タスク定義
     ├── pyproject.toml       # プロジェクト・Ruff設定
-    ├── data/sample/         # ナレッジの仮データ (YAML)
     ├── src/
     │   ├── main.py          # MCP サーバーのエントリーポイント
     │   ├── core/            # 設定と依存関係の組み立て
@@ -50,7 +49,7 @@ application/
 接続先は `.env`(`.env.sample` 参照)に設定し、`application/backend` で実行します。
 
 ```bash
-mise run import -- data/sample
+mise run import -- <dir>
 ```
 
 ## グラフの書き出しと復元

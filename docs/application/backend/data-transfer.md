@@ -6,7 +6,32 @@
 ## YAML の投入
 
 まとめて投入するデータは、`sources/` と `notes/` に1ファイル1件で置く。
-形式は `application/backend/data/sample/` を参照する。
+形式は次のとおり。`url`、`summary`、`location`、`references`、`tags`、
+`related_notes` は省略できる。
+
+```yaml
+# sources/book-001.yaml
+id: book-001
+title: 資料の題名
+kind: 本
+url: https://example.com/book
+summary: 資料の概要
+```
+
+```yaml
+# notes/note-001.yaml
+id: note-001
+title: ノートの題名
+kind: 主張
+body: ノートの本文
+references:
+  - source_id: book-001
+    location: 第1章
+tags:
+  - 学習
+related_notes:
+  - note-002  # 投入データ内に note-002 も置く
+```
 
 - 全件を検証してから、1つのトランザクションで保存する。
 - ID の重複と、投入データ内にない参照先・関連先はエラーにする。
