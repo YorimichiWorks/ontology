@@ -12,10 +12,9 @@ class UpdateSource:
         id: str,
         title: str | None = None,
         kind: str | None = None,
-        body: str | None = None,
         url: str | None = None,
         summary: str | None = None,
     ) -> None:
         check_knowledge_id(id)
-        changes = Source.build_update_changes(title, kind, body, url, summary)
+        changes = Source.build_update_changes(title, kind, url, summary)
         self._editor.update("Source", id, changes)

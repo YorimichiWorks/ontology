@@ -12,7 +12,6 @@ class CreateSource:
         self,
         title: str,
         kind: str,
-        body: str,
         url: str | None = None,
         summary: str | None = None,
     ) -> str:
@@ -21,7 +20,6 @@ class CreateSource:
             id=new_id("source"),
             title=title.strip(),
             kind=kind.strip(),
-            body=body,
             url=(url or "").strip() or None,
             summary=(summary or "").strip() or None,
         )

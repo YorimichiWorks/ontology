@@ -34,24 +34,24 @@ class InMemoryKnowledgeCreator:
 def test_creates_source_with_generated_id():
     creator = InMemoryKnowledgeCreator()
 
-    source_id = CreateSource(creator).execute(" 本の題 ", "本", "原文", url=" ")
+    source_id = CreateSource(creator).execute(" 本の題 ", "本", url=" ")
 
     assert source_id.startswith("source-")
-    assert creator.sources == [Source(source_id, "本の題", "本", "原文", url=None)]
+    assert creator.sources == [Source(source_id, "本の題", "本", url=None)]
 
 
 @pytest.mark.parametrize(("summary", "expected"), [(" 概要 ", "概要"), (" ", None)])
 def test_creates_source_with_summary(summary, expected):
     creator = InMemoryKnowledgeCreator()
 
-    CreateSource(creator).execute("本の題", "本", "原文", summary=summary)
+    CreateSource(creator).execute("本の題", "本", summary=summary)
 
     assert creator.sources[0].summary == expected
 
 
 def test_creates_note_linked_to_existing_nodes():
     creator = InMemoryKnowledgeCreator()
-    source_id = CreateSource(creator).execute("本の題", "本", "原文")
+    source_id = CreateSource(creator).execute("本の題", "本")
     create_note = CreateNote(creator)
     first_id = create_note.execute("一つ目", "主張", "本文")
     reference = Reference(source_id, "第1章")
@@ -74,10 +74,10 @@ def test_creates_note_linked_to_existing_nodes():
 def test_rejects_duplicate_source_title():
     creator = InMemoryKnowledgeCreator()
     use_case = CreateSource(creator)
-    source_id = use_case.execute("本の題", "本", "原文")
+    source_id = use_case.execute("本の題", "本")
 
     with pytest.raises(DuplicateKnowledgeError) as error:
-        use_case.execute(" 本の題 ", "本", "別の原文")
+        use_case.execute(" 本の題 ", "本")
 
     assert error.value.existing_id == source_id
     assert len(creator.sources) == 1
@@ -112,15 +112,23 @@ def test_rejects_note_with_invalid_links(links):
     assert creator.notes == []
 
 
+@pytest.mark.parametrize("blank", ["title", "kind"])
+def test_rejects_blank_source_field(blank):
+    creator = InMemoryKnowledgeCreator()
+    fields = {"title": "題", "kind": "種類", blank: " "}
+
+    with pytest.raises(InvalidKnowledgeError):
+        CreateSource(creator).execute(**fields)
+
+    assert creator.sources == []
+
+
 @pytest.mark.parametrize("blank", ["title", "kind", "body"])
-def test_rejects_blank_required_field(blank):
+def test_rejects_blank_note_field(blank):
     creator = InMemoryKnowledgeCreator()
     fields = {"title": "題", "kind": "種類", "body": "本文", blank: " "}
 
     with pytest.raises(InvalidKnowledgeError):
-        CreateSource(creator).execute(**fields)
-    with pytest.raises(InvalidKnowledgeError):
         CreateNote(creator).execute(**fields)
 
-    assert creator.sources == []
     assert creator.notes == []

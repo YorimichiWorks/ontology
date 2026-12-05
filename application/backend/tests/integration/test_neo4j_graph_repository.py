@@ -89,9 +89,9 @@ def test_search_ignores_case(driver):
     assert [node.properties["name"] for node in nodes] == ["Python"]
 
 
-def test_searches_summary_and_note_body_but_not_source_body(driver):
+def test_searches_summary_and_note_body(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
-    CreateSource(repository).execute("資料A", "本", "原文の玄米", summary="概要の納豆")
+    CreateSource(repository).execute("資料A", "本", summary="概要の納豆")
     CreateNote(repository).execute("ノートB", "主張", "本文の豆腐")
     search = Bm25NodeSearch(repository)
 
@@ -100,12 +100,11 @@ def test_searches_summary_and_note_body_but_not_source_body(driver):
 
     assert names("納豆") == ["資料A"]
     assert names("豆腐") == ["ノートB"]
-    assert names("玄米") == []
 
 
 def test_create_source_and_note(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
-    source_id = CreateSource(repository).execute("追加した本", "本", "原文")
+    source_id = CreateSource(repository).execute("追加した本", "本")
     create_note = CreateNote(repository)
     first_id = create_note.execute("追加した一つ目", "主張", "本文", tags=["追加タグ"])
     create_note.execute(
@@ -122,15 +121,15 @@ def test_create_source_and_note(driver):
     with pytest.raises(DuplicateKnowledgeError):
         create_note.execute("追加した一つ目", "主張", "本文")
     with pytest.raises(DuplicateKnowledgeError):
-        CreateSource(repository).execute("追加した本", "本", "原文")
+        CreateSource(repository).execute("追加した本", "本")
     assert _counts(driver) == (4, 4)
 
 
 def test_edit_knowledge_preserves_neighbors(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
     create_source = CreateSource(repository)
-    source_id = create_source.execute("資料", "本", "原文", "https://example.org", "旧概要")
-    unreferenced_id = create_source.execute("未参照の資料", "本", "原文")
+    source_id = create_source.execute("資料", "本", "https://example.org", "旧概要")
+    unreferenced_id = create_source.execute("未参照の資料", "本")
     create_note = CreateNote(repository)
     related_id = create_note.execute("関連ノート", "主張", "関連する本文")
     note_id = create_note.execute(
@@ -147,7 +146,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
     delete_source = DeleteSource(repository)
 
     update_note.execute(note_id, "更新後のノート", None, None)
-    update_source.execute(source_id, None, None, "更新後の原文", "", "新概要")
+    update_source.execute(source_id, None, None, "", "新概要")
     nodes = repository.find_by_keys(list(repository.list_search_documents()))
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
@@ -163,7 +162,6 @@ def test_edit_knowledge_preserves_neighbors(driver):
         "id": source_id,
         "name": "資料",
         "kind": "本",
-        "body": "更新後の原文",
         "summary": "新概要",
     }
     assert _counts(driver) == (5, 3)
@@ -181,7 +179,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
     with pytest.raises(KnowledgeNotFoundError):
         update_note.execute(note_id, None, None, None)
     with pytest.raises(KnowledgeNotFoundError):
-        update_source.execute(source_id, None, None, None, None)
+        update_source.execute(source_id, None, None, None)
     with pytest.raises(KnowledgeNotFoundError):
         delete_note.execute(note_id)
     with pytest.raises(KnowledgeNotFoundError):
@@ -191,8 +189,8 @@ def test_edit_knowledge_preserves_neighbors(driver):
 def test_update_note_replaces_only_specified_links(driver):
     repository = Neo4jGraphRepository(driver, "neo4j")
     create_source = CreateSource(repository)
-    first_id = create_source.execute("資料1", "本", "原文")
-    second_id = create_source.execute("資料2", "本", "原文")
+    first_id = create_source.execute("資料1", "本")
+    second_id = create_source.execute("資料2", "本")
     create_note = CreateNote(repository)
     related_id = create_note.execute("関連", "主張", "本文")
     note_id = create_note.execute(

@@ -30,7 +30,6 @@ from domain.knowledge_graph.limits import (
     MAX_REFERENCES,
     MAX_RELATED_NOTES,
     MAX_SEARCH_NAME_LENGTH,
-    MAX_SOURCE_BODY_LENGTH,
     MAX_SUMMARY_LENGTH,
     MAX_TAG_LENGTH,
     MAX_TAGS,
@@ -124,12 +123,11 @@ def create_mcp_server(
     def add_source(
         title: _Title,
         kind: _Kind,
-        body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)],
         url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
         summary: _Summary | None = None,
     ) -> dict[str, str]:
         with _tool_errors():
-            return {"id": container.create_source.execute(title, kind, body, url, summary)}
+            return {"id": container.create_source.execute(title, kind, url, summary)}
 
     @mcp.tool(description=descriptions["add_note"], annotations=_ADD_ANNOTATIONS)
     def add_note(
@@ -182,12 +180,11 @@ def create_mcp_server(
         id: _Id,
         title: _Title | None = None,
         kind: _Kind | None = None,
-        body: Annotated[str, Field(max_length=MAX_SOURCE_BODY_LENGTH)] | None = None,
         url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
         summary: _Summary | None = None,
     ) -> dict[str, str]:
         with _tool_errors():
-            container.update_source.execute(id, title, kind, body, url, summary)
+            container.update_source.execute(id, title, kind, url, summary)
         return {"id": id, "status": "updated"}
 
     @mcp.tool(description=descriptions["delete_note"], annotations=_EDIT_ANNOTATIONS)

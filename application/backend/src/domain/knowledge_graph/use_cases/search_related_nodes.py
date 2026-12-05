@@ -51,5 +51,5 @@ class SearchRelatedNodes:
 
 
 def _hide_source_body(node: Node) -> Node:
-    """資料の原文は長いため、検索結果に含めない。"""
+    """以前に登録した資料の原文(body)は DB に残るが、長いため検索結果に含めない。"""
     return node.without_property("body") if "Source" in node.labels else node
