@@ -5,7 +5,7 @@
 ## 対象
 
 `application/backend` と `infra` を扱う。
-`application/frontend` と `application/visualization` は対象外。
+`application/frontend` は対象外。
 
 ## 目次
 

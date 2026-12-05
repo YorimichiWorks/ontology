@@ -12,17 +12,6 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
-  - package-ecosystem: pip
-    directory: /application/visualization
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: build
-      include: scope
-    groups:
-      minor-and-patch:
-        update-types: [minor, patch]
-
   - package-ecosystem: docker
     directory: /application/backend
     schedule:

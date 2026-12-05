@@ -131,7 +131,7 @@
 
 ## scope
 
-- 変更対象のアプリケーションまたは機能名を使う。例: `knowledge_hub`, `visualization`, `infra`
+- 変更対象のアプリケーションまたは機能名を使う。例: `knowledge_hub`, `infra`
 - 複数にまたがる場合は scope を省略する。
 
 ## 破壊的変更
@@ -142,7 +142,6 @@
 ## 運用
 
 - 1コミットは1つの論理的な変更にまとめる。異なる type の変更は分ける。
-- 例: `fix(visualization): handle empty projects.ttl`
 
 ## 強制検査
 
