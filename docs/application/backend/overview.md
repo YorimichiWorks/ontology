@@ -7,7 +7,7 @@
 | 利用者 | 使うもの |
 | --- | --- |
 | MCP クライアント | 検索、一覧、追加、更新、削除の MCP ツール |
-| 運用者 | データの投入、書き出し、復元のコマンド |
+| 運用者 | データの投入、書き出し、復元、検査のコマンド |
 
 ## システム構成
 
@@ -34,5 +34,6 @@ graph LR
 | [search.md](search.md) | 検索 |
 | [listing.md](listing.md) | タグ、ノート、資料の一覧 |
 | [editing.md](editing.md) | 追加・更新・削除 |
+| [inspection.md](inspection.md) | グラフの検査 |
 | [access-control.md](access-control.md) | 認証と保護 |
 | [data-transfer.md](data-transfer.md) | 投入・書き出し・復元 |
