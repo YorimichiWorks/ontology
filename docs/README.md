@@ -19,8 +19,11 @@
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
 | backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
-| インフラの構成、初回セットアップ、デプロイ | [infra/README.md](../infra/README.md) |
-| Neo4j のバックアップの仕組みと設定 | [infra/README.md](../infra/README.md#neo4j-のバックアップと復元) |
+| インフラの全体構成、実行環境 | [architecture.md](infra/architecture.md) |
+| インフラの公開範囲、権限、シークレット | [access-control.md](infra/access-control.md) |
+| CI、デプロイ、バックアップの仕組み | [delivery-and-backup.md](infra/delivery-and-backup.md) |
+| インフラの初回セットアップ、デプロイ | [infra/README.md](../infra/README.md) |
+| Neo4j のバックアップの設定 | [infra/README.md](../infra/README.md#neo4j-のバックアップと復元) |
 | Neo4j の復元手順 | [neo4j-restore.md](infra/runbooks/neo4j-restore.md) |
 
 文書を追加したら、この表を更新する。
@@ -31,6 +34,7 @@
 | --- | --- |
 | `application/backend/<機能>.md` | 機能ごとの仕様書 |
 | `infra/architecture.md` | インフラの構成と、その構成にした理由 |
+| `infra/<機能>.md` | インフラの機能ごとの仕様書 |
 | `infra/runbooks/<作業>.md` | 運用手順書 |
 | `adr/` | 設計判断の記録 |
 
