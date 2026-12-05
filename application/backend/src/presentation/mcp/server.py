@@ -115,10 +115,10 @@ def create_mcp_server(
 
     @mcp.tool(description=descriptions["search_graph"], annotations={"readOnlyHint": True})
     def search_graph(
-        name: Annotated[str, Field(max_length=MAX_SEARCH_NAME_LENGTH)], hops: int = 1
+        name: Annotated[str, Field(max_length=MAX_SEARCH_NAME_LENGTH)],
     ) -> dict[str, Any]:
         with _tool_errors():
-            return _to_dict(container.search_related_nodes.execute(name, hops))
+            return _to_dict(container.search_related_nodes.execute(name))
 
     @mcp.tool(description=descriptions["add_source"], annotations=_ADD_ANNOTATIONS)
     def add_source(

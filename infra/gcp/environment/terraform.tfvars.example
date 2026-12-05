@@ -10,5 +10,8 @@ neo4j_uri      = "neo4j+s://xxxxxxxx.databases.neo4j.io"
 neo4j_username = "neo4j"
 neo4j_database = "neo4j"
 
+# search_graph が起点ノードからたどるホップ数(1〜3)
+graph_search_hops = 1
+
 # Neo4j のバックアップを保持する日数
 backup_retention_days = 30

@@ -1,7 +1,9 @@
 from functools import lru_cache
 
-from pydantic import PositiveInt, SecretStr
+from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from domain.knowledge_graph.limits import MAX_HOPS
 
 
 class Settings(BaseSettings):
@@ -37,6 +39,9 @@ class Settings(BaseSettings):
     neo4j_username: str = "neo4j"
     neo4j_password: SecretStr | None = None
     neo4j_database: str = "neo4j"
+
+    # search_graph が起点ノードからたどるホップ数
+    graph_search_hops: int = Field(default=1, ge=1, le=MAX_HOPS)
 
 
 @lru_cache

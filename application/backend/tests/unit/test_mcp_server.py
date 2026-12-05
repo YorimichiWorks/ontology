@@ -91,9 +91,9 @@ def test_converts_subgraph_to_response():
         truncated=False,
     )
 
-    result = _call(use_case, {"name": "睡眠", "hops": 2})
+    result = _call(use_case, {"name": "睡眠"})
 
-    use_case.execute.assert_called_once_with("睡眠", 2)
+    use_case.execute.assert_called_once_with("睡眠")
     assert result.structured_content == {
         "start_node_ids": ["1"],
         "nodes": [{"id": "1", "labels": ["Tag"], "properties": {"name": "睡眠"}}],

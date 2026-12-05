@@ -47,6 +47,17 @@ variable "neo4j_database" {
   default     = "neo4j"
 }
 
+variable "graph_search_hops" {
+  description = "search_graph が起点ノードからたどるホップ数"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2, 3], var.graph_search_hops)
+    error_message = "1〜3の整数を指定してください。"
+  }
+}
+
 variable "github_repository" {
   description = "デプロイを許可する GitHub リポジトリ(owner/name)"
   type        = string
