@@ -1,0 +1,66 @@
+# インフラのアクセス制御
+
+利用者の認証とレート制限はアプリが行う。
+[backend の認証と保護](../application/backend/access-control.md) を参照する。
+
+## 公開範囲
+
+Cloud Run はすべての経路から受け付け、`allUsers` に呼び出しを許可する。
+MCP クライアントは Google の ID トークンを付けないため、IAM 認証を使えない。
+未認証のリクエストもコンテナに届く。
+
+## サービスアカウントと権限
+
+用途ごとに分け、権限は対象のリソースに限って与える。
+
+| サービスアカウント | 使う主体 | 対象 | ロール |
+| --- | --- | --- | --- |
+| `ontology-backend` | Cloud Run | Firestore の `ontology-auth` | `datastore.user` |
+| | | backend が使う4つのシークレット | `secretmanager.secretAccessor` |
+| `ontology-deploy` | `Deploy backend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
+| | | Cloud Run の `ontology-backend` | `run.developer` |
+| | | `ontology-backend` サービスアカウント | `iam.serviceAccountUser` |
+| `ontology-backup` | `Backup Neo4j` | バックアップ用バケット | `storage.objectCreator` |
+| | | Neo4j のパスワード | `secretmanager.secretAccessor` |
+| `ontology-restore` | `Restore Neo4j` | バックアップ用バケット | `storage.objectCreator`、`storage.objectViewer` |
+| | | Neo4j のパスワード | `secretmanager.secretAccessor` |
+
+- `datastore.user` はプロジェクトに付与し、IAM の条件で対象のデータベースに絞る。
+- バックアップ用は追加だけができる。漏れても、既存のバックアップを
+  読み出したり消したりできない。
+
+## GitHub Actions の認証
+
+サービスアカウントの鍵は発行せず、Workload Identity 連携を使う。
+
+プロバイダは、指定したリポジトリの `main` ブランチで実行した
+ワークフローのトークンだけを受け付ける。そのうえで、次の条件で
+サービスアカウントを使える主体を絞る。
+
+| サービスアカウント | 追加の条件 |
+| --- | --- |
+| `ontology-deploy` | リポジトリが一致する |
+| `ontology-backup` | リポジトリが一致する |
+| `ontology-restore` | Environment が `neo4j-restore` である |
+
+- デプロイ用とバックアップ用は、ワークフローを限定しない。`main` に
+  取り込まれたワークフローはどれも使えるため、ワークフローの変更は
+  レビューで確認する。
+- 復元の承認は GitHub の Environment の設定に依存する。承認者と対象
+  ブランチを設定していないと、承認なしで実行できる。
+
+## シークレット
+
+| シークレット | 内容 | 参照する主体 |
+| --- | --- | --- |
+| `ontology-google-client-secret` | OAuth のクライアントシークレット | backend |
+| `ontology-auth-signing-key` | 署名鍵 | backend |
+| `ontology-auth-storage-key` | 保存データの暗号鍵 | backend |
+| `ontology-neo4j-password` | Neo4j のパスワード | backend、バックアップ、復元 |
+
+- 値は Terraform の外で登録し、state に残さない。
+- Cloud Run は `latest` の版を参照する。値を更新したら、新しいリビジョンを
+  デプロイする。
+- `NEO4J_URI` は秘密情報として扱う範囲が場所で異なる。Cloud Run では
+  通常の環境変数、GitHub では公開ログに出さないため Secret にする。
+- `terraform.tfvars` と state はコミットしない。
