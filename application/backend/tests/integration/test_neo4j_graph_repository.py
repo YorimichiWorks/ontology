@@ -29,7 +29,12 @@ from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.file_snapshot_store import FileSnapshotStore
-from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
+from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
+from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
+from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
+from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
+from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 SAMPLE_DIR = Path(__file__).parents[2] / "data" / "sample"
@@ -61,15 +66,17 @@ def _counts(driver) -> tuple[int, int]:
 
 
 def test_import_and_search(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    importer = ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), repository)
+    executor = Neo4jExecutor(driver, "neo4j")
+    search = Neo4jSearchRepository(executor)
+    importer_repository = Neo4jImportRepository(executor)
+    importer = ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), importer_repository)
 
     importer.execute()
     first = _counts(driver)
     importer.execute()
 
     assert _counts(driver) == first
-    result = SearchRelatedNodes(repository, Bm25NodeSearch(repository)).execute("朝食")
+    result = SearchRelatedNodes(search, Bm25NodeSearch(search)).execute("朝食")
     names = {node.properties["name"] for node in result.nodes}
     assert names == {
         "勉強は朝食の直後に始める",
@@ -86,16 +93,17 @@ def test_import_and_search(driver):
 def test_search_ignores_case(driver):
     driver.execute_query("CREATE (:Tag {name: 'Python'})")
 
-    nodes = Bm25NodeSearch(Neo4jGraphRepository(driver, "neo4j")).search("pyTH", 10)
+    nodes = Bm25NodeSearch(Neo4jSearchRepository(Neo4jExecutor(driver, "neo4j"))).search("pyTH", 10)
 
     assert [node.properties["name"] for node in nodes] == ["Python"]
 
 
 def test_searches_summary_and_note_body(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    CreateSource(repository).execute("資料A", "本", summary="概要の納豆")
-    CreateNote(repository).execute("ノートB", "主張", "本文の豆腐")
-    search = Bm25NodeSearch(repository)
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    CreateSource(editor).execute("資料A", "本", summary="概要の納豆")
+    CreateNote(editor).execute("ノートB", "主張", "本文の豆腐")
+    search = Bm25NodeSearch(Neo4jSearchRepository(executor))
 
     def names(keyword):
         return [node.properties["name"] for node in search.search(keyword, 10)]
@@ -105,9 +113,10 @@ def test_searches_summary_and_note_body(driver):
 
 
 def test_create_source_and_note(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    source_id = CreateSource(repository).execute("追加した本", "本")
-    create_note = CreateNote(repository)
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    source_id = CreateSource(editor).execute("追加した本", "本")
+    create_note = CreateNote(editor)
     first_id = create_note.execute("追加した一つ目", "主張", "本文", tags=["追加タグ"])
     create_note.execute(
         "追加した二つ目",
@@ -123,16 +132,18 @@ def test_create_source_and_note(driver):
     with pytest.raises(DuplicateKnowledgeError):
         create_note.execute("追加した一つ目", "主張", "本文")
     with pytest.raises(DuplicateKnowledgeError):
-        CreateSource(repository).execute("追加した本", "本")
+        CreateSource(editor).execute("追加した本", "本")
     assert _counts(driver) == (4, 4)
 
 
 def test_edit_knowledge_preserves_neighbors(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    create_source = CreateSource(repository)
+    executor = Neo4jExecutor(driver, "neo4j")
+    search = Neo4jSearchRepository(executor)
+    editor = Neo4jEditRepository(executor)
+    create_source = CreateSource(editor)
     source_id = create_source.execute("資料", "本", "https://example.org", "旧概要")
     unreferenced_id = create_source.execute("未参照の資料", "本")
-    create_note = CreateNote(repository)
+    create_note = CreateNote(editor)
     related_id = create_note.execute("関連ノート", "主張", "関連する本文")
     note_id = create_note.execute(
         "ノート",
@@ -142,14 +153,14 @@ def test_edit_knowledge_preserves_neighbors(driver):
         tags=["タグ"],
         related_notes=[related_id],
     )
-    update_note = UpdateNote(repository)
-    update_source = UpdateSource(repository)
-    delete_note = DeleteNote(repository)
-    delete_source = DeleteSource(repository)
+    update_note = UpdateNote(editor)
+    update_source = UpdateSource(editor)
+    delete_note = DeleteNote(editor)
+    delete_source = DeleteSource(editor)
 
     update_note.execute(note_id, "更新後のノート", None, None)
     update_source.execute(source_id, None, None, "", "新概要")
-    nodes = repository.find_by_keys(list(repository.list_search_documents()))
+    nodes = search.find_by_keys(list(search.list_search_documents()))
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
     for properties in (note, source):
@@ -189,11 +200,12 @@ def test_edit_knowledge_preserves_neighbors(driver):
 
 
 def test_update_note_replaces_only_specified_links(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    create_source = CreateSource(repository)
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    create_source = CreateSource(editor)
     first_id = create_source.execute("資料1", "本")
     second_id = create_source.execute("資料2", "本")
-    create_note = CreateNote(repository)
+    create_note = CreateNote(editor)
     related_id = create_note.execute("関連", "主張", "本文")
     note_id = create_note.execute(
         "対象",
@@ -204,9 +216,7 @@ def test_update_note_replaces_only_specified_links(driver):
         related_notes=[related_id],
     )
 
-    UpdateNote(repository).execute(
-        note_id, references=[Reference(second_id, "第2章")], tags=["新タグ"]
-    )
+    UpdateNote(editor).execute(note_id, references=[Reference(second_id, "第2章")], tags=["新タグ"])
 
     records, _, _ = driver.execute_query(
         "MATCH (n:Note {id: $id})-[r]->(m) "
@@ -219,23 +229,25 @@ def test_update_note_replaces_only_specified_links(driver):
         ("TAGGED", "新タグ"),
     ]
     with pytest.raises(KnowledgeNotFoundError):
-        UpdateNote(repository).execute("note-missing", tags=["x"])
+        UpdateNote(editor).execute("note-missing", tags=["x"])
 
 
 def test_node_timestamps(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
+    executor = Neo4jExecutor(driver, "neo4j")
+    search = Neo4jSearchRepository(executor)
+    editor = Neo4jEditRepository(executor)
 
     def properties(label):
-        keys = list(repository.list_search_documents())
-        nodes = repository.find_by_keys(keys)
+        keys = list(search.list_search_documents())
+        nodes = search.find_by_keys(keys)
         return next(node.properties for node in nodes if label in node.labels)
 
-    note_id = CreateNote(repository).execute("ノート", "主張", "本文", tags=["タグ"])
+    note_id = CreateNote(editor).execute("ノート", "主張", "本文", tags=["タグ"])
     created = properties("Note")
     assert created["created_at"] == created["updated_at"]
     assert properties("Tag")["created_at"] == properties("Tag")["updated_at"]
 
-    UpdateNote(repository).execute(note_id, tags=["タグ"])
+    UpdateNote(editor).execute(note_id, tags=["タグ"])
     updated = properties("Note")
     assert updated["created_at"] == created["created_at"]
     assert updated["updated_at"] > created["updated_at"]
@@ -243,7 +255,7 @@ def test_node_timestamps(driver):
 
 def test_import_preserves_created_at(driver):
     importer = ImportKnowledge(
-        YamlKnowledgeLoader(SAMPLE_DIR), Neo4jGraphRepository(driver, "neo4j")
+        YamlKnowledgeLoader(SAMPLE_DIR), Neo4jImportRepository(Neo4jExecutor(driver, "neo4j"))
     )
     query = (
         "MATCH (n) RETURN coalesce(n.id, n.name) AS id, "
@@ -275,25 +287,28 @@ def _content(snapshot):
 
 
 def test_export_and_restore(driver, tmp_path):
-    repository = Neo4jGraphRepository(driver, "neo4j")
-    ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), repository).execute()
-    original = repository.read_snapshot()
+    executor = Neo4jExecutor(driver, "neo4j")
+    snapshots = Neo4jSnapshotRepository(executor)
+    importer_repository = Neo4jImportRepository(executor)
+    ImportKnowledge(YamlKnowledgeLoader(SAMPLE_DIR), importer_repository).execute()
+    original = snapshots.read_snapshot()
     store = FileSnapshotStore(tmp_path / "graph.jsonl.gz")
-    ExportGraph(repository, store).execute()
-    restore = RestoreGraph(store, repository)
+    ExportGraph(snapshots, store).execute()
+    restore = RestoreGraph(store, snapshots)
 
     with pytest.raises(GraphNotEmptyError):
         restore.execute()
     restore.execute(replace=True)
-    assert _content(repository.read_snapshot()) == _content(original)
+    assert _content(snapshots.read_snapshot()) == _content(original)
 
     driver.execute_query("MATCH (n) DETACH DELETE n")
     restore.execute()
-    assert _content(repository.read_snapshot()) == _content(original)
+    assert _content(snapshots.read_snapshot()) == _content(original)
 
 
 def test_failed_restore_keeps_existing_data(driver):
-    repository = Neo4jGraphRepository(driver, "neo4j")
+    executor = Neo4jExecutor(driver, "neo4j")
+    snapshots = Neo4jSnapshotRepository(executor)
     driver.execute_query("CREATE (:Tag {name: '残る'})")
     duplicated = GraphSnapshot(
         (SnapshotNode("a", ("Tag",), {"name": "x"}), SnapshotNode("b", ("Tag",), {"name": "x"})),
@@ -301,9 +316,9 @@ def test_failed_restore_keeps_existing_data(driver):
     )
 
     with pytest.raises(GraphUnavailableError):
-        repository.restore_snapshot(duplicated, replace=True)
+        snapshots.restore_snapshot(duplicated, replace=True)
 
-    assert [n.properties["name"] for n in repository.read_snapshot().nodes] == ["残る"]
+    assert [n.properties["name"] for n in snapshots.read_snapshot().nodes] == ["残る"]
 
 
 def test_list_tags_and_knowledge(driver):
@@ -320,22 +335,23 @@ def test_list_tags_and_knowledge(driver):
                (old)-[:TAGGED]->(both), (new)-[:TAGGED]->(both), (old)-[:TAGGED]->(one)
         """
     )
-    repository = Neo4jGraphRepository(driver, "neo4j")
+    executor = Neo4jExecutor(driver, "neo4j")
+    lister = Neo4jListRepository(executor)
 
     def ids(items):
         return [item.id for item in items]
 
-    assert repository.list_tags() == [
+    assert lister.list_tags() == [
         TagCount("両方", 2),
         TagCount("片方", 1),
         TagCount("未使用", 0),
     ]
-    assert ids(repository.list_notes(None, None, 20, 0)) == ["n-new", "n-old", "n-none"]
-    assert ids(repository.list_notes(None, None, 1, 1)) == ["n-old"]
-    assert ids(repository.list_notes("両方", None, 20, 0)) == ["n-new", "n-old"]
-    assert ids(repository.list_notes("両方", "主張", 20, 0)) == ["n-old"]
-    assert repository.list_notes("ない", None, 20, 0) == []
-    assert repository.list_sources("本", 20, 0) == [
+    assert ids(lister.list_notes(None, None, 20, 0)) == ["n-new", "n-old", "n-none"]
+    assert ids(lister.list_notes(None, None, 1, 1)) == ["n-old"]
+    assert ids(lister.list_notes("両方", None, 20, 0)) == ["n-new", "n-old"]
+    assert ids(lister.list_notes("両方", "主張", 20, 0)) == ["n-old"]
+    assert lister.list_notes("ない", None, 20, 0) == []
+    assert lister.list_sources("本", 20, 0) == [
         KnowledgeSummary("s-1", "資料", "本", "2026-01-01T00:00:00.000000000+00:00")
     ]
-    assert repository.list_sources("Web記事", 20, 0) == []
+    assert lister.list_sources("Web記事", 20, 0) == []

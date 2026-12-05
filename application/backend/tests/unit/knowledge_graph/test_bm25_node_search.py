@@ -3,11 +3,11 @@ from unittest.mock import Mock
 from fakes import node
 
 from infrastructure.bm25_node_search import Bm25NodeSearch
-from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
+from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 
 
 def _search(documents: dict[str, tuple[str, str]]) -> Bm25NodeSearch:
-    repository = Mock(spec=Neo4jGraphRepository)
+    repository = Mock(spec=Neo4jSearchRepository)
     repository.list_search_documents.return_value = documents
     repository.find_by_keys.side_effect = lambda keys: [node(key) for key in keys]
     return Bm25NodeSearch(repository)

@@ -1,0 +1,60 @@
+from collections.abc import Callable
+from typing import Any, LiteralString
+
+from neo4j import Driver, ManagedTransaction, Query, Record, RoutingControl
+from neo4j.exceptions import DriverError, Neo4jError
+
+from domain.knowledge_graph.errors import GraphUnavailableError
+
+_QUERY_TIMEOUT_SECONDS = 20
+
+_CONSTRAINTS = (
+    "CREATE CONSTRAINT source_id IF NOT EXISTS FOR (n:Source) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT note_id IF NOT EXISTS FOR (n:Note) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT tag_name IF NOT EXISTS FOR (n:Tag) REQUIRE n.name IS UNIQUE",
+)
+
+
+class Neo4jExecutor:
+    """クエリを実行し、ドライバの例外を GraphUnavailableError にする。"""
+
+    def __init__(self, driver: Driver, database: str) -> None:
+        self._driver = driver
+        self._database = database
+
+    def read(self, query: LiteralString, **parameters: Any) -> list[Record]:
+        try:
+            result = self._driver.execute_query(
+                Query(query, timeout=_QUERY_TIMEOUT_SECONDS),
+                parameters,
+                routing_=RoutingControl.READ,
+                database_=self._database,
+            )
+        except (Neo4jError, DriverError) as e:
+            raise GraphUnavailableError("Failed to read from Neo4j") from e
+        return result.records
+
+    def read_transaction[T](self, work: Callable[[ManagedTransaction], T]) -> T:
+        """複数の読み取りを、1つのトランザクションで実行する。"""
+        try:
+            with self._driver.session(
+                database=self._database,
+                bookmark_manager=self._driver.execute_query_bookmark_manager,
+            ) as session:
+                return session.execute_read(work)
+        except (Neo4jError, DriverError) as e:
+            raise GraphUnavailableError("Failed to read from Neo4j") from e
+
+    def write(self, work: Callable[..., None], *args: Any) -> None:
+        """一意制約を用意してから、work を1つのトランザクションで実行する。"""
+        try:
+            for constraint in _CONSTRAINTS:
+                self._driver.execute_query(constraint, database_=self._database)
+            # 直後の読み取り(execute_query)に書き込みが反映されるようにする。
+            with self._driver.session(
+                database=self._database,
+                bookmark_manager=self._driver.execute_query_bookmark_manager,
+            ) as session:
+                session.execute_write(work, *args)
+        except (Neo4jError, DriverError) as e:
+            raise GraphUnavailableError("Failed to write to Neo4j") from e
