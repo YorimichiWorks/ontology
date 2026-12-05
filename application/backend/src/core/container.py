@@ -5,7 +5,6 @@ from neo4j import Driver, GraphDatabase
 from neo4j.exceptions import DriverError
 
 from core.config import Settings
-from domain.knowledge_graph.ports.start_node_search import StartNodeSearch
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
@@ -18,9 +17,7 @@ from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.file_snapshot_store import FileSnapshotStore
-from infrastructure.gemini_node_search import GeminiNodeSearch
 from infrastructure.neo4j_graph_repository import Neo4jGraphRepository
-from infrastructure.vertex_ai_embedding import VertexAiEmbedding
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
@@ -55,19 +52,8 @@ def build_neo4j_driver(settings: Settings) -> Driver:
 
 def build_container(settings: Settings) -> Container:
     repository = Neo4jGraphRepository(build_neo4j_driver(settings), settings.neo4j_database)
-    search: StartNodeSearch
-    if settings.graph_search_backend == "gemini":
-        project = settings.vertex_ai_project
-        if project is None:
-            raise ValueError("VERTEX_AI_PROJECT must be set for Gemini graph search")
-        embedding = VertexAiEmbedding(
-            project, settings.vertex_ai_location, settings.gemini_embedding_model
-        )
-        search = GeminiNodeSearch(repository, embedding)
-    else:
-        search = Bm25NodeSearch(repository)
     return Container(
-        search_related_nodes=SearchRelatedNodes(repository, search),
+        search_related_nodes=SearchRelatedNodes(repository, Bm25NodeSearch(repository)),
         create_source=CreateSource(repository),
         create_note=CreateNote(repository),
         update_note=UpdateNote(repository),

@@ -16,7 +16,6 @@ from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
-    EmbeddingUnavailableError,
     GraphUnavailableError,
     InvalidKnowledgeError,
     InvalidSearchError,
@@ -77,9 +76,6 @@ def _tool_errors() -> Iterator[None]:
         raise ToolError(
             f"同じタイトルがすでに登録されているため追加しませんでした。既存の ID: {e.existing_id}"
         ) from e
-    except EmbeddingUnavailableError as e:
-        logger.exception("Embedding search failed")
-        raise ToolError("検索用の埋め込みを取得できません。時間をおいて再試行してください。") from e
     except GraphUnavailableError as e:
         logger.exception("Graph access failed")
         raise ToolError("ナレッジグラフに接続できません。時間をおいて再試行してください。") from e

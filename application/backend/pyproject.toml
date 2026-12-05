@@ -11,8 +11,6 @@ dependencies = [
     "starlette",
     "neo4j>=5.28",
     "pyyaml>=6",
-    "google-auth>=2",
-    "requests>=2",
 ]
 
 [dependency-groups]

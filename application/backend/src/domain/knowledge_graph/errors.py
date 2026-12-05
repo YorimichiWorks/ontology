@@ -26,10 +26,6 @@ class SourceReferencedError(Exception):
     """ノートから参照されている資料は通常の削除ができない。"""
 
 
-class EmbeddingUnavailableError(Exception):
-    """検索に必要な埋め込みを取得できない。"""
-
-
 class InvalidSnapshotError(Exception):
     """スナップショットが壊れているか、扱えない内容を含む。"""
 
