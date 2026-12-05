@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -23,8 +24,11 @@ from domain.knowledge_graph.errors import (
     SourceReferencedError,
 )
 from domain.knowledge_graph.limits import (
+    DEFAULT_LIST_LIMIT,
     MAX_ID_LENGTH,
     MAX_KIND_LENGTH,
+    MAX_LIST_LIMIT,
+    MAX_LIST_OFFSET,
     MAX_LOCATION_LENGTH,
     MAX_NOTE_BODY_LENGTH,
     MAX_REFERENCES,
@@ -50,6 +54,8 @@ _Title = Annotated[str, Field(max_length=MAX_TITLE_LENGTH)]
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
 _Summary = Annotated[str, Field(max_length=MAX_SUMMARY_LENGTH)]
 _Tag = Annotated[str, Field(max_length=MAX_TAG_LENGTH)]
+_Limit = Annotated[int, Field(ge=1, le=MAX_LIST_LIMIT)]
+_Offset = Annotated[int, Field(ge=0, le=MAX_LIST_OFFSET)]
 
 
 class ReferenceInput(BaseModel):
@@ -118,6 +124,32 @@ def create_mcp_server(
     ) -> dict[str, Any]:
         with _tool_errors():
             return _to_dict(container.search_related_nodes.execute(name))
+
+    @mcp.tool(description=descriptions["list_tags"], annotations={"readOnlyHint": True})
+    def list_tags() -> dict[str, Any]:
+        with _tool_errors():
+            return {"tags": [asdict(tag) for tag in container.list_tags.execute()]}
+
+    @mcp.tool(description=descriptions["list_notes"], annotations={"readOnlyHint": True})
+    def list_notes(
+        tag: _Tag | None = None,
+        kind: _Kind | None = None,
+        limit: _Limit = DEFAULT_LIST_LIMIT,
+        offset: _Offset = 0,
+    ) -> dict[str, Any]:
+        with _tool_errors():
+            notes = container.list_notes.execute(tag, kind, limit, offset)
+        return {"notes": [asdict(note) for note in notes]}
+
+    @mcp.tool(description=descriptions["list_sources"], annotations={"readOnlyHint": True})
+    def list_sources(
+        kind: _Kind | None = None,
+        limit: _Limit = DEFAULT_LIST_LIMIT,
+        offset: _Offset = 0,
+    ) -> dict[str, Any]:
+        with _tool_errors():
+            sources = container.list_sources.execute(kind, limit, offset)
+        return {"sources": [asdict(source) for source in sources]}
 
     @mcp.tool(description=descriptions["add_source"], annotations=_ADD_ANNOTATIONS)
     def add_source(

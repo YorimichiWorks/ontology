@@ -11,6 +11,9 @@ from domain.knowledge_graph.use_cases.delete_note import DeleteNote
 from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from domain.knowledge_graph.use_cases.list_notes import ListNotes
+from domain.knowledge_graph.use_cases.list_sources import ListSources
+from domain.knowledge_graph.use_cases.list_tags import ListTags
 from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
@@ -30,6 +33,9 @@ class Container:
     update_source: UpdateSource
     delete_note: DeleteNote
     delete_source: DeleteSource
+    list_tags: ListTags
+    list_notes: ListNotes
+    list_sources: ListSources
 
 
 def build_neo4j_driver(settings: Settings) -> Driver:
@@ -62,6 +68,9 @@ def build_container(settings: Settings) -> Container:
         update_source=UpdateSource(repository),
         delete_note=DeleteNote(repository),
         delete_source=DeleteSource(repository),
+        list_tags=ListTags(repository),
+        list_notes=ListNotes(repository),
+        list_sources=ListSources(repository),
     )
 
 

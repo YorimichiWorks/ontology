@@ -38,6 +38,7 @@ application/
 | 内容 | 仕様書 |
 | --- | --- |
 | 検索(`search_graph`) | [search.md](docs/application/backend/search.md) |
+| 一覧のツール | [listing.md](docs/application/backend/listing.md) |
 | 追加・更新・削除のツール | [editing.md](docs/application/backend/editing.md) |
 | 入力の上限 | [data-model.md](docs/application/backend/data-model.md#入力の上限) |
 | 認証、回数とリクエストボディの制限 | [access-control.md](docs/application/backend/access-control.md) |

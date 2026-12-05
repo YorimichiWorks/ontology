@@ -7,7 +7,9 @@ import pytest
 from neo4j import GraphDatabase
 
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
+from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
     GraphNotEmptyError,
@@ -302,3 +304,38 @@ def test_failed_restore_keeps_existing_data(driver):
         repository.restore_snapshot(duplicated, replace=True)
 
     assert [n.properties["name"] for n in repository.read_snapshot().nodes] == ["残る"]
+
+
+def test_list_tags_and_knowledge(driver):
+    driver.execute_query(
+        """
+        CREATE (old:Note {id: 'n-old', name: '古い', kind: '主張', body: '本文',
+                          updated_at: datetime('2026-01-01T00:00:00Z')}),
+               (new:Note {id: 'n-new', name: '新しい', kind: '考え', body: '本文',
+                          updated_at: datetime('2026-02-01T00:00:00Z')}),
+               (:Note {id: 'n-none', name: '日時なし', kind: '主張', body: '本文'}),
+               (:Source {id: 's-1', name: '資料', kind: '本', body: '原文',
+                         updated_at: datetime('2026-01-01T00:00:00Z')}),
+               (both:Tag {name: '両方'}), (one:Tag {name: '片方'}), (:Tag {name: '未使用'}),
+               (old)-[:TAGGED]->(both), (new)-[:TAGGED]->(both), (old)-[:TAGGED]->(one)
+        """
+    )
+    repository = Neo4jGraphRepository(driver, "neo4j")
+
+    def ids(items):
+        return [item.id for item in items]
+
+    assert repository.list_tags() == [
+        TagCount("両方", 2),
+        TagCount("片方", 1),
+        TagCount("未使用", 0),
+    ]
+    assert ids(repository.list_notes(None, None, 20, 0)) == ["n-new", "n-old", "n-none"]
+    assert ids(repository.list_notes(None, None, 1, 1)) == ["n-old"]
+    assert ids(repository.list_notes("両方", None, 20, 0)) == ["n-new", "n-old"]
+    assert ids(repository.list_notes("両方", "主張", 20, 0)) == ["n-old"]
+    assert repository.list_notes("ない", None, 20, 0) == []
+    assert repository.list_sources("本", 20, 0) == [
+        KnowledgeSummary("s-1", "資料", "本", "2026-01-01T00:00:00.000000000+00:00")
+    ]
+    assert repository.list_sources("Web記事", 20, 0) == []

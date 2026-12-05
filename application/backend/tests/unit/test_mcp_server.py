@@ -7,9 +7,11 @@ import yaml
 from fastmcp import Client
 
 from core.container import Container
+from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
+from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
     GraphUnavailableError,
@@ -31,6 +33,9 @@ def _container(**use_cases: MagicMock) -> Container:
         "update_source",
         "delete_note",
         "delete_source",
+        "list_tags",
+        "list_notes",
+        "list_sources",
     )
     return Container(**{name: use_cases.get(name, MagicMock()) for name in names})
 
@@ -65,7 +70,7 @@ def test_lists_tool_descriptions_from_yaml():
     assert all(tool.description and tool.description.strip() for tool in tools)
 
 
-def test_marks_only_search_tool_as_read_only():
+def test_marks_only_reading_tools_as_read_only():
     server = create_mcp_server(_container())
 
     tools = asyncio.run(server.list_tools())
@@ -73,6 +78,9 @@ def test_marks_only_search_tool_as_read_only():
     hints = {tool.name: tool.annotations.read_only_hint for tool in tools}
     assert hints == {
         "search_graph": True,
+        "list_tags": True,
+        "list_notes": True,
+        "list_sources": True,
         "add_source": False,
         "add_note": False,
         "update_note": False,
@@ -304,3 +312,61 @@ def test_edit_tools_return_domain_errors(tool, error):
 
     assert result.is_error
     assert str(error) in result.content[0].text
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected_call"),
+    [
+        ("list_notes", {}, (None, None, 20, 0)),
+        (
+            "list_notes",
+            {"tag": "睡眠", "kind": "主張", "limit": 100, "offset": 5},
+            ("睡眠", "主張", 100, 5),
+        ),
+        ("list_sources", {}, (None, 20, 0)),
+        ("list_sources", {"kind": "本", "limit": 1, "offset": 2}, ("本", 1, 2)),
+    ],
+)
+def test_list_tools_pass_arguments_and_convert_result(tool, arguments, expected_call):
+    use_case = MagicMock()
+    use_case.execute.return_value = [KnowledgeSummary("id-1", "題", "本", None)]
+
+    result = _call(use_case, arguments, tool, tool)
+
+    use_case.execute.assert_called_once_with(*expected_call)
+    key = tool.removeprefix("list_")
+    assert result.structured_content == {
+        key: [{"id": "id-1", "title": "題", "kind": "本", "updated_at": None}]
+    }
+
+
+def test_list_tags_converts_result():
+    use_case = MagicMock()
+    use_case.execute.return_value = [TagCount("睡眠", 2)]
+
+    result = _call(use_case, {}, "list_tags", "list_tags")
+
+    assert result.structured_content == {"tags": [{"name": "睡眠", "note_count": 2}]}
+
+
+@pytest.mark.parametrize("tool", ["list_notes", "list_sources"])
+@pytest.mark.parametrize("arguments", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+def test_list_tools_reject_out_of_range_page(tool, arguments):
+    use_case = MagicMock()
+
+    result = _call(use_case, arguments, tool, tool)
+
+    assert result.is_error
+    use_case.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("tool", ["list_tags", "list_notes", "list_sources"])
+def test_list_tools_hide_connection_details(tool):
+    use_case = MagicMock()
+    use_case.execute.side_effect = GraphUnavailableError("secret detail")
+
+    result = _call(use_case, {}, tool, tool)
+
+    assert result.is_error
+    assert "接続できません" in result.content[0].text
+    assert "secret detail" not in result.content[0].text
