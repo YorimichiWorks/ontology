@@ -7,12 +7,15 @@ GCP のインフラを Terraform で管理する。環境は1つ(dev/prd の分�
 | パス | 内容 |
 | --- | --- |
 | `gcp/environment/` | ルートモジュール。`terraform` はここで実行する(API 有効化、Artifact Registry、サービスアカウント、各モジュールの呼び出し) |
-| `gcp/modules/cloud_run/` | Cloud Run サービス |
+| `gcp/modules/cloud_run/` | Cloud Run サービス(backend と frontend で共用) |
 | `gcp/modules/auth/` | OAuth 用の Firestore、Secret Manager、権限 |
 | `gcp/modules/backup/` | Neo4j のバックアップ用バケット、サービスアカウント、権限 |
 | `gcp/modules/deploy/` | デプロイ用サービスアカウント、Workload Identity 連携 |
 
 通信経路: Client → Cloud Run(`run.app` の URL)
+
+frontend の URL は `https://ontology-frontend-<PROJECT_NUMBER>.<REGION>.run.app`。
+適用後は `terraform output -raw frontend_url` で確認できる。
 
 backend の URL は `https://ontology-backend-<PROJECT_NUMBER>.<REGION>.run.app`。
 適用後は `terraform output -raw backend_url` で確認できる。
@@ -172,6 +175,30 @@ gcloud run services update-traffic ontology-backend \
 
 戻した後は通信先が固定される。次のデプロイ後に
 `--to-latest` を指定して `update-traffic` を実行する。
+
+## frontend のデプロイ
+
+初回は次の順で行う。
+
+1. `terraform apply` する(初期イメージの `ontology-frontend` が作られる)。
+2. OAuth クライアントの「承認済みの JavaScript 生成元」に、
+   `terraform output -raw frontend_url` の値を追加する。
+3. GitHub の Variables に次の値を登録する(ほかはデプロイと共通)。
+
+| 変数 | 値 |
+| --- | --- |
+| `FRONTEND_URL` | `terraform output -raw frontend_url` |
+| `GOOGLE_CLIENT_ID` | `terraform.tfvars` の `google_client_id` |
+
+4. `Deploy frontend` を実行する。ビルド時に `SERVICE_URL`(backend の URL)と
+   `GOOGLE_CLIENT_ID` が埋め込まれる。
+
+```bash
+gh workflow run deploy-frontend.yml --ref main
+```
+
+直前のリビジョンへの戻し方は backend と同じで、サービス名を `ontology-frontend` にする。
+backend の REST API が実装されたら、frontend のオリジンを CORS で許可する。
 
 ## ロードバランサ構成からの移行
 
