@@ -19,8 +19,10 @@ def current_branch() -> str:
 def validate(branch: str) -> list[str]:
     if branch in PROTECTED_BRANCHES:
         return [
-            f"`{branch}` へ直接コミットできません。"
-            "ブランチを切って PR 経由で取り込んでください。"
+            (
+                f"`{branch}` へ直接コミットできません。"
+                "ブランチを切って PR 経由で取り込んでください。"
+            )
         ]
     return []
 
