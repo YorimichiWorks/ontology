@@ -150,4 +150,8 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   Cloud Run の実行時環境変数で上書きもできる。インラインスクリプトや新しい外部オリジンを
   足すときは、`nginx.conf.template` の CSP も更新する。
 - キャッシュは `/assets/` を `immutable`(1年)、それ以外を `no-cache` にする。
-- Terraform と GitHub Actions によるデプロイは、まだ追加していない。
+- インフラは Terraform(`infra/gcp/environment/frontend.tf`)、デプロイは GitHub Actions の
+  `Deploy frontend` で行う。公開範囲と権限は [infra/access-control.md](../../infra/access-control.md)、
+  手順は [infra/README.md](../../../infra/README.md#frontend-のデプロイ) を参照する。
+- 実行時に変えられるのは `API_ORIGIN`(CSP の `connect-src`)だけで、Terraform が backend の URL を設定する。
+  `VITE_API_BASE_URL` と `VITE_GOOGLE_CLIENT_ID` を変えるときは、イメージをビルドし直す。

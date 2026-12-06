@@ -9,6 +9,9 @@ Cloud Run はすべての経路から受け付け、`allUsers` に呼び出し�
 MCP クライアントは Google の ID トークンを付けないため、IAM 認証を使えない。
 未認証のリクエストもコンテナに届く。
 
+frontend も同じ設定にする。ブラウザが画面を直接取得するため IAM 認証は使えない。
+配信するのは公開済みのビルド成果物だけで、秘密情報は持たない。
+
 ## サービスアカウントと権限
 
 用途ごとに分け、権限は対象のリソースに限って与える。
@@ -17,9 +20,10 @@ MCP クライアントは Google の ID トークンを付けないため、IAM 
 | --- | --- | --- | --- |
 | `ontology-backend` | Cloud Run | Firestore の `ontology-auth` | `datastore.user` |
 | | | backend が使う4つのシークレット | `secretmanager.secretAccessor` |
-| `ontology-deploy` | `Deploy backend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
-| | | Cloud Run の `ontology-backend` | `run.developer` |
-| | | `ontology-backend` サービスアカウント | `iam.serviceAccountUser` |
+| `ontology-frontend` | Cloud Run | なし | なし(GCP の API を呼ばない) |
+| `ontology-deploy` | `Deploy backend`、`Deploy frontend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
+| | | Cloud Run の `ontology-backend`、`ontology-frontend` | `run.developer` |
+| | | `ontology-backend`、`ontology-frontend` サービスアカウント | `iam.serviceAccountUser` |
 | `ontology-backup` | `Backup Neo4j` | バックアップ用バケット | `storage.objectCreator` |
 | | | Neo4j のパスワード | `secretmanager.secretAccessor` |
 | `ontology-restore` | `Restore Neo4j` | バックアップ用バケット | `storage.objectCreator`、`storage.objectViewer` |

@@ -7,15 +7,17 @@
 ```mermaid
 flowchart LR
     Client[MCP クライアント]
+    Browser[ブラウザ]
     Operator[運用者]
 
     subgraph GitHub[GitHub Actions]
-        Deploy[Deploy backend]
+        Deploy[Deploy backend<br>Deploy frontend]
         Backup[Backup Neo4j<br>Restore Neo4j]
     end
 
     subgraph GCP[GCP プロジェクト]
         Run[Cloud Run<br>ontology-backend]
+        FE[Cloud Run<br>ontology-frontend]
         AR[(Artifact Registry)]
         FS[(Firestore<br>ontology-auth)]
         SM[(Secret Manager)]
@@ -28,6 +30,8 @@ flowchart LR
     Neo4j[(Neo4j Aura)]
 
     Client -->|HTTPS| Run
+    Browser -->|画面の取得| FE
+    Browser -->|REST| Run
     Run -->|利用者の認証| OAuth
     Run -->|OAuth の登録情報とトークン| FS
     Run -->|シークレットの参照| SM
@@ -35,7 +39,9 @@ flowchart LR
 
     Deploy -->|イメージの push| AR
     Deploy -->|リビジョンの更新| Run
+    Deploy -->|リビジョンの更新| FE
     AR -->|イメージの取得| Run
+    AR -->|イメージの取得| FE
 
     Backup -->|書き出しと復元| Neo4j
     Backup -->|保存と取得| Bucket
@@ -55,8 +61,9 @@ GCP のリソースは Terraform で管理する。環境は1つで、dev と pr
 
 | 構成要素 | 役割 |
 | --- | --- |
-| Cloud Run | backend の MCP サーバーを実行する |
-| Artifact Registry | backend のイメージを保存する |
+| Cloud Run(backend) | backend の MCP サーバーを実行する |
+| Cloud Run(frontend) | frontend の静的ファイルを nginx で配信する |
+| Artifact Registry | backend と frontend のイメージを保存する |
 | Firestore | OAuth の登録情報とトークンを保存する |
 | Secret Manager | パスワードと鍵を保持する |
 | Cloud Storage(バックアップ) | Neo4j の書き出しファイルを保存する |
@@ -84,6 +91,10 @@ GCP のリソースは Terraform で管理する。環境は1つで、dev と pr
 | タイムアウト | 60秒 | |
 | CPU、メモリ | 1、512 MiB | CPU はリクエスト処理中のみ割り当て、起動時は増やす |
 | 公開範囲 | インターネット、IAM 認証なし | [access-control.md](access-control.md#公開範囲) を参照する |
+
+frontend も同じ設定で、最大インスタンス数は1である。静的配信のため状態は持たない。
+Cloud Armor の代わりに、インスタンス数で費用と負荷の上限を決める。
+URL は `https://ontology-frontend-<PROJECT_NUMBER>.<REGION>.run.app` である。
 
 - 最小インスタンス数が0のため、利用がない後の最初のリクエストは起動を待つ。
 - ロードバランサ、独自ドメイン、WAF はなく、`run.app` の URL で公開する。
