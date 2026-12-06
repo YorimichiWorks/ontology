@@ -3,6 +3,7 @@ from starlette.middleware import Middleware
 from core.auth import build_auth
 from core.config import Settings, get_settings
 from core.container import build_container
+from core.logging_config import configure_logging
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
 from presentation.mcp.server import create_mcp_server
@@ -34,6 +35,7 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
 
 def main() -> None:
     settings = get_settings()
+    configure_logging(settings.log_level)
     auth = build_auth(settings)
     server = create_mcp_server(
         build_container(settings),
@@ -46,6 +48,9 @@ def main() -> None:
         port=settings.port,
         path=settings.mcp_path,
         stateless_http=True,
+        # バナーと uvicorn 独自の形式を出さず、JSON にそろえる。
+        show_banner=False,
+        uvicorn_config={"log_config": None},
         middleware=build_http_middleware(settings, auth_enabled=auth is not None),
     )
 

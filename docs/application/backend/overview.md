@@ -37,3 +37,4 @@ graph LR
 | [inspection.md](inspection.md) | グラフの検査 |
 | [access-control.md](access-control.md) | 認証と保護 |
 | [data-transfer.md](data-transfer.md) | 投入・書き出し・復元 |
+| [logging.md](logging.md) | ログ |

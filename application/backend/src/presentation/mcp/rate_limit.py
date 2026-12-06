@@ -4,6 +4,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 
+import structlog
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -11,6 +12,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 _LIMITED_PATHS = frozenset({"/register", "/authorize", "/token"})
 _WINDOW_SECONDS = 60
 _IPV6_PREFIX = 64
+
+logger = structlog.get_logger(__name__)
 
 
 class RateLimitMiddleware:
@@ -46,6 +49,9 @@ class RateLimitMiddleware:
             if retry_after is None and scope["path"].rstrip("/") == "/register":
                 retry_after = _record(self._registrations, self._register_limit, self._clock())
             if retry_after is not None:
+                logger.warning(
+                    "rate_limited", path=scope["path"], status=429, retry_after=retry_after
+                )
                 response = JSONResponse(
                     {"error": "too_many_requests"},
                     status_code=429,
