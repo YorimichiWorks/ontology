@@ -3,6 +3,7 @@ from functools import lru_cache
 from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from core.logging_config import LogLevel
 from domain.knowledge_graph.limits import MAX_HOPS
 
 
@@ -12,6 +13,8 @@ class Settings(BaseSettings):
     app_name: str = "ontology-backend"
     app_env: str = "local"
     debug: bool = False
+    # DEBUG はアプリのロガーにだけ適用する
+    log_level: LogLevel = "INFO"
     host: str = "127.0.0.1"
     port: int = 8000
     mcp_path: str = "/mcp"

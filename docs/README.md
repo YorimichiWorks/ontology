@@ -18,6 +18,7 @@
 | backend の追加・更新・削除 | [editing.md](application/backend/editing.md) |
 | backend のグラフの検査 | [inspection.md](application/backend/inspection.md) |
 | backend の認証と保護 | [access-control.md](application/backend/access-control.md) |
+| backend のログ | [logging.md](application/backend/logging.md) |
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
 | backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |

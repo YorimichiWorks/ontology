@@ -1,10 +1,10 @@
-import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
+import structlog
 import yaml
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -42,8 +42,9 @@ from domain.knowledge_graph.limits import (
     MAX_URL_LENGTH,
 )
 from presentation.mcp.access import allow_emails
+from presentation.mcp.tool_logging import ToolLoggingMiddleware
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 _ADD_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}
 _EDIT_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True}
@@ -84,7 +85,7 @@ def _tool_errors() -> Iterator[None]:
             f"同じタイトルがすでに登録されているため追加しませんでした。既存の ID: {e.existing_id}"
         ) from e
     except GraphUnavailableError as e:
-        logger.exception("Graph access failed")
+        logger.exception("graph_access_failed", error_type=type(e.__cause__ or e).__name__)
         raise ToolError("ナレッジグラフに接続できません。時間をおいて再試行してください。") from e
 
 
@@ -116,7 +117,10 @@ def create_mcp_server(
     descriptions_path = Path(__file__).with_name("tool_descriptions.yaml")
     descriptions = yaml.safe_load(descriptions_path.read_text(encoding="utf-8"))
 
-    middleware = [] if auth is None else [AuthMiddleware(auth=allow_emails(allowed_emails or []))]
+    # 認可の拒否も記録するため、ログの記録を認可より外側に置く。
+    middleware = [ToolLoggingMiddleware()]
+    if auth is not None:
+        middleware.append(AuthMiddleware(auth=allow_emails(allowed_emails or [])))
     # 想定外の例外の内容は返さない。ToolError のメッセージはそのまま返る。
     mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware, mask_error_details=True)
 
