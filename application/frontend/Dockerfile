@@ -14,7 +14,10 @@ RUN npm run build
 
 FROM nginx:1.29-alpine
 # Cloud Run は PORT 環境変数のポートで待ち受ける。テンプレートは起動時に展開される。
-ENV PORT=8080
+# API_ORIGIN は CSP の connect-src に入る。実行時の環境変数で上書きできる。
+ARG VITE_API_BASE_URL
+ENV PORT=8080 \
+    API_ORIGIN=${VITE_API_BASE_URL}
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
