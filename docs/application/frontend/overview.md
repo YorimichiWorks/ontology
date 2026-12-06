@@ -125,6 +125,13 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
 | `VITE_AUTH_MODE` | `mock` / `google` | `mock` はボタンだけでログインする |
 | `VITE_GOOGLE_CLIENT_ID` | 文字列 | `google` のとき必須。起動時に検査する |
 
+起動時に `loadConfig` が次を検査し、違反すれば例外で止める(typo でモックに落ちないようにする)。
+
+- `VITE_API_MODE`、`VITE_AUTH_MODE` は上の表の値のみ(未設定は `mock`)。
+- `VITE_API_MODE=real` のとき、`VITE_API_BASE_URL` は `http(s)` の絶対 URL(オリジンのみ。パスは `/api/v1/` から始める)。
+- `VITE_AUTH_MODE=google` のとき、`VITE_GOOGLE_CLIENT_ID` は必須。
+- 本番ビルド(`vite build`)では、どちらにも `mock` を使えない。ビルド成果物の確認も、モックでは `mise run dev` で行う。
+
 ## 配信
 
 Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファイルを配信する。
@@ -134,4 +141,13 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   (Vite がビルド時に埋め込むため、実行時の環境変数では変えられない)。
 - nginx は Cloud Run の `PORT` で待ち受け、該当ファイルがないパスには
   `index.html` を返す(SPA のルーティング)。
+- nginx は次のセキュリティヘッダーを全応答に付ける(Cache-Control だけは 2xx/3xx のみ)。
+  `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、
+  `Strict-Transport-Security`。`server_tokens` は無効にしている。
+- CSP は Google Identity Services の要件(`accounts.google.com/gsi/` のスクリプト、スタイル、
+  フレーム、接続)と、backend の API オリジンだけを許可し、`frame-ancestors 'none'` にする。
+  API オリジンは環境変数 `API_ORIGIN` で渡す。Dockerfile が `VITE_API_BASE_URL` から設定し、
+  Cloud Run の実行時環境変数で上書きもできる。インラインスクリプトや新しい外部オリジンを
+  足すときは、`nginx.conf.template` の CSP も更新する。
+- キャッシュは `/assets/` を `immutable`(1年)、それ以外を `no-cache` にする。
 - Terraform と GitHub Actions によるデプロイは、まだ追加していない。
