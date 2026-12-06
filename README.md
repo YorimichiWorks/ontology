@@ -1,11 +1,15 @@
 # ontology
 
-オントロジー関連アプリケーションのバックエンド（Python）プロジェクトです。
+オントロジー関連アプリケーションのプロジェクトです。バックエンド（Python）とフロントエンド（TypeScript / React）があります。
 
 ## ディレクトリ構成
 
 ```
 application/
+├── frontend/                # React SPA（構成は docs/application/frontend/overview.md）
+│   ├── mise.toml
+│   ├── src/                 # app / features / api / auth / config / shared
+│   └── tests/
 └── backend/
     ├── mise.toml            # ツール・タスク定義
     ├── pyproject.toml       # プロジェクト・Ruff設定
@@ -78,7 +82,7 @@ mise run inspect -- --json
 
 ## 必要環境
 
-- [mise](https://mise.jdx.dev/)（Python 3.13 / uv / ruff を自動で用意します）
+- [mise](https://mise.jdx.dev/)（backend は Python 3.13 / uv / ruff、frontend は Node 22 を自動で用意します）
 
 ## セットアップ
 
@@ -121,4 +125,17 @@ docker run --rm -d --name neo4j-test -p 127.0.0.1:7687:7687 \
   -e NEO4J_AUTH=neo4j/test-password neo4j:5
 NEO4J_TEST_URI=bolt://localhost:7687 NEO4J_TEST_PASSWORD=test-password mise run test
 docker stop neo4j-test
+```
+
+## フロントエンド
+
+構成、依存ルール、認証、REST API の取り決めは
+[frontend の全体像](docs/application/frontend/overview.md)を参照してください。
+backend の REST API は未実装のため、既定ではモックで動きます。
+
+```bash
+cd application/frontend
+mise run install
+cp .env.example .env.local
+mise run dev
 ```
