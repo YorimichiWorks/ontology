@@ -92,6 +92,33 @@ jobs:
           NEO4J_TEST_URI: bolt://localhost:7687
           NEO4J_TEST_PASSWORD: test-password
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: application/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 版は mise.toml で管理する
+      - name: Read Node version
+        id: node
+        run: |
+          version=$(sed -nE 's/^node = "([0-9.]+)"$/\1/p' mise.toml)
+          if [ -z "$version" ]; then
+            echo "::error::Node version not found"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          cache-dependency-path: application/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+
   image:
     runs-on: ubuntu-latest
     steps:
