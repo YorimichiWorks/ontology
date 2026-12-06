@@ -1,0 +1,37 @@
+# frontend と backend の REST API の取り決め
+
+backend の REST API は未実装である。frontend はこの文書の取り決めを前提に作り、
+実 API ができるまでは MSW のモック(`src/api/mocks/handlers.ts`)で動かす。
+実 API の仕様が決まったら、この文書を正とし、差異があれば更新する。
+
+## 共通
+
+| 項目 | 取り決め |
+| --- | --- |
+| ベース URL | `VITE_API_BASE_URL`。パスは `/api/v1/` から始める |
+| 形式 | リクエスト・レスポンスとも JSON(`Content-Type: application/json`) |
+| 認証 | `Authorization: Bearer <ID トークン>`([auth.md](auth.md)) |
+| CORS | backend が frontend のオリジンを許可する |
+
+## エラー
+
+HTTP ステータスで失敗を表し、本文は次の形にする。
+
+```json
+{ "message": "利用者に見せてよい説明" }
+```
+
+| ステータス | frontend の扱い |
+| --- | --- |
+| 401 | セッションを破棄し、ログイン画面へ戻す |
+| それ以外の 4xx / 5xx | `ApiError(status, message)` にして、画面側で扱う |
+
+本文が JSON でない場合は、HTTP のステータス文言を `message` にする。
+
+## エンドポイント
+
+| メソッド | パス | 内容 | 状態 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/health` | 疎通確認。`{ "status": "ok" }` | モックのみ |
+
+機能を追加するときに、使うエンドポイントをこの表に追記する。

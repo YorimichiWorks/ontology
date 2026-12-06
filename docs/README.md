@@ -4,8 +4,7 @@
 
 ## 対象
 
-`application/backend` と `infra` を扱う。
-`application/frontend` は対象外。
+`application/backend`、`application/frontend`、`infra` を扱う。
 
 ## 目次
 
@@ -20,6 +19,9 @@
 | backend の認証と保護 | [access-control.md](application/backend/access-control.md) |
 | backend のログ | [logging.md](application/backend/logging.md) |
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
+| frontend の全体像、構成、依存ルール | [overview.md](application/frontend/overview.md) |
+| frontend の認証(Google ログイン) | [auth.md](application/frontend/auth.md) |
+| frontend と backend の REST API の取り決め | [api-contract.md](application/frontend/api-contract.md) |
 | backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
 | インフラの全体構成、実行環境 | [architecture.md](infra/architecture.md) |
@@ -36,6 +38,7 @@
 | パス | 内容 |
 | --- | --- |
 | `application/backend/<機能>.md` | 機能ごとの仕様書 |
+| `application/frontend/<機能>.md` | frontend の機能ごとの仕様書 |
 | `infra/architecture.md` | インフラの構成と、その構成にした理由 |
 | `infra/<機能>.md` | インフラの機能ごとの仕様書 |
 | `infra/runbooks/<作業>.md` | 運用手順書 |
