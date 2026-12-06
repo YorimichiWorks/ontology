@@ -1,0 +1,38 @@
+[tools]
+node = "22"
+
+[tasks.install]
+description = "Install dependencies"
+run = "npm ci"
+
+[tasks.dev]
+description = "Start the dev server (mock API and mock auth by default)"
+run = "npm run dev"
+
+[tasks.build]
+description = "Type-check and build"
+run = "npm run build"
+
+[tasks.lint]
+description = "Lint with ESLint"
+run = "npm run lint"
+
+[tasks.format]
+description = "Format with Prettier"
+run = "npm run format"
+
+[tasks."format:check"]
+description = "Check formatting without changing files"
+run = "npm run format:check"
+
+[tasks.typecheck]
+description = "Type-check with tsc"
+run = "npm run typecheck"
+
+[tasks.test]
+description = "Run tests"
+run = "npm test"
+
+[tasks.check]
+description = "Run lint, format check and type-check (for CI)"
+depends = ["lint", "format:check", "typecheck"]
