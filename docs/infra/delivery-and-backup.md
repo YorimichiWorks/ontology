@@ -34,10 +34,11 @@ Terraform の `plan` と `apply` は CI では行わず、運用者が手元で�
 `Deploy frontend` を手動で実行する。`main` からのみ実行できる。
 
 1. CI と同じ検査を行う。
-2. `VITE_API_BASE_URL`(backend の URL)と `VITE_GOOGLE_CLIENT_ID` をビルド引数にして
+2. `FRONTEND_URL`、`SERVICE_URL`、`GOOGLE_CLIENT_ID` などの Variables が空でないことを確認する。空ならここで失敗する。
+3. `VITE_API_BASE_URL`(backend の URL)と `VITE_GOOGLE_CLIENT_ID` をビルド引数にして
    イメージをビルドし、コミットの SHA をタグにして push する。
-3. Cloud Run のイメージを、ダイジェスト指定で更新する。
-4. `GET /` が成功し、`Content-Security-Policy` ヘッダーが付いていることを確認する。
+4. Cloud Run のイメージを、ダイジェスト指定で更新する。
+5. `GET /` が成功し、`Content-Security-Policy` ヘッダーが付いていることを確認する。
 
 - Terraform が設定するのは初期イメージだけで、以降の差分は無視する(backend と同じ)。
 - 値はビルド時に埋め込まれるため、変更したら再デプロイする。
