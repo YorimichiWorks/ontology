@@ -3,6 +3,11 @@ output "backend_url" {
   value       = local.backend_url
 }
 
+output "frontend_url" {
+  description = "frontend の URL。OAuth クライアントの承認済みの JavaScript 生成元と、GitHub の Variables に設定する"
+  value       = local.frontend_url
+}
+
 output "artifact_registry_repository" {
   description = "イメージの push 先"
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.app.repository_id}"
