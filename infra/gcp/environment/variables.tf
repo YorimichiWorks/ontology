@@ -73,3 +73,9 @@ variable "backup_retention_days" {
     error_message = "1以上の整数を指定してください。"
   }
 }
+
+variable "frontend_image" {
+  description = "frontend の初期イメージ。以降のデプロイは CI が行う"
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}

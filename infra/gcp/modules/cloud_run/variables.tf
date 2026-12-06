@@ -47,3 +47,14 @@ variable "secret_env" {
   type        = map(string)
   default     = {}
 }
+
+variable "max_instance_count" {
+  description = "最大インスタンス数。費用と負荷の上限になる"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.max_instance_count >= 1 && floor(var.max_instance_count) == var.max_instance_count
+    error_message = "1以上の整数を指定してください。"
+  }
+}
