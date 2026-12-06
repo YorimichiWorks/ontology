@@ -9,6 +9,7 @@ PR と `main` への push で、次を検査する。
 - `.env` ファイルと機密情報の混入
 - Ruff の lint と書式
 - backend のテスト(一時的な Neo4j を使う)
+- frontend の lint、書式、型検査、テスト
 - backend のイメージのビルド
 - Terraform の書式と構文
 

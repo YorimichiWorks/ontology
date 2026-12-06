@@ -116,6 +116,8 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
 | テスト | `mise run test` |
 | ビルド | `mise run build` |
 
+CI(`.github/workflows/ci.yml` の `frontend` ジョブ)では、lint、書式、型検査、テストを実行する。Node の版は `mise.toml` から読む。
+
 環境変数は `.env.example` を `.env.local` にコピーして使う。
 
 | 変数 | 値 | 内容 |
