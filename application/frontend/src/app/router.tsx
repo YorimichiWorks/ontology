@@ -1,18 +1,29 @@
 import { createBrowserRouter } from 'react-router-dom'
-import { Layout } from './Layout'
+import { AppShell } from './layout/AppShell'
 import { RequireAuth } from './RequireAuth'
+import { GraphPage } from './pages/GraphPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { SearchPage } from './pages/SearchPage'
+import { SettingsPage } from './pages/SettingsPage'
 
-// 機能を足すときは、features/<機能> の公開物をここで保護されたルートに登録する。
+// 機能を足すときは、features/<機能> の公開物を AppShell の子に登録する。
+// サイドバーに出すページは layout/nav-items.ts にも追加する。
 export const routes = [
+  { path: '/login', element: <LoginPage /> },
   {
-    element: <Layout />,
+    element: <RequireAuth />,
     children: [
-      { path: '/login', element: <LoginPage /> },
       {
-        element: <RequireAuth />,
-        children: [{ path: '/', element: <HomePage /> }],
+        element: <AppShell />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/search', element: <SearchPage /> },
+          { path: '/graph', element: <GraphPage /> },
+          { path: '/settings', element: <SettingsPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
       },
     ],
   },

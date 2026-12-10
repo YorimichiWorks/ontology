@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'motion/react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AppConfig } from '@/config'
 import type { AuthClient } from '@/auth'
+import { TooltipProvider } from '@/shared/ui/tooltip'
 import { ApiProvider } from './ApiProvider'
 import { AuthProvider } from './AuthProvider'
+import { ThemeProvider } from './ThemeProvider'
 
 export { useAuth } from './AuthProvider'
+export { useTheme } from './ThemeProvider'
+export type { ResolvedTheme, Theme } from './ThemeProvider'
 
 export function Providers({
   config,
@@ -19,10 +24,17 @@ export function Providers({
 }) {
   const [queryClient] = useState(() => new QueryClient())
   return (
-    <AuthProvider authClient={authClient}>
-      <ApiProvider baseUrl={config.apiBaseUrl}>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-      </ApiProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      {/* OS の「視差効果を減らす」設定が有効なら、移動や拡大のアニメーションを止める。 */}
+      <MotionConfig reducedMotion="user">
+        <TooltipProvider>
+          <AuthProvider authClient={authClient}>
+            <ApiProvider baseUrl={config.apiBaseUrl}>
+              <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+            </ApiProvider>
+          </AuthProvider>
+        </TooltipProvider>
+      </MotionConfig>
+    </ThemeProvider>
   )
 }
