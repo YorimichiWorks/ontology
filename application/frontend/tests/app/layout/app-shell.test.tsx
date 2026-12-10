@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { Providers } from '@/app/providers'
+import { MOBILE_QUERY } from '@/app/layout/use-sidebar'
 import { routes } from '@/app/router'
 import { createMockAuthClient, saveSession } from '@/auth'
 import type { AppConfig } from '@/config'
@@ -152,5 +153,143 @@ describe('サイドバーとレイアウト', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'ライト' }))
 
     expect(document.documentElement).not.toHaveClass('dark')
+  })
+})
+
+/**
+ * 画面幅を差し替える。jsdom には matchMedia がないので、狭い画面の条件だけ
+ * 当てはまるように偽物を置き、resize で幅の変化を通知する。
+ */
+function mockViewport({ mobile }: { mobile: boolean }) {
+  const listeners = new Set<(event: { matches: boolean }) => void>()
+  let isMobile = mobile
+  const matchMedia = (query: string) => ({
+    media: query,
+    get matches() {
+      return query === MOBILE_QUERY && isMobile
+    },
+    addEventListener: (_: string, listener: (event: { matches: boolean }) => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: (event: { matches: boolean }) => void) =>
+      listeners.delete(listener),
+  })
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: matchMedia,
+  })
+  return {
+    resize({ mobile: next }: { mobile: boolean }) {
+      isMobile = next
+      act(() => listeners.forEach((listener) => listener({ matches: false })))
+    },
+  }
+}
+
+const drawer = () => screen.queryByRole('dialog', { name: 'メニュー' })
+const openDrawer = () => userEvent.click(screen.getByRole('button', { name: 'メニューを開く' }))
+
+describe('狭い画面のサイドバー', () => {
+  beforeEach(() => sessionStorage.clear())
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+    document.documentElement.style.overflow = ''
+  })
+
+  it('初期状態ではサイドバーを隠し、開くボタンだけを出す', () => {
+    mockViewport({ mobile: true })
+    renderLoggedIn()
+
+    expect(screen.queryByRole('complementary', { name: 'サイドバー' })).not.toBeInTheDocument()
+    expect(drawer()).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'メニューを開く' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('開くとドロワーを重ねて表示し、本体を操作できなくする', async () => {
+    mockViewport({ mobile: true })
+    renderLoggedIn()
+
+    await openDrawer()
+
+    const dialog = drawer()
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    // 狭い画面ではラベルも見せる。
+    expect(within(dialog!).getByText('検索')).toBeInTheDocument()
+    expect(within(dialog!).getByRole('link', { name: 'ホーム' })).toHaveFocus()
+    expect(screen.getByRole('main').parentElement).toHaveAttribute('inert')
+    expect(document.documentElement.style.overflow).toBe('hidden')
+  })
+
+  it('リンクを選ぶとページを移動してドロワーを閉じ、フォーカスを開くボタンに戻す', async () => {
+    mockViewport({ mobile: true })
+    const router = renderLoggedIn()
+    await openDrawer()
+
+    await userEvent.click(within(drawer()!).getByRole('link', { name: '検索' }))
+
+    expect(router.state.location.pathname).toBe('/search')
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+    expect(screen.getByRole('main').parentElement).not.toHaveAttribute('inert')
+    expect(document.documentElement.style.overflow).toBe('')
+    expect(screen.getByRole('button', { name: 'メニューを開く' })).toHaveFocus()
+  })
+
+  it.each([
+    ['背景を押す', () => userEvent.click(screen.getByTestId('sidebar-overlay'))],
+    ['Esc を押す', () => userEvent.keyboard('{Escape}')],
+    [
+      '閉じるボタンを押す',
+      () => userEvent.click(within(drawer()!).getByRole('button', { name: 'メニューを閉じる' })),
+    ],
+    ['Ctrl+B を押す', () => userEvent.keyboard('{Control>}b{/Control}')],
+  ])('%s とドロワーを閉じる', async (_, close) => {
+    mockViewport({ mobile: true })
+    renderLoggedIn()
+    await openDrawer()
+
+    await close()
+
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+  })
+
+  it('ユーザーメニューを Esc で閉じても、ドロワーは開いたまま', async () => {
+    mockViewport({ mobile: true })
+    renderLoggedIn()
+    await openDrawer()
+    await userEvent.click(within(drawer()!).getByRole('button', { name: 'ユーザーメニュー' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(drawer()).toBeInTheDocument()
+  })
+
+  it('画面が広くなるとドロワーを閉じ、通常のサイドバーに戻す', async () => {
+    const viewport = mockViewport({ mobile: true })
+    renderLoggedIn()
+    await openDrawer()
+
+    viewport.resize({ mobile: false })
+
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+    expect(sidebar()).toHaveAttribute('data-state', 'expanded')
+
+    // 再び狭くしても、ドロワーは閉じた状態から始まる。
+    viewport.resize({ mobile: true })
+    expect(drawer()).not.toBeInTheDocument()
+  })
+
+  it('ドロワーの開閉は、広い画面の開閉状態として保存しない', async () => {
+    mockViewport({ mobile: true })
+    renderLoggedIn()
+
+    await openDrawer()
+    await userEvent.keyboard('{Escape}')
+
+    expect(localStorage.getItem('ontology.sidebar.expanded')).toBe('true')
   })
 })
