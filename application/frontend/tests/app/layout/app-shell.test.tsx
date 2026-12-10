@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { Providers } from '@/app/providers'
@@ -85,6 +85,38 @@ describe('サイドバーとレイアウト', () => {
     await userEvent.keyboard('{Control>}b{/Control}')
 
     expect(sidebar()).toHaveAttribute('data-state', 'collapsed')
+  })
+
+  it.each([
+    ['input', () => document.createElement('input')],
+    ['textarea', () => document.createElement('textarea')],
+    [
+      'contenteditable',
+      () => {
+        const div = document.createElement('div')
+        div.setAttribute('contenteditable', 'true')
+        div.tabIndex = 0
+        return div
+      },
+    ],
+  ])('%s の中の Ctrl+B ではサイドバーを開閉しない', async (_, create) => {
+    renderLoggedIn()
+    const field = create()
+    document.body.append(field)
+    field.focus()
+
+    await userEvent.keyboard('{Control>}b{/Control}')
+
+    expect(sidebar()).toHaveAttribute('data-state', 'expanded')
+    field.remove()
+  })
+
+  it('日本語の変換中の Ctrl+B ではサイドバーを開閉しない', () => {
+    renderLoggedIn()
+
+    fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true, isComposing: true })
+
+    expect(sidebar()).toHaveAttribute('data-state', 'expanded')
   })
 
   it('開閉状態を再表示後も保つ', async () => {
