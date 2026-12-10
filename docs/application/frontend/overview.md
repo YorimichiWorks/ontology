@@ -63,7 +63,7 @@ application/frontend/
 │   ├── index.css         # Tailwind の読み込み、テーマの色(CSS 変数)
 │   ├── app/              # 画面全体の組み立て
 │   │   ├── providers/    #   Theme、Motion、Tooltip、Auth、Api、QueryClient の Provider
-│   │   ├── layout/       #   AppShell(サイドバー + 本体)、Sidebar、nav-items.ts
+│   │   ├── layout/       #   AppShell(サイドバー + 本体)、Sidebar / MobileSidebar、nav-items.ts
 │   │   ├── pages/        #   機能に属さない画面(ログイン、ホーム、仮ページ、設定、404)
 │   │   ├── router.tsx    #   ルート定義。機能のページはここに登録する
 │   │   └── RequireAuth.tsx
@@ -117,9 +117,23 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
 ログイン後の画面は `app/layout/AppShell.tsx` が組み立てる。左にサイドバー、右に上部バーと
 ページ本体を置き、ページ本体だけがルートに応じて切り替わる。
 
-- サイドバーは、展開(256px)とアイコンだけの列(68px)を切り替えられる。上部バーのボタンか
-  `Ctrl+B`(macOS は `⌘+B`)で切り替え、状態は `localStorage`(`ontology.sidebar.expanded`)に保存する。
+- サイドバーの中身(ロゴ、ナビ、テーマ、ユーザーメニュー)は `SidebarContent.tsx` にまとめ、
+  画面幅に応じて次の2つの外枠で包む。境目は 768px(Tailwind の `md`、`use-sidebar.ts` の `MOBILE_QUERY`)。
+
+  | 画面幅 | 外枠 | 動き |
+  | --- | --- | --- |
+  | 768px 以上 | `Sidebar.tsx` | 展開(256px)とアイコンだけの列(68px)を切り替える。状態は `localStorage`(`ontology.sidebar.expanded`)に保存する |
+  | 768px 未満 | `MobileSidebar.tsx` | 普段は隠し、本体の上に重なるドロワーとして開く。開閉は保存せず、毎回閉じた状態から始める |
+
+- 開閉は上部バーのボタンか `Ctrl+B`(macOS は `⌘+B`)で行う。入力欄(`input`、`textarea`、
+  `select`、`contenteditable`)の中と、日本語の変換中は `Ctrl+B` を奪わない。
+- ドロワーは、リンクの選択、背景のクリック、`Esc`、閉じるボタン、ページの移動、768px 以上への
+  画面幅の変化で閉じる。開いている間は本体に `inert` を付けて操作できなくし、`<html>` の
+  スクロールを止める。開いたら先頭のリンクに、閉じたら開閉ボタンにフォーカスを移す。
+  Radix の Dialog(shadcn/ui の Sheet)は CSP の制約(後述)のため使わず、自前で実装している。
 - 折りたたみ時は、各アイコンにツールチップでページ名を出す。リンクには `aria-label` を付けている。
+  展開時はツールチップを `open={false}` で開かないようにする(見た目だけ隠すと、ツールチップが
+  `Esc` を先に処理し、ドロワーが閉じなくなる)。
 - 現在のページは、Motion の `layoutId` で動くハイライトで示す。
 - サイドバーの `NavLink` はツールチップのトリガー(`asChild`)を兼ねる。Radix の `Slot` は
   `className` を文字列として結合するため、`NavLink` の `className` に関数を渡さない。選択中の
