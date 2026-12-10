@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from '@/app/App'
 import { createGoogleAuthClient, createMockAuthClient } from '@/auth'
 import { loadConfig } from '@/config'
+import './index.css'
 
 async function bootstrap() {
   const config = loadConfig()

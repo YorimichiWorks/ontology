@@ -46,9 +46,20 @@ describe('ルーティングと認証ガード', () => {
     const router = renderAt('/')
     await userEvent.click(screen.getByRole('button', { name: 'モックでログイン' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+    await userEvent.click(screen.getByRole('button', { name: 'ユーザーメニュー' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'ログアウト' }))
 
     expect(router.state.location.pathname).toBe('/login')
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it('存在しないパスでは 404 の画面を表示する', async () => {
+    renderAt('/')
+    await userEvent.click(screen.getByRole('button', { name: 'モックでログイン' }))
+
+    const router = renderAt('/no-such-page')
+
+    expect(router.state.location.pathname).toBe('/no-such-page')
+    expect(screen.getByRole('heading', { name: 'ページが見つかりません' })).toBeInTheDocument()
   })
 })

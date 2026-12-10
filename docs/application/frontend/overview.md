@@ -5,7 +5,8 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は雛形だけで、機能の画面はない(ログイン、ログアウト、空のホームのみ)。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、設定)がある。
+検索とグラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
 backend の REST API は未実装のため、モックで動かす([api-contract.md](api-contract.md))。
 
 ## システム構成
@@ -59,16 +60,20 @@ flowchart TB
 application/frontend/
 ├── src/
 │   ├── main.tsx          # エントリーポイント(モックの起動、認証手段の選択)
+│   ├── index.css         # Tailwind の読み込み、テーマの色(CSS 変数)
 │   ├── app/              # 画面全体の組み立て
-│   │   ├── providers/    #   AuthProvider、ApiProvider、QueryClientProvider
-│   │   ├── pages/        #   機能に属さない画面(ログイン、ホーム)
+│   │   ├── providers/    #   Theme、Motion、Tooltip、Auth、Api、QueryClient の Provider
+│   │   ├── layout/       #   AppShell(サイドバー + 本体)、Sidebar、nav-items.ts
+│   │   ├── pages/        #   機能に属さない画面(ログイン、ホーム、仮ページ、設定、404)
 │   │   ├── router.tsx    #   ルート定義。機能のページはここに登録する
 │   │   └── RequireAuth.tsx
 │   ├── features/<機能>/  # 機能ごとの components / hooks / api / pages / index.ts
 │   ├── api/              # HTTP クライアント、ApiError、MSW のモック
 │   ├── auth/             # AuthClient(Google / モック)、セッションの保存
 │   ├── config/           # 環境変数の読み込みと検証
-│   └── shared/           # 共通 UI 部品
+│   └── shared/
+│       ├── ui/           # 共通 UI 部品。shadcn/ui の部品(小文字のファイル名)もここに置く
+│       └── lib/utils.ts  # cn()(Tailwind のクラス結合)
 └── tests/                # Vitest(src と同じ構成)
 ```
 
@@ -97,13 +102,63 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
 - 機能が認証の状態を知る必要はない。トークンの付与は `api/` が行う。
 - ディレクトリは、具体的な機能が決まった時点で追加する。空のディレクトリは作らない。
 
+## UI とレイアウト
+
+| 用途 | ライブラリ |
+| --- | --- |
+| スタイル | Tailwind CSS v4(`@tailwindcss/vite`)。色は `src/index.css` の CSS 変数で定義する |
+| UI 部品 | shadcn/ui(Radix UI + Tailwind)。部品は `src/shared/ui/` にコピーして持つ |
+| アニメーション | Motion(`motion/react`) |
+| アイコン | lucide-react |
+| フォント | Inter(`@fontsource-variable/inter` で同梱し、外部 CDN を使わない) |
+
+### 全体レイアウト
+
+ログイン後の画面は `app/layout/AppShell.tsx` が組み立てる。左にサイドバー、右に上部バーと
+ページ本体を置き、ページ本体だけがルートに応じて切り替わる。
+
+- サイドバーは、展開(256px)とアイコンだけの列(68px)を切り替えられる。上部バーのボタンか
+  `Ctrl+B`(macOS は `⌘+B`)で切り替え、状態は `localStorage`(`ontology.sidebar.expanded`)に保存する。
+- 折りたたみ時は、各アイコンにツールチップでページ名を出す。リンクには `aria-label` を付けている。
+- 現在のページは、Motion の `layoutId` で動くハイライトで示す。
+- サイドバーの `NavLink` はツールチップのトリガー(`asChild`)を兼ねる。Radix の `Slot` は
+  `className` を文字列として結合するため、`NavLink` の `className` に関数を渡さない。選択中の
+  見た目は `aria-[current=page]:` で切り替える。
+- ページを切り替えると、本体が `AnimatePresence` でフェードする。OS の「視差効果を減らす」が
+  有効なら、移動のアニメーションを止める(`MotionConfig reducedMotion="user"`)。
+- サイドバー下部に、テーマの切り替えと、ユーザーメニュー(メールアドレス、ログアウト)を置く。
+
+### テーマ
+
+`app/providers/ThemeProvider.tsx` が、`<html>` の `dark` クラスを付け外しする。設定は
+`light` / `dark` / `system` で、`localStorage`(`ontology.theme`)に保存する。未設定は `system`。
+
+### shadcn/ui の部品を足す
+
+`components.json` で出力先を `@/shared/ui` に向けているので、`npx shadcn@latest add <部品>` で
+`src/shared/ui/` に追加できる。追加後は次を確認する。
+
+- import が `@/shared/lib/utils` を指していること。
+- 本番の CSP(`style-src 'self'`)では、`<style>` 要素を動的に挿入する部品が動かない。
+  Radix の Dialog / Sheet / modal なメニューはスクロールロックのために `<style>` を挿入するため、
+  使うときは CSP の対応を検討する。`DropdownMenu` は既定を `modal={false}` にしている。
+- Motion の `AnimatePresence mode="popLayout"` も `<style>` を挿入するため使わない。
+
+### ページの追加(サイドバーに出す場合)
+
+1. ページのコンポーネントを作る(機能のページは `features/<機能>/pages/`)。
+2. `app/router.tsx` の `AppShell` の子にルートを追加する。
+3. `app/layout/nav-items.ts` に、パス、ラベル、説明、アイコン(lucide-react)を追加する。
+   ホームのショートカットカードにも自動で並ぶ。
+
 ## 機能の追加手順
 
 1. `src/features/<機能>/` を作り、`components/`、`hooks/`、`api/`、`pages/`、`index.ts` を必要な分だけ置く。
 2. API 呼び出しは `useApiClient()` で HTTP クライアントを受け取って書く。
 3. [api-contract.md](api-contract.md) に、使うエンドポイントを追記する。
 4. 実 API が未実装の間は、`src/api/mocks/handlers.ts` にモックを足す。
-5. `app/router.tsx` の保護されたルートに、機能の `pages` を登録する。
+5. `app/router.tsx` の `AppShell` の子に、機能の `pages` を登録する。サイドバーに出すなら
+   `app/layout/nav-items.ts` にも追加する。
 6. `tests/` に、画面の振る舞いのテストを追加する。
 
 ## 開発と実行
