@@ -1,42 +1,79 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { PanelLeft, PanelLeftClose } from 'lucide-react'
+import { Menu, PanelLeft, PanelLeftClose } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useOutlet } from 'react-router-dom'
 import { Button } from '@/shared/ui/button'
 import { Separator } from '@/shared/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
+import { MobileSidebar } from './MobileSidebar'
 import { navItems } from './nav-items'
 import { SIDEBAR_ID, Sidebar } from './Sidebar'
-import { useSidebarExpanded } from './use-sidebar-expanded'
+import { useSidebar } from './use-sidebar'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const shortcut = isMac ? '⌘B' : 'Ctrl+B'
 
-/** ログイン後の画面全体。左にサイドバー、右に選んだページを表示する。 */
+/**
+ * ログイン後の画面全体。左にサイドバー、右に選んだページを表示する。
+ * 狭い画面では、サイドバーを隠し、上部バーのボタンからドロワーとして開く。
+ */
 export function AppShell() {
-  const { expanded, toggle } = useSidebarExpanded()
+  const { isMobile, expanded, mobileOpen, toggle, closeMobile } = useSidebar()
   const location = useLocation()
   const outlet = useOutlet()
   const current = navItems.find((item) => item.path === location.pathname)
-  const toggleLabel = expanded ? 'サイドバーを閉じる' : 'サイドバーを開く'
+  const toggleButton = useRef<HTMLButtonElement>(null)
+  const [lastPath, setLastPath] = useState(location.pathname)
+
+  // 戻るボタンなど、ドロワーのリンク以外でページが変わったときも閉じる。
+  if (lastPath !== location.pathname) {
+    setLastPath(location.pathname)
+    closeMobile()
+  }
+
+  // ドロワーを閉じたら、フォーカスを開閉ボタンに戻す。
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !mobileOpen) {
+      toggleButton.current?.focus()
+    }
+    wasOpen.current = mobileOpen
+  }, [mobileOpen])
+
+  const open = isMobile ? mobileOpen : expanded
+  const toggleLabel = isMobile
+    ? mobileOpen
+      ? 'メニューを閉じる'
+      : 'メニューを開く'
+    : expanded
+      ? 'サイドバーを閉じる'
+      : 'サイドバーを開く'
+  const ToggleIcon = isMobile ? Menu : expanded ? PanelLeftClose : PanelLeft
 
   return (
     <div className="flex min-h-svh bg-background">
-      <Sidebar expanded={expanded} />
+      {isMobile ? (
+        <MobileSidebar open={mobileOpen} onClose={closeMobile} />
+      ) : (
+        <Sidebar expanded={expanded} />
+      )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* ドロワーを開いている間は、本体をフォーカスやクリックの対象から外す。 */}
+      <div className="flex min-w-0 flex-1 flex-col" inert={isMobile && mobileOpen}>
         <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b bg-background/75 px-4 backdrop-blur-md sm:px-6">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                ref={toggleButton}
                 variant="ghost"
                 size="icon"
                 aria-label={toggleLabel}
-                aria-expanded={expanded}
+                aria-expanded={open}
                 aria-controls={SIDEBAR_ID}
                 onClick={toggle}
                 className="-ml-1 size-8 text-muted-foreground"
               >
-                {expanded ? <PanelLeftClose /> : <PanelLeft />}
+                <ToggleIcon />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
@@ -45,12 +82,12 @@ export function AppShell() {
             </TooltipContent>
           </Tooltip>
           <Separator orientation="vertical" className="!h-5" />
-          <span className="text-sm font-medium text-muted-foreground">
+          <span className="truncate text-sm font-medium text-muted-foreground">
             {current?.label ?? 'ontology'}
           </span>
         </header>
 
-        <main className="flex-1 px-4 py-8 sm:px-8 lg:px-12">
+        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}
