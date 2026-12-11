@@ -158,6 +158,46 @@ describe('useAutoCapture', () => {
     expect(hook.result.current.images).toHaveLength(1)
   })
 
+  it('撮影したときだけ onCaptured を呼ぶ(同じ画面で撮らなかったときは呼ばない)', async () => {
+    const onCaptured = vi.fn()
+    const { session, hook, tick } = setup({ onCaptured })
+    await act(() => hook.result.current.start())
+    session.show(solid(10))
+    await tick()
+    await tick()
+    await tick()
+    session.show(solid(200))
+    await tick()
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    expect(onCaptured).toHaveBeenCalledTimes(1)
+  })
+
+  it('終わったら、理由を付けて onStopped を呼ぶ', async () => {
+    const onStopped = vi.fn()
+    const { session, hook, tick } = setup({ onStopped })
+    await act(() => hook.result.current.start())
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    await tick(IDLE_MS)
+
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('idle-timeout')
+  })
+
+  it('ページを離れて終わったときは onStopped を呼ばない', async () => {
+    const onStopped = vi.fn()
+    const { hook } = setup({ onStopped })
+    await act(() => hook.result.current.start())
+
+    hook.unmount()
+
+    expect(onStopped).not.toHaveBeenCalled()
+  })
+
   it('すべて削除すると、画像の URL を解放する', async () => {
     const { session, hook, tick } = setup()
     await act(() => hook.result.current.start())

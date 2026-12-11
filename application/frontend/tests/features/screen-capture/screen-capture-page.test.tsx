@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScreenCapturePage } from '@/features/screen-capture'
 import type * as Zip from '@/features/screen-capture/zip'
@@ -10,11 +10,16 @@ const mocks = vi.hoisted(() => ({
   startTicker: vi.fn(),
   createZip: vi.fn(),
   downloadBlob: vi.fn(),
+  sound: { capture: vi.fn(), finish: vi.fn(), close: vi.fn() },
+  createCaptureSound: vi.fn(),
 }))
 
 vi.mock('@/features/screen-capture/capture-session', () => ({
   isScreenCaptureSupported: () => mocks.supported,
   startDisplayCapture: mocks.startDisplayCapture,
+}))
+vi.mock('@/features/screen-capture/sound', () => ({
+  createCaptureSound: mocks.createCaptureSound,
 }))
 vi.mock('@/features/screen-capture/ticker', () => ({ startTicker: mocks.startTicker }))
 vi.mock('@/features/screen-capture/zip', async (importOriginal) => ({
@@ -36,6 +41,8 @@ function setup() {
 describe('画面キャプチャのページ', () => {
   beforeEach(() => {
     mocks.supported = true
+    vi.clearAllMocks()
+    mocks.createCaptureSound.mockReturnValue(mocks.sound)
     let count = 0
     URL.createObjectURL = vi.fn(() => `blob:test/${++count}`)
     URL.revokeObjectURL = vi.fn()
@@ -75,15 +82,16 @@ describe('画面キャプチャのページ', () => {
   })
 
   it('選んだ秒数、画面が変わらなければ自動で終了する', async () => {
+    // フックは描画時の Date.now を使うため、描画より前に差し替える。
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
     const { session, tick } = setup()
-    vi.spyOn(Date, 'now').mockReturnValue(0)
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '自動で終了するまで' }), '5')
     await userEvent.click(screen.getByRole('button', { name: '開始' }))
     session.show(solid(10))
     await tick()
     await tick()
 
-    vi.spyOn(Date, 'now').mockReturnValue(5000)
+    now.mockReturnValue(5000)
     await tick()
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -122,6 +130,69 @@ describe('画面キャプチャのページ', () => {
 
     expect(screen.getByText('撮影した画像はまだありません。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'ZIP でダウンロード' })).toBeDisabled()
+  })
+
+  it('撮影したときと、自動で終了したときに音を鳴らす', async () => {
+    // フックは描画時の Date.now を使うため、描画より前に差し替える。
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    const { session, tick } = setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+    expect(mocks.sound.capture).toHaveBeenCalledTimes(1)
+    expect(mocks.sound.finish).not.toHaveBeenCalled()
+
+    now.mockReturnValue(10_000)
+    await tick()
+
+    expect(mocks.sound.finish).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
+  })
+
+  it('停止ボタンで終えたときは、終了の音を鳴らさない', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+
+    await userEvent.click(screen.getByRole('button', { name: '停止' }))
+
+    expect(mocks.sound.finish).not.toHaveBeenCalled()
+  })
+
+  it('音をオフにすると、撮影しても鳴らさない', async () => {
+    const { session, tick } = setup()
+    const checkbox = screen.getByRole('checkbox', { name: '撮影時に音を鳴らす' })
+    expect(checkbox).toBeChecked()
+
+    await userEvent.click(checkbox)
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(mocks.sound.capture).not.toHaveBeenCalled()
+  })
+
+  it('記録中に音をオフにすると、それ以降は鳴らさない', async () => {
+    const { session, tick } = setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+
+    await userEvent.click(screen.getByRole('checkbox', { name: '撮影時に音を鳴らす' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    expect(mocks.sound.capture).not.toHaveBeenCalled()
+  })
+
+  it('ページを離れたら、音の準備を解放する', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+
+    cleanup()
+
+    expect(mocks.sound.close).toHaveBeenCalled()
   })
 
   it('画像がないときは、ダウンロードと削除を押せない', () => {

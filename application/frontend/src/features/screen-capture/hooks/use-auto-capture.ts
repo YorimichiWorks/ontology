@@ -21,6 +21,10 @@ export interface AutoCaptureOptions {
   startSession?: () => Promise<CaptureSession>
   startTicker?: (intervalMs: number, onTick: () => void) => StopTicker
   now?: () => number
+  /** 1枚撮って一覧に加えたときに呼ぶ。 */
+  onCaptured?: () => void
+  /** 記録が終わったときに呼ぶ。ページを離れて終わったときは呼ばない。 */
+  onStopped?: (reason: StopReason) => void
 }
 
 interface Running {
@@ -38,6 +42,8 @@ export function useAutoCapture({
   startSession = startDisplayCapture,
   startTicker = startWorkerTicker,
   now = Date.now,
+  onCaptured,
+  onStopped,
 }: AutoCaptureOptions) {
   const [status, setStatus] = useState<CaptureStatus>('idle')
   const [stopReason, setStopReason] = useState<StopReason | null>(null)
@@ -51,6 +57,13 @@ export function useAutoCapture({
   const startingRef = useRef(false)
   const mountedRef = useRef(true)
   const nextIdRef = useRef(1)
+  // 記録中に呼び出し側の設定(音のオン・オフなど)が変わっても、最新のものを呼ぶ。
+  const onCapturedRef = useRef(onCaptured)
+  const onStoppedRef = useRef(onStopped)
+  useEffect(() => {
+    onCapturedRef.current = onCaptured
+    onStoppedRef.current = onStopped
+  }, [onCaptured, onStopped])
 
   const updateImages = useCallback((update: (images: CapturedImage[]) => CapturedImage[]) => {
     imagesRef.current = update(imagesRef.current)
@@ -67,6 +80,7 @@ export function useAutoCapture({
     setStream(null)
     setStatus('idle')
     setStopReason(reason)
+    onStoppedRef.current?.(reason)
   }, [])
 
   const start = useCallback(async () => {
@@ -121,6 +135,7 @@ export function useAutoCapture({
             thumbnail: frame.thumbnail,
           }
           updateImages((current) => [...current, image])
+          onCapturedRef.current?.()
         } else if (observation === 'idle-timeout') {
           halt('idle-timeout')
         }
