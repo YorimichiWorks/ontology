@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Camera, Download, Square, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/shared/ui'
 import { Button } from '@/shared/ui/button'
@@ -7,6 +7,8 @@ import { CapturedImageList } from '../components/CapturedImageList'
 import { CapturePreview } from '../components/CapturePreview'
 import { useAutoCapture } from '../hooks/use-auto-capture'
 import type { StopReason } from '../hooks/use-auto-capture'
+import { createCaptureSound } from '../sound'
+import type { CaptureSound } from '../sound'
 import { createZip, downloadBlob, zipFileName } from '../zip'
 
 /** 自動で終えるまでの秒数の選択肢。 */
@@ -27,13 +29,44 @@ export function ScreenCapturePage() {
   // 終了の文言は、記録したときの秒数で出す(終了後に選び直しても変わらないように)。
   const [recordedIdleSeconds, setRecordedIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
   const [zipping, setZipping] = useState(false)
-  const capture = useAutoCapture({ idleTimeoutMs: idleSeconds * 1000 })
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const soundRef = useRef<CaptureSound | null>(null)
+
+  const capture = useAutoCapture({
+    idleTimeoutMs: idleSeconds * 1000,
+    onCaptured: () => {
+      if (soundEnabled) soundRef.current?.capture()
+    },
+    onStopped: (reason) => {
+      // 停止ボタンや共有の停止は利用者自身の操作なので、鳴らさない。
+      if (soundEnabled && reason === 'idle-timeout') soundRef.current?.finish()
+    },
+  })
   const recording = capture.status === 'recording'
   const busy = capture.status !== 'idle'
 
+  // 音の準備は、ブラウザに止められないよう、クリックなどの操作の中で行う。
+  const prepareSound = () => {
+    soundRef.current ??= createCaptureSound()
+  }
+
+  useEffect(
+    () => () => {
+      soundRef.current?.close()
+      soundRef.current = null
+    },
+    [],
+  )
+
   const start = () => {
     setRecordedIdleSeconds(idleSeconds)
+    if (soundEnabled) prepareSound()
     void capture.start()
+  }
+
+  const toggleSound = (enabled: boolean) => {
+    setSoundEnabled(enabled)
+    if (enabled) prepareSound()
   }
 
   const downloadZip = async () => {
@@ -93,6 +126,15 @@ export function ScreenCapturePage() {
                 </option>
               ))}
             </select>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={soundEnabled}
+                onChange={(event) => toggleSound(event.target.checked)}
+                className="size-4 accent-primary"
+              />
+              撮影時に音を鳴らす
+            </label>
             {recording ? (
               <Button variant="destructive" onClick={capture.stop}>
                 <Square />
