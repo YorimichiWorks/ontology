@@ -22,6 +22,7 @@
 | frontend の全体像、構成、依存ルール | [overview.md](application/frontend/overview.md) |
 | frontend の認証(Google ログイン) | [auth.md](application/frontend/auth.md) |
 | frontend と backend の REST API の取り決め | [api-contract.md](application/frontend/api-contract.md) |
+| frontend の画面キャプチャ(自動撮影、ZIP 保存) | [screen-capture.md](application/frontend/screen-capture.md) |
 | backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
 | インフラの全体構成、実行環境 | [architecture.md](infra/architecture.md) |

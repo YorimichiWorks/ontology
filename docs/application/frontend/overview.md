@@ -5,8 +5,9 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、設定)がある。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、画面キャプチャ、設定)がある。
 検索とグラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
+画面キャプチャは、共有したウィンドウを自動で撮影して ZIP で保存する([screen-capture.md](screen-capture.md))。
 backend の REST API は未実装のため、モックで動かす([api-contract.md](api-contract.md))。
 
 ## システム構成
@@ -55,6 +56,7 @@ flowchart TB
 ```
 
 `search/` と `listing/` は、機能を足したときの例で、まだ存在しない。
+現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))。
 
 ```
 application/frontend/
@@ -217,6 +219,7 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   `Strict-Transport-Security`。`server_tokens` は無効にしている。
 - CSP は Google Identity Services の要件(`accounts.google.com/gsi/` のスクリプト、スタイル、
   フレーム、接続)と、backend の API オリジンだけを許可し、`frame-ancestors 'none'` にする。
+  `img-src` の `blob:` は、画面キャプチャのサムネイルの表示に使う([screen-capture.md](screen-capture.md#csp))。
   API オリジンは環境変数 `API_ORIGIN` で渡す。Dockerfile が `VITE_API_BASE_URL` から設定し、
   Cloud Run の実行時環境変数で上書きもできる。インラインスクリプトや新しい外部オリジンを
   足すときは、`nginx.conf.template` の CSP も更新する。
