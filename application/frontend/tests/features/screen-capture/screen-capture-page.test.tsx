@@ -25,8 +25,8 @@ vi.mock('@/features/screen-capture/ticker', () => ({ startTicker: mocks.startTic
 vi.mock('@/features/screen-capture/zip', async (importOriginal) => ({
   ...(await importOriginal<typeof Zip>()),
   createZip: mocks.createZip,
-  downloadBlob: mocks.downloadBlob,
 }))
+vi.mock('@/features/screen-capture/download', () => ({ downloadBlob: mocks.downloadBlob }))
 
 function setup() {
   const session = createFakeSession()

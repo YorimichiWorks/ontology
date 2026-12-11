@@ -4,7 +4,7 @@ import { startDisplayCapture } from '../capture-session'
 import { isSameFrame } from '../frame-diff'
 import { startTicker as startWorkerTicker } from '../ticker'
 import type { StopTicker } from '../ticker'
-import type { CapturedImage, CaptureSession, Thumbnail } from '../types'
+import type { CapturedImage, CaptureFrame, CaptureSession, Thumbnail } from '../types'
 
 /** 画面を確かめる間隔。短いほど切り替えに早く気づくが、CPU を使う。 */
 export const CAPTURE_INTERVAL_MS = 500
@@ -28,8 +28,65 @@ export interface AutoCaptureOptions {
 }
 
 interface Running {
+  /** 記録1回ごとに作る目印。止めたあとに届いた処理が、次の記録に混ざらないよう見分ける。 */
+  token: object
   session: CaptureSession
   stopTicker: StopTicker
+}
+
+interface TickContext {
+  session: CaptureSession
+  detector: AutoCaptureDetector
+  now: () => number
+  /** この記録がまだ続いているか。 */
+  isCurrent: () => boolean
+  isMounted: () => boolean
+  onCapture: (blob: Blob, thumbnail: Thumbnail) => void
+  onIdleTimeout: () => void
+  onError: () => void
+}
+
+/** タイマーの合図ごとに呼ぶ、1回分の処理を作る。フレームを取り出し、判定に応じて撮るか終える。 */
+function createTick({
+  session,
+  detector,
+  now,
+  isCurrent,
+  isMounted,
+  onCapture,
+  onIdleTimeout,
+  onError,
+}: TickContext): () => Promise<void> {
+  let busy = false
+  return async () => {
+    // 前回のフレームの処理(PNG への変換など)が終わるまで、次を取り出さない。
+    if (busy || !isCurrent()) return
+    busy = true
+    let frame: CaptureFrame | undefined
+    try {
+      frame = await session.grab()
+      if (!isCurrent()) return
+      const observation = detector.observe(frame.thumbnail, now())
+      if (observation === 'capture') {
+        const blob = await frame.toPng()
+        if (!isMounted()) return
+        onCapture(blob, frame.thumbnail)
+      } else if (observation === 'idle-timeout') {
+        onIdleTimeout()
+      }
+    } catch {
+      if (!isCurrent()) return
+      onError()
+    } finally {
+      frame?.close()
+      busy = false
+    }
+  }
+}
+
+/** 一覧の画像の、表示用の URL を解放する。 */
+function revokeImages(images: CapturedImage[]): void {
+  images.forEach((image) => URL.revokeObjectURL(image.url))
 }
 
 /**
@@ -111,49 +168,39 @@ export function useAutoCapture({
 
     const isCaptured = (thumbnail: Thumbnail) =>
       imagesRef.current.some((image) => isSameFrame(image.thumbnail, thumbnail))
-    const detector = new AutoCaptureDetector(idleTimeoutMs, now(), isCaptured)
-    const running: Running = { session, stopTicker: () => {} }
-    const isCurrent = () => runningRef.current === running
-    let busy = false
-
-    const tick = async () => {
-      // 前回のフレームの処理(PNG への変換など)が終わるまで、次を取り出さない。
-      if (busy || !isCurrent()) return
-      busy = true
-      let frame
-      try {
-        frame = await session.grab()
-        if (!isCurrent()) return
-        const observation = detector.observe(frame.thumbnail, now())
-        if (observation === 'capture') {
-          const blob = await frame.toPng()
-          if (!mountedRef.current) return
-          const image: CapturedImage = {
-            id: nextIdRef.current++,
-            blob,
-            url: URL.createObjectURL(blob),
-            thumbnail: frame.thumbnail,
-          }
-          updateImages((current) => [...current, image])
-          onCapturedRef.current?.()
-        } else if (observation === 'idle-timeout') {
-          halt('idle-timeout')
+    const token = {}
+    const isCurrent = () => runningRef.current?.token === token
+    const tick = createTick({
+      session,
+      detector: new AutoCaptureDetector(idleTimeoutMs, now(), isCaptured),
+      now,
+      isCurrent,
+      isMounted: () => mountedRef.current,
+      onCapture: (blob, thumbnail) => {
+        const image: CapturedImage = {
+          id: nextIdRef.current++,
+          blob,
+          url: URL.createObjectURL(blob),
+          thumbnail,
         }
-      } catch {
-        if (!isCurrent()) return
+        updateImages((current) => [...current, image])
+        onCapturedRef.current?.()
+      },
+      onIdleTimeout: () => halt('idle-timeout'),
+      onError: () => {
         setError('画面を取得できませんでした。')
         halt('error')
-      } finally {
-        frame?.close()
-        busy = false
-      }
-    }
+      },
+    })
 
-    runningRef.current = running
+    runningRef.current = {
+      token,
+      session,
+      stopTicker: startTicker(intervalMs, () => void tick()),
+    }
     session.onEnded(() => {
       if (isCurrent()) halt('ended')
     })
-    running.stopTicker = startTicker(intervalMs, () => void tick())
     setStream(session.stream)
     setStatus('recording')
   }, [halt, idleTimeoutMs, intervalMs, now, startSession, startTicker, updateImages])
@@ -163,8 +210,7 @@ export function useAutoCapture({
   const remove = useCallback(
     (id: number) => {
       updateImages((current) => {
-        const target = current.find((image) => image.id === id)
-        if (target !== undefined) URL.revokeObjectURL(target.url)
+        revokeImages(current.filter((image) => image.id === id))
         return current.filter((image) => image.id !== id)
       })
     },
@@ -173,7 +219,7 @@ export function useAutoCapture({
 
   const clear = useCallback(() => {
     updateImages((current) => {
-      current.forEach((image) => URL.revokeObjectURL(image.url))
+      revokeImages(current)
       return []
     })
   }, [updateImages])
@@ -184,7 +230,7 @@ export function useAutoCapture({
     return () => {
       mountedRef.current = false
       halt('user')
-      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.url))
+      revokeImages(imagesRef.current)
     }
   }, [halt])
 
