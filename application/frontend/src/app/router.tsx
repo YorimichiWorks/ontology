@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom'
+import { ScreenCapturePage } from '@/features/screen-capture'
 import { AppShell } from './layout/AppShell'
 import { RequireAuth } from './RequireAuth'
 import { GraphPage } from './pages/GraphPage'
@@ -21,6 +22,7 @@ export const routes = [
           { path: '/', element: <HomePage /> },
           { path: '/search', element: <SearchPage /> },
           { path: '/graph', element: <GraphPage /> },
+          { path: '/capture', element: <ScreenCapturePage /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

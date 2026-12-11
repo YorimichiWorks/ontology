@@ -1,0 +1,141 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ScreenCapturePage } from '@/features/screen-capture'
+import type * as Zip from '@/features/screen-capture/zip'
+import { createFakeSession, createFakeTicker, solid } from './helpers'
+
+const mocks = vi.hoisted(() => ({
+  supported: true,
+  startDisplayCapture: vi.fn(),
+  startTicker: vi.fn(),
+  createZip: vi.fn(),
+  downloadBlob: vi.fn(),
+}))
+
+vi.mock('@/features/screen-capture/capture-session', () => ({
+  isScreenCaptureSupported: () => mocks.supported,
+  startDisplayCapture: mocks.startDisplayCapture,
+}))
+vi.mock('@/features/screen-capture/ticker', () => ({ startTicker: mocks.startTicker }))
+vi.mock('@/features/screen-capture/zip', async (importOriginal) => ({
+  ...(await importOriginal<typeof Zip>()),
+  createZip: mocks.createZip,
+  downloadBlob: mocks.downloadBlob,
+}))
+
+function setup() {
+  const session = createFakeSession()
+  const ticker = createFakeTicker()
+  mocks.startDisplayCapture.mockResolvedValue(session)
+  mocks.startTicker.mockImplementation(ticker.start)
+  render(<ScreenCapturePage />)
+  const tick = () => act(async () => ticker.tick())
+  return { session, tick }
+}
+
+describe('画面キャプチャのページ', () => {
+  beforeEach(() => {
+    mocks.supported = true
+    let count = 0
+    URL.createObjectURL = vi.fn(() => `blob:test/${++count}`)
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('記録を開始すると、画面が切り替わるたびに撮った画像を一覧に出す', async () => {
+    const { session, tick } = setup()
+
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    expect(screen.getByRole('status')).toHaveTextContent('記録中です')
+    expect(screen.getByRole('combobox', { name: '自動で終了するまで' })).toBeDisabled()
+
+    session.show(solid(10))
+    await tick()
+    await tick()
+    session.show(solid(200))
+    await tick()
+    await tick()
+
+    const list = screen.getByRole('list')
+    expect(
+      within(list)
+        .getAllByRole('img')
+        .map((img) => img.getAttribute('alt')),
+    ).toEqual(['1枚目', '2枚目'])
+    expect(screen.getByRole('heading', { name: '撮影した画像(2枚)' })).toBeInTheDocument()
+  })
+
+  it('停止すると、開始ボタンに戻り理由を表示する', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+
+    await userEvent.click(screen.getByRole('button', { name: '停止' }))
+
+    expect(screen.getByRole('button', { name: '開始' })).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent('停止しました。')
+  })
+
+  it('選んだ秒数、画面が変わらなければ自動で終了する', async () => {
+    const { session, tick } = setup()
+    vi.spyOn(Date, 'now').mockReturnValue(0)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '自動で終了するまで' }), '5')
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    vi.spyOn(Date, 'now').mockReturnValue(5000)
+    await tick()
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '5秒間、画面が変わらなかったため終了しました。',
+    )
+    expect(session.stopped).toBe(true)
+    vi.restoreAllMocks()
+  })
+
+  it('撮った画像を ZIP でダウンロードできる', async () => {
+    const { session, tick } = setup()
+    const zip = new Blob(['zip'])
+    mocks.createZip.mockResolvedValue(zip)
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    await userEvent.click(screen.getByRole('button', { name: 'ZIP でダウンロード' }))
+
+    expect(mocks.createZip).toHaveBeenCalledWith([expect.any(Blob)])
+    expect(mocks.downloadBlob).toHaveBeenCalledWith(
+      zip,
+      expect.stringMatching(/^capture-\d{8}-\d{6}\.zip$/),
+    )
+  })
+
+  it('画像を1枚ずつ削除できる', async () => {
+    const { session, tick } = setup()
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    await userEvent.click(screen.getByRole('button', { name: '1枚目を削除' }))
+
+    expect(screen.getByText('撮影した画像はまだありません。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ZIP でダウンロード' })).toBeDisabled()
+  })
+
+  it('画像がないときは、ダウンロードと削除を押せない', () => {
+    setup()
+
+    expect(screen.getByRole('button', { name: 'ZIP でダウンロード' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'すべて削除' })).toBeDisabled()
+  })
+
+  it('対応していないブラウザでは、理由を表示して開始できない', () => {
+    mocks.supported = false
+    setup()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('パソコンの Chrome または Edge')
+    expect(screen.queryByRole('button', { name: '開始' })).not.toBeInTheDocument()
+  })
+})
