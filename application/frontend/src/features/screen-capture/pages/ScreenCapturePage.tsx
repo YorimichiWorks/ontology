@@ -5,11 +5,12 @@ import { Button } from '@/shared/ui/button'
 import { isScreenCaptureSupported } from '../capture-session'
 import { CapturedImageList } from '../components/CapturedImageList'
 import { CapturePreview } from '../components/CapturePreview'
+import { downloadBlob } from '../download'
 import { useAutoCapture } from '../hooks/use-auto-capture'
 import type { StopReason } from '../hooks/use-auto-capture'
 import { createCaptureSound } from '../sound'
 import type { CaptureSound } from '../sound'
-import { createZip, downloadBlob, zipFileName } from '../zip'
+import { createZip, zipFileName } from '../zip'
 
 /** 自動で終えるまでの秒数の選択肢。 */
 const IDLE_SECONDS_OPTIONS = [5, 10, 15, 30, 60]
