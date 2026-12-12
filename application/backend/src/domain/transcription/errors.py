@@ -16,3 +16,11 @@ class RecognitionFailed(Exception):
 
 class RecognitionRateLimited(Exception):
     """文字認識の利用上限に達している。時間をおけば再試行できる。"""
+
+
+class TooManyPages(Exception):
+    """連結するページ数が上限を超えている。"""
+
+
+class InvalidPage(Exception):
+    """ページの内容に矛盾がある(失敗したページに本文があるなど)。"""
