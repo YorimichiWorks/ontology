@@ -117,12 +117,12 @@ read -rs VALUE && printf '%s' "$VALUE" |
 
 | 種類 | 名前 | 値 |
 | --- | --- | --- |
-| Secret | `NEO4J_URI` | AuraDB の接続 URI(公開ログに出さないため Secret にする) |
+| Secret | `NEO4J_URI` | AuraDB の接続 URI |
 | Variable | `NEO4J_USERNAME` | `terraform.tfvars` の `neo4j_username` |
 | Variable | `NEO4J_DATABASE` | `terraform.tfvars` の `neo4j_database` |
-| Variable | `BACKUP_BUCKET` | `terraform output -raw backup_bucket` |
-| Variable | `GCP_BACKUP_SERVICE_ACCOUNT` | `terraform output -raw backup_service_account` |
-| Variable | `GCP_RESTORE_SERVICE_ACCOUNT` | `terraform output -raw restore_service_account` |
+| Secret | `BACKUP_BUCKET` | `terraform output -raw backup_bucket` |
+| Secret | `GCP_BACKUP_SERVICE_ACCOUNT` | `terraform output -raw backup_service_account` |
+| Secret | `GCP_RESTORE_SERVICE_ACCOUNT` | `terraform output -raw restore_service_account` |
 
 4. `Backup Neo4j` を手動で実行して成功を確認し、続けて `Restore Neo4j` を
    `verify` で実行する。
@@ -153,9 +153,10 @@ gh workflow run backup-neo4j.yml --ref main
 GitHub Actions の `Deploy backend` を手動で実行する。`main` ブランチからのみ実行できる。
 
 初回は、リポジトリの Settings → Secrets and variables → Actions の
-Variables に次の値を登録する。
+Secrets に次の値を登録する。ログは公開されるため、Variables には登録しない
+(Variables はログでマスクされない)。
 
-| 変数 | 値 |
+| Secret | 値 |
 | --- | --- |
 | `GCP_PROJECT_ID` | プロジェクト ID |
 | `SERVICE_URL` | `terraform output -raw backend_url` |
@@ -184,9 +185,9 @@ gcloud run services update-traffic ontology-backend \
 1. `terraform apply` する(初期イメージの `ontology-frontend` が作られる)。
 2. OAuth クライアントの「承認済みの JavaScript 生成元」に、
    `terraform output -raw frontend_url` の値を追加する。
-3. GitHub の Variables に次の値を登録する(ほかはデプロイと共通)。
+3. GitHub の Secrets に次の値を登録する(ほかはデプロイと共通)。
 
-| 変数 | 値 |
+| Secret | 値 |
 | --- | --- |
 | `FRONTEND_URL` | `terraform output -raw frontend_url` |
 | `GOOGLE_CLIENT_ID` | `terraform.tfvars` の `google_client_id` |
@@ -197,6 +198,9 @@ gcloud run services update-traffic ontology-backend \
 ```bash
 gh workflow run deploy-frontend.yml --ref main
 ```
+
+デプロイが失敗した場合、接続先を含み得るコマンドの出力はログに表示しない。
+原因は Cloud Run のコンソールか、手元で同じコマンドを実行して確認する。
 
 直前のリビジョンへの戻し方は backend と同じで、サービス名を `ontology-frontend` にする。
 backend の `FRONTEND_ORIGIN` には frontend の URL を、`ID_TOKEN_AUDIENCE` には
@@ -213,7 +217,7 @@ ALB と Cloud Armor を使っていた環境は、次の順で切り替える。
 3. `terraform.tfvars` から `domain_name`、`rate_limit_per_minute`、`waf_preview` を削除する。
 4. `terraform plan` で、DNS ゾーン、Firestore、シークレットが削除対象にないことを
    確認して、`terraform apply` する。
-5. GitHub の Variables に `SERVICE_URL` を登録し、`DOMAIN_NAME` を削除する。
+5. GitHub の Secrets に `SERVICE_URL` を登録し、Variables の `DOMAIN_NAME` を削除する。
    `Deploy backend` を実行して疎通を確認する。
 6. MCP クライアントを新しい URL で登録し直し、古いリダイレクト URI を削除する。
 
