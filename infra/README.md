@@ -209,6 +209,21 @@ gcloud run services update-traffic ontology-backend \
 戻した後は通信先が固定される。次のデプロイ後に
 `--to-latest` を指定して `update-traffic` を実行する。
 
+## Google Drive への保存の設定
+
+画面キャプチャの「Google Drive に保存」を使う場合に行う。API(Drive API、Picker API)は
+`terraform apply` で有効になる。
+
+1. 「Google Auth Platform」の「データアクセス」で、スコープ
+   `https://www.googleapis.com/auth/drive.file` を追加する。
+2. 「API とサービス」の「認証情報」で API キーを作る。キーは配信する JavaScript に
+   含まれるため、必ず次の制限を付ける。
+   - アプリケーションの制限: ウェブサイト。`<frontend の URL>/*` と
+     `https://docs.google.com/*` を登録する。
+   - API の制限: Google Picker API のみ。
+3. GitHub の Secrets に `GOOGLE_API_KEY` として登録し、`Deploy frontend` を実行する。
+   未登録なら、操作欄は表示されない。
+
 ## frontend のデプロイ
 
 初回は次の順で行う。
@@ -222,6 +237,7 @@ gcloud run services update-traffic ontology-backend \
 | --- | --- |
 | `FRONTEND_URL` | `terraform output -raw frontend_url` |
 | `GOOGLE_CLIENT_ID` | `terraform.tfvars` の `google_client_id` |
+| `GOOGLE_API_KEY` | 任意。「Google Drive への保存の設定」で作る API キー |
 
 4. `Deploy frontend` を実行する。ビルド時に `SERVICE_URL`(backend の URL)と
    `GOOGLE_CLIENT_ID` が埋め込まれる。

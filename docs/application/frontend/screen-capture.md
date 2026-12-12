@@ -1,7 +1,7 @@
 # 画面キャプチャ
 
 PowerPoint などのウィンドウをブラウザの画面共有で受け取り、画面が切り替わるたびに自動で
-PNG に撮り、まとめて ZIP でダウンロードする。画面は `/capture`(サイドバーの「画面キャプチャ」)。
+PNG に撮り、まとめて ZIP でダウンロードするか、Google Drive に保存する。画面は `/capture`(サイドバーの「画面キャプチャ」)。
 コードは `src/features/screen-capture/`。
 
 ## 使い方の前提
@@ -10,7 +10,7 @@ PNG に撮り、まとめて ZIP でダウンロードする。画面は `/captu
 - その後、対象のアプリに切り替え、**利用者が矢印キーでページを進める**。
   ブラウザはほかのアプリにキー入力を送れないため、ページ送りは自動化しない。
 - PowerPoint はスライドショー(全画面)にすると、スライドだけが写る。撮影範囲の切り抜きはしない。
-- 画像は端末にダウンロードするだけで、backend には送らない。
+- 画像は端末へのダウンロードか Google Drive への保存だけで、backend には送らない。
 
 ## 撮影と終了の判定
 
@@ -55,6 +55,33 @@ PNG に撮り、まとめて ZIP でダウンロードする。画面は `/captu
   `slide-001.png` から。PNG は圧縮済みのため、ZIP では圧縮しない。
 - 画像はメモリに置き、ページを離れると破棄する。ダウンロードしていない画像も失われる。
 
+## Google Drive への保存
+
+ブラウザから Google Drive API を直接呼ぶ。コードは `drive/` と `components/DriveSaveSection.tsx`。
+
+1. 「保存先フォルダを選ぶ」で、Google Picker からマイドライブ内のフォルダを選ぶ。
+   選んだフォルダは、アカウントごとに `localStorage`
+   (`ontology.capture.drive-folder:<メール>`)に覚える。
+2. 「新しいフォルダ名」を入力する。空欄なら `capture-YYYYMMDD-HHmmss`。
+3. 「Drive に保存」で、選んだフォルダの中に新しいフォルダを作り、`slide-001.png` から順に
+   1枚ずつ保存する。
+
+- 途中で失敗した場合は、保存できた枚数と理由を表示する。作成済みのフォルダは残り、
+  やり直すと別のフォルダを作る(Drive は同じ名前を許す)。
+- 権限は `drive.file` だけを要求する。扱えるのは、アプリが作ったファイルと、
+  利用者が Picker で選んだものに限られる。
+- ログインで得る ID トークンでは Drive を操作できないため、初回の操作時に
+  アクセストークンを取得する(同意画面が出る)。アクセストークンはメモリにだけ持つ。
+- 取得したアカウントがログイン中のアカウントと違う場合は、保存を中止する。
+- PNG は 5MB を超えることがあるため、resumable アップロードを使う。
+- 共有ドライブは、保存先に選べない。
+- `VITE_GOOGLE_API_KEY` が未設定の場合は、この操作欄を表示しない。
+  `VITE_AUTH_MODE=mock` では、Google に接続せず保存できたことにする。
+- `features/` は認証に依存しないため、`app/providers/DriveProvider.tsx` が
+  ログイン中のメールアドレスから `DriveClient` を組み立てて渡す。
+
+Google Cloud の準備は [infra/README.md](../../../infra/README.md#google-drive-への保存の設定) を参照する。
+
 ## 対応するブラウザと、その理由
 
 パソコンの Chrome / Edge に限る。ほかのブラウザやスマートフォンでは、理由を表示して開始できない。
@@ -70,10 +97,15 @@ PNG に撮り、まとめて ZIP でダウンロードする。画面は `/captu
 サムネイルを `blob:` の URL で表示するため、`nginx.conf.template` の CSP の `img-src` に
 `blob:` を加えている。data URL にしなかったのは、大きな PNG を文字列にするとメモリを多く使うため。
 
+Drive への保存のために、`script-src` に `https://apis.google.com`、`frame-src` に
+`https://docs.google.com`、`connect-src` に `https://www.googleapis.com` を加えている。
+
 ## 未確認の事項
 
 自動テストでは、画面共有とフレームの取り出しを偽の実装に差し替えている。次は実機で確認する。
 
+- Picker で選んだ既存のフォルダの中に、`drive.file` の権限でフォルダを作れること。
+- 本番の CSP で Picker が正しく表示され、操作できること(`style-src` は広げていない)。
 - PowerPoint をスライドショーにした状態で、ページ送りごとに撮れること。
 - ブラウザを背後に回したまま数分続けても、撮り漏れや間隔の遅れがないこと。
 - 共有したウィンドウを最小化したときの `grabFrame()` の振る舞い。

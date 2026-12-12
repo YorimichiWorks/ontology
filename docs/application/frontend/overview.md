@@ -7,7 +7,7 @@
 
 現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、画面キャプチャ、文字起こし、設定)がある。
 検索とグラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
-画面キャプチャは、共有したウィンドウを自動で撮影して ZIP で保存する([screen-capture.md](screen-capture.md))。
+画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
 文字起こし画面([transcription.md](transcription.md))は、backend の REST API で動く。
 backend の REST API は未実装のため、モックで動かす([api-contract.md](api-contract.md))。
 
@@ -198,6 +198,7 @@ CI(`.github/workflows/ci.yml` の `frontend` ジョブ)では、lint、書式、
 | `VITE_API_BASE_URL` | URL | REST API の URL |
 | `VITE_AUTH_MODE` | `mock` / `google` | `mock` はボタンだけでログインする |
 | `VITE_GOOGLE_CLIENT_ID` | 文字列 | `google` のとき必須。起動時に検査する |
+| `VITE_GOOGLE_API_KEY` | 文字列 | 任意。Google Picker 用。空なら Drive への保存を表示しない |
 
 起動時に `loadConfig` が次を検査し、違反すれば例外で止める(typo でモックに落ちないようにする)。
 
@@ -220,6 +221,7 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   `Strict-Transport-Security`。`server_tokens` は無効にしている。
 - CSP は Google Identity Services の要件(`accounts.google.com/gsi/` のスクリプト、スタイル、
   フレーム、接続)と、backend の API オリジンだけを許可し、`frame-ancestors 'none'` にする。
+  Google Drive への保存に使う接続先も許可する。
   `img-src` の `blob:` は、画面キャプチャのサムネイルの表示に使う([screen-capture.md](screen-capture.md#csp))。
   API オリジンは環境変数 `API_ORIGIN` で渡す。Dockerfile が `VITE_API_BASE_URL` から設定し、
   Cloud Run の実行時環境変数で上書きもできる。インラインスクリプトや新しい外部オリジンを
@@ -229,4 +231,4 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   `Deploy frontend` で行う。公開範囲と権限は [infra/access-control.md](../../infra/access-control.md)、
   手順は [infra/README.md](../../../infra/README.md#frontend-のデプロイ) を参照する。
 - 実行時に変えられるのは `API_ORIGIN`(CSP の `connect-src`)だけで、Terraform が backend の URL を設定する。
-  `VITE_API_BASE_URL` と `VITE_GOOGLE_CLIENT_ID` を変えるときは、イメージをビルドし直す。
+  `VITE_API_BASE_URL`、`VITE_GOOGLE_CLIENT_ID`、`VITE_GOOGLE_API_KEY` を変えるときは、イメージをビルドし直す。
