@@ -283,6 +283,14 @@ def test_does_not_join_heading_at_end_of_page_with_next_page():
     assert _format(page1, page2) == f"{body}{body}\n\n第二章\n\n{body}{body}"
 
 
+def test_does_not_join_unfinished_page_with_heading_at_start_of_next_page():
+    body = "あ" * 30
+    page1 = body
+    page2 = "\n".join(["第二章", body + "。", body + "。"])
+
+    assert _format(page1, page2) == f"{body}\n\n第二章\n\n{body}。{body}。"
+
+
 def test_failed_page_becomes_standalone_paragraph_and_breaks_joining():
     result = _format(f"{FULL}\n{FULL}", PageText("", failed=True), FULL_END)
 
