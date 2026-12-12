@@ -9,6 +9,7 @@ GCP のインフラを Terraform で管理する。環境は1つ(dev/prd の分�
 | `gcp/environment/` | ルートモジュール。`terraform` はここで実行する(API 有効化、Artifact Registry、サービスアカウント、各モジュールの呼び出し) |
 | `gcp/modules/cloud_run/` | Cloud Run サービス(backend と frontend で共用) |
 | `gcp/modules/auth/` | OAuth 用の Firestore、Secret Manager、権限 |
+| `gcp/modules/document_ai/` | 文字起こし用の Document AI の OCR プロセッサと、呼び出し権限 |
 | `gcp/modules/backup/` | Neo4j のバックアップ用バケット、サービスアカウント、権限 |
 | `gcp/modules/deploy/` | デプロイ用サービスアカウント、Workload Identity 連携 |
 
@@ -198,7 +199,8 @@ gh workflow run deploy-frontend.yml --ref main
 ```
 
 直前のリビジョンへの戻し方は backend と同じで、サービス名を `ontology-frontend` にする。
-backend の REST API が実装されたら、frontend のオリジンを CORS で許可する。
+backend の `FRONTEND_ORIGIN` には frontend の URL を、`ID_TOKEN_AUDIENCE` には
+`google_client_id` を Terraform が設定する。frontend に埋め込むクライアント ID も同じ値にする。
 
 ## ロードバランサ構成からの移行
 

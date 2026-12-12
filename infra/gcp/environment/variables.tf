@@ -58,6 +58,12 @@ variable "graph_search_hops" {
   }
 }
 
+variable "document_ai_location" {
+  description = "Document AI のロケーション(データの所在)"
+  type        = string
+  default     = "us"
+}
+
 variable "github_repository" {
   description = "デプロイを許可する GitHub リポジトリ(owner/name)"
   type        = string

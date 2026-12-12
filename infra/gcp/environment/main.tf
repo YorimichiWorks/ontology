@@ -14,6 +14,7 @@ locals {
     "iamcredentials.googleapis.com",
     "sts.googleapis.com",
     "storage.googleapis.com",
+    "documentai.googleapis.com",
   ]
 }
 
@@ -49,6 +50,16 @@ module "auth" {
 
   project_id            = var.project_id
   region                = var.region
+  service_account_email = google_service_account.backend.email
+
+  depends_on = [google_project_service.required]
+}
+
+module "document_ai" {
+  source = "../modules/document_ai"
+
+  project_id            = var.project_id
+  location              = var.document_ai_location
   service_account_email = google_service_account.backend.email
 
   depends_on = [google_project_service.required]
@@ -90,6 +101,14 @@ module "backend" {
     NEO4J_USERNAME      = var.neo4j_username
     NEO4J_DATABASE      = var.neo4j_database
     GRAPH_SEARCH_HOPS   = tostring(var.graph_search_hops)
+
+    # 画像の文字起こし。frontend の ID トークンの aud は、frontend に埋め込む
+    # クライアント ID(VITE_GOOGLE_CLIENT_ID)と同じ値にする。
+    DOCUMENT_AI_PROJECT_ID   = var.project_id
+    DOCUMENT_AI_LOCATION     = module.document_ai.location
+    DOCUMENT_AI_PROCESSOR_ID = module.document_ai.processor_id
+    FRONTEND_ORIGIN          = local.frontend_url
+    ID_TOKEN_AUDIENCE        = var.google_client_id
   }
 
   secret_env = merge(module.auth.secret_env, {
