@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from mcp.server.transport_security import RequestBodyLimitMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -6,15 +8,18 @@ class BodyLimitMiddleware:
     """リクエストボディの大きさを制限し、超える場合は 413 を返す。
 
     FastMCP が差し替える OAuth のエンドポイントには SDK の制限が付かないため、
-    MCP のエンドポイント以外はすべて小さい上限にする。
+    パスごとの上限を指定したもの以外は、すべて小さい既定の上限にする。
     """
 
-    def __init__(self, app: ASGIApp, mcp_path: str, mcp_limit: int, other_limit: int) -> None:
-        self._mcp_path = mcp_path.rstrip("/")
-        self._mcp = RequestBodyLimitMiddleware(app, mcp_limit)
-        self._other = RequestBodyLimitMiddleware(app, other_limit)
+    def __init__(self, app: ASGIApp, limits: Mapping[str, int], default_limit: int) -> None:
+        self._default = RequestBodyLimitMiddleware(app, default_limit)
+        self._by_path = {
+            path.rstrip("/"): RequestBodyLimitMiddleware(app, limit)
+            for path, limit in limits.items()
+        }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        is_mcp = scope["type"] == "http" and scope["path"].rstrip("/") == self._mcp_path
-        app = self._mcp if is_mcp else self._other
+        app = self._default
+        if scope["type"] == "http":
+            app = self._by_path.get(scope["path"].rstrip("/"), self._default)
         await app(scope, receive, send)

@@ -1,9 +1,11 @@
 from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 
 from core.auth import build_auth
 from core.config import Settings, get_settings
 from core.container import build_container
 from core.logging_config import configure_logging
+from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
 from presentation.mcp.server import create_mcp_server
@@ -12,6 +14,18 @@ from presentation.mcp.server import create_mcp_server
 def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middleware]:
     """HTTP のミドルウェアを、適用する順に並べて返す。"""
     middleware = []
+    # プリフライト(OPTIONS)は認証を通らないため、最も外側で処理する。
+    if settings.frontend_origin:
+        middleware.append(
+            Middleware(
+                CORSMiddleware,
+                allow_origins=[settings.frontend_origin],
+                allow_methods=["POST"],
+                allow_headers=["Authorization", "Content-Type"],
+                expose_headers=["Retry-After"],
+                max_age=600,
+            )
+        )
     # OAuth のエンドポイントは認証が有効な場合だけ公開される。
     # 制限を超えた接続元のボディを読まないよう、回数の制限を先に置く。
     if auth_enabled:
@@ -25,9 +39,12 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
     middleware.append(
         Middleware(
             BodyLimitMiddleware,
-            mcp_path=settings.mcp_path,
-            mcp_limit=settings.mcp_max_body_bytes,
-            other_limit=settings.http_max_body_bytes,
+            limits={
+                settings.mcp_path: settings.mcp_max_body_bytes,
+                TRANSCRIPTIONS_PATH: settings.transcription_max_body_bytes,
+                TRANSCRIPT_FORMAT_PATH: settings.transcript_format_max_body_bytes,
+            },
+            default_limit=settings.http_max_body_bytes,
         )
     )
     return middleware

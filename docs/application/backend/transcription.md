@@ -312,12 +312,30 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 - `docs/infra/access-control.md`(IAM)
 - `docs/README.md`(目次)
 
+## 実装状況
+
+| 順 | 状況 | 実装結果との差分 |
+| --- | --- | --- |
+| 1 | 実装済み | 下記 |
+
+順 1(REST の基盤)の実装結果:
+
+- `presentation/http/auth.py` の `IdTokenAuthenticator.authenticate(authorization)` が、
+  検証済みのメールを返す。失敗は `Unauthorized`。検証は同期処理のため
+  `asyncio.to_thread` で呼ぶ。公開鍵の取得結果は 1 時間キャッシュする。
+- `BodyLimitMiddleware` は、パスと上限の対応表と既定の上限を受け取る形にした。
+  パスの定数は `presentation/http/paths.py` に置く。
+- CORS は `FRONTEND_ORIGIN` が設定されている場合に、最も外側で有効にする。
+- 必須設定(`ID_TOKEN_AUDIENCE` など)の起動時の検査は、ルートを登録する順 3 で行う。
+  順 1 では呼び出し元がなく、検査を入れると、infra(順 2)の前に起動できなくなるため。
+- 依存に `google-auth[requests]` を追加した。`python-multipart` は順 3 で追加する。
+
 ## 未確定事項
 
 | 項目 | 確認の方法 |
 | --- | --- |
 | 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
 | 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
-| `custom_route` に認証とミドルウェアがどう掛かるか | 実装時に確認 |
+| `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
 | frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | `auth.md` と設定の確認 |
 | 仮想スクロールのライブラリ | 既存の依存の確認 |

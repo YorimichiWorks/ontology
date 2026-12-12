@@ -6,9 +6,12 @@ from starlette.testclient import TestClient
 
 from core.config import Settings
 from main import build_http_middleware
+from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 
 _MCP_LIMIT = 2048
 _OTHER_LIMIT = 1024
+_TRANSCRIPTION_LIMIT = 4096
+_FORMAT_LIMIT = 8192
 _OAUTH_PATHS = ["/register", "/authorize", "/token", "/consent"]
 
 
@@ -28,6 +31,8 @@ def _client(auth_enabled: bool) -> TestClient:
         auth_rate_limit_per_minute=1000,
         mcp_max_body_bytes=_MCP_LIMIT,
         http_max_body_bytes=_OTHER_LIMIT,
+        transcription_max_body_bytes=_TRANSCRIPTION_LIMIT,
+        transcript_format_max_body_bytes=_FORMAT_LIMIT,
     )
     app = FastMCP("test", auth=auth).http_app(
         path=settings.mcp_path,
@@ -75,8 +80,31 @@ def test_limits_mcp_request(size, rejected):
     assert (response.status_code == 413) is rejected
 
 
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [(TRANSCRIPTIONS_PATH, _TRANSCRIPTION_LIMIT), (TRANSCRIPT_FORMAT_PATH, _FORMAT_LIMIT)],
+)
+@pytest.mark.parametrize("offset", [0, 1])
+def test_limits_rest_request_per_path(path, limit, offset):
+    with _client(auth_enabled=False) as client:
+        response = _post(client, path, b"a" * (limit + offset))
+
+    assert (response.status_code == 413) is bool(offset)
+
+
+def test_rest_request_without_content_length_is_cut_off():
+    chunks = (b"a" * _TRANSCRIPTION_LIMIT for _ in range(2))
+
+    with _client(auth_enabled=False) as client:
+        response = _post(client, TRANSCRIPTIONS_PATH, chunks)
+
+    assert response.status_code == 413
+
+
 def test_default_limits():
     settings = Settings(_env_file=None)
 
     assert settings.mcp_max_body_bytes == 1024 * 1024
     assert settings.http_max_body_bytes == 64 * 1024
+    assert settings.transcription_max_body_bytes == 6 * 1024 * 1024
+    assert settings.transcript_format_max_body_bytes == 8 * 1024 * 1024

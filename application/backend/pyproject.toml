@@ -12,6 +12,7 @@ dependencies = [
     "neo4j>=5.28",
     "pyyaml>=6",
     "structlog>=26.1.0",
+    "google-auth[requests]>=2.63.1",
 ]
 
 [dependency-groups]
