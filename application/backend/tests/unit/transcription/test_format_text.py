@@ -401,8 +401,17 @@ def test_markdown_escapes_symbols_in_body(text, expected):
     assert render_markdown([Paragraph(text)]) == expected
 
 
-def test_markdown_keeps_trailing_hashes_of_heading():
-    assert render_markdown([Paragraph("言語 #", heading=True)]) == r"## 言語 \#"
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("言語 #", r"## 言語 \#"),
+        ("#", r"## \#"),
+        ("##", r"## \##"),
+        ("C#", "## C#"),
+    ],
+)
+def test_markdown_keeps_trailing_hashes_of_heading(text, expected):
+    assert render_markdown([Paragraph(text, heading=True)]) == expected
 
 
 def test_splits_sections_by_heading():
