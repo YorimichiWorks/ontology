@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError } from '@/api'
+import type { HttpClient } from '@/api'
+import { formatTranscript, transcribeImage } from '../api/transcription-api'
+import { acceptFiles, fileId } from '../lib/accept-files'
+import { downloadText, transcriptFileName } from '../lib/download'
+import { CONCURRENCY } from '../lib/limits'
+import { runPool } from '../lib/run-pool'
+import { withRetry } from '../lib/retry'
+import type { RetryOptions } from '../lib/retry'
+import type { ResultStore } from '../lib/result-store'
+import type { ImageItem, RejectedFile } from '../types'
+
+export interface UseTranscriptionOptions {
+  client: HttpClient
+  store: ResultStore
+  /** テストで待ち時間を差し替える。 */
+  retry?: RetryOptions
+  /** テストでダウンロードを差し替える。 */
+  save?: (text: string, fileName: string) => void
+}
+
+export interface Counts {
+  waiting: number
+  processing: number
+  done: number
+  failed: number
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message
+  }
+  return '通信に失敗しました。接続を確認してください。'
+}
+
+export function useTranscription({
+  client,
+  store,
+  retry,
+  save = downloadText,
+}: UseTranscriptionOptions) {
+  const [items, setItems] = useState<ImageItem[]>([])
+  const [rejected, setRejected] = useState<RejectedFile[]>([])
+  const [running, setRunning] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [storageFailed, setStorageFailed] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  // 並列の処理から最新の一覧を読むために、参照も持つ。
+  const itemsRef = useRef(items)
+  const stopRef = useRef(false)
+  const runningRef = useRef(false)
+
+  const commit = useCallback((next: ImageItem[]) => {
+    itemsRef.current = next
+    setItems(next)
+  }, [])
+
+  const patch = useCallback(
+    (id: string, changes: Partial<ImageItem>) => {
+      commit(itemsRef.current.map((item) => (item.id === id ? { ...item, ...changes } : item)))
+    },
+    [commit],
+  )
+
+  const addFiles = useCallback(
+    async (files: readonly File[]) => {
+      const existing = itemsRef.current
+      const result = acceptFiles(files, new Set(existing.map((item) => item.id)), existing.length)
+      setRejected(result.rejected)
+      if (result.accepted.length === 0) {
+        return
+      }
+      const added: ImageItem[] = result.accepted.map((file) => ({
+        id: fileId(file),
+        file,
+        status: 'waiting',
+      }))
+      commit([...itemsRef.current, ...added])
+
+      // 保存済みの結果があれば、再処理せずに再利用する。
+      try {
+        const stored = await store.getMany(added.map((item) => item.id))
+        commit(
+          itemsRef.current.map((item) => {
+            const text = stored.get(item.id)
+            return text !== undefined && item.status === 'waiting'
+              ? { ...item, status: 'done', text }
+              : item
+          }),
+        )
+      } catch {
+        setStorageFailed(true)
+      }
+    },
+    [commit, store],
+  )
+
+  const move = useCallback(
+    (id: string, delta: -1 | 1) => {
+      const list = [...itemsRef.current]
+      const from = list.findIndex((item) => item.id === id)
+      const to = from + delta
+      if (from < 0 || to < 0 || to >= list.length) {
+        return
+      }
+      ;[list[from], list[to]] = [list[to]!, list[from]!]
+      commit(list)
+    },
+    [commit],
+  )
+
+  const process = useCallback(
+    async (targetStatus: 'waiting' | 'failed') => {
+      if (runningRef.current) {
+        return
+      }
+      const ids = itemsRef.current.filter((item) => item.status === targetStatus).map((i) => i.id)
+      if (ids.length === 0) {
+        return
+      }
+      runningRef.current = true
+      stopRef.current = false
+      setRunning(true)
+
+      const worker = async (id: string) => {
+        const item = itemsRef.current.find((candidate) => candidate.id === id)
+        if (item === undefined) {
+          return
+        }
+        patch(id, { status: 'processing', error: undefined })
+        try {
+          const { text } = await withRetry(() => transcribeImage(client, item.file), {
+            ...retry,
+            shouldStop: () => stopRef.current,
+          })
+          patch(id, { status: 'done', text })
+          try {
+            await store.put(id, text)
+          } catch {
+            setStorageFailed(true)
+          }
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            // ログインし直すまで続けられない。残りは処理せず、結果は保存済みのものが残る。
+            stopRef.current = true
+            patch(id, { status: 'waiting' })
+            return
+          }
+          patch(id, { status: 'failed', error: messageOf(error) })
+        }
+      }
+
+      try {
+        await runPool(ids, CONCURRENCY, worker, () => stopRef.current)
+      } finally {
+        runningRef.current = false
+        setRunning(false)
+      }
+    },
+    [client, patch, retry, store],
+  )
+
+  const start = useCallback(() => process('waiting'), [process])
+  const retryFailed = useCallback(() => process('failed'), [process])
+  const stop = useCallback(() => {
+    stopRef.current = true
+  }, [])
+
+  const clearList = useCallback(() => {
+    if (runningRef.current) {
+      return
+    }
+    commit([])
+    setRejected([])
+    setSaveError(null)
+  }, [commit])
+
+  const clearStored = useCallback(async () => {
+    try {
+      await store.clear()
+    } catch {
+      setStorageFailed(true)
+    }
+  }, [store])
+
+  /** 全ページを整形して保存する。確認が必要で、利用者が断った場合は false を返す。 */
+  const saveTranscript = useCallback(
+    async (confirmIncomplete: (count: number) => boolean): Promise<boolean> => {
+      const current = itemsRef.current
+      const incomplete = current.filter((item) => item.status !== 'done').length
+      if (incomplete > 0 && !confirmIncomplete(incomplete)) {
+        return false
+      }
+      setSaving(true)
+      setSaveError(null)
+      try {
+        const pages = current.map((item) =>
+          item.status === 'done'
+            ? { text: item.text ?? '', failed: false }
+            : { text: '', failed: true },
+        )
+        const result = await formatTranscript(client, pages)
+        save(result.text, transcriptFileName())
+        return true
+      } catch (error) {
+        setSaveError(messageOf(error))
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+    [client, save],
+  )
+
+  // 処理中にタブを閉じると、サーバーに状態がないため、進行中の分が失われる。
+  useEffect(() => {
+    if (!running) {
+      return
+    }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [running])
+
+  const counts = useMemo<Counts>(() => {
+    const result = { waiting: 0, processing: 0, done: 0, failed: 0 }
+    for (const item of items) {
+      result[item.status]++
+    }
+    return result
+  }, [items])
+
+  return {
+    items,
+    rejected,
+    running,
+    saving,
+    storageFailed,
+    saveError,
+    counts,
+    addFiles,
+    move,
+    start,
+    retryFailed,
+    stop,
+    clearList,
+    clearStored,
+    saveTranscript,
+  }
+}

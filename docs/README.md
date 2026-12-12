@@ -21,6 +21,7 @@
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
 | 画像の文字起こし(Document AI)の設計 | [transcription.md](application/backend/transcription.md) |
 | frontend の全体像、構成、依存ルール | [overview.md](application/frontend/overview.md) |
+| frontend の文字起こし画面 | [transcription.md](application/frontend/transcription.md) |
 | frontend の認証(Google ログイン) | [auth.md](application/frontend/auth.md) |
 | frontend と backend の REST API の取り決め | [api-contract.md](application/frontend/api-contract.md) |
 | frontend の画面キャプチャ(自動撮影、ZIP 保存) | [screen-capture.md](application/frontend/screen-capture.md) |
