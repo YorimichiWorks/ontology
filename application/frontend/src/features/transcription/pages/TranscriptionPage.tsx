@@ -1,0 +1,140 @@
+import { Download, Play, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { useMemo } from 'react'
+import { useApiClient } from '@/api'
+import { PageHeader } from '@/shared/ui'
+import { Button } from '@/shared/ui/button'
+import { ImageDropzone } from '../components/ImageDropzone'
+import { ImageList } from '../components/ImageList'
+import { useTranscription } from '../hooks/use-transcription'
+import { createIndexedDbResultStore } from '../lib/result-store'
+
+const MAX_SHOWN_REJECTIONS = 10
+
+export function TranscriptionPage() {
+  const client = useApiClient()
+  const store = useMemo(() => createIndexedDbResultStore(), [])
+  const t = useTranscription({ client, store })
+  const total = t.items.length
+  const finished = t.counts.done + t.counts.failed
+
+  const onSave = () =>
+    t.saveTranscript((count) =>
+      window.confirm(
+        `${count} 枚が文字起こしできていません。その位置に「認識失敗」の印を入れて保存しますか?`,
+      ),
+    )
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="文字起こし"
+        description="本のスクリーンショットを文字起こしし、ページ順に連結したテキストとして保存します。"
+      />
+
+      <ImageDropzone onFiles={(files) => void t.addFiles(files)} />
+
+      {t.rejected.length > 0 && (
+        <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
+          <p className="font-medium text-destructive">
+            {t.rejected.length} 件を追加できませんでした
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+            {t.rejected.slice(0, MAX_SHOWN_REJECTIONS).map((file, index) => (
+              <li key={`${file.name}-${index}`}>
+                {file.name}: {file.reason}
+              </li>
+            ))}
+            {t.rejected.length > MAX_SHOWN_REJECTIONS && (
+              <li>ほか {t.rejected.length - MAX_SHOWN_REJECTIONS} 件</li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      {t.running && (
+        <p role="status" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+          処理中はタブやブラウザを閉じないでください。閉じると、処理中の分が失われます。
+        </p>
+      )}
+      {t.storageFailed && (
+        <p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">
+          ブラウザへの保存に失敗しました。このまま続けられますが、リロードすると結果が失われます。
+        </p>
+      )}
+
+      {total > 0 && (
+        <section className="space-y-3" aria-label="処理の状況">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm" aria-live="polite">
+              {total} 枚中 {finished} 枚を処理済み(完了 {t.counts.done}、失敗 {t.counts.failed}、
+              待機 {t.counts.waiting + t.counts.processing})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {t.running ? (
+                <Button type="button" variant="outline" onClick={t.stop}>
+                  <Square /> 中止
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={t.counts.waiting === 0}
+                  onClick={() => void t.start()}
+                >
+                  <Play /> 文字起こしを開始
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={t.running || t.counts.failed === 0}
+                onClick={() => void t.retryFailed()}
+              >
+                <RotateCcw /> 失敗した画像を再試行
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={t.running || t.saving || t.counts.done === 0}
+                onClick={() => void onSave()}
+              >
+                <Download /> テキストを保存
+              </Button>
+            </div>
+          </div>
+          <progress
+            className="h-2 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+            value={finished}
+            max={total}
+            aria-label="進捗"
+          />
+          {t.saveError !== null && (
+            <p role="alert" className="text-sm text-destructive">
+              保存できませんでした: {t.saveError}
+            </p>
+          )}
+          <ImageList items={t.items} onMove={t.move} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={t.running}
+              onClick={t.clearList}
+            >
+              <Trash2 /> 一覧をクリア
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={t.running}
+              onClick={() => void t.clearStored()}
+            >
+              <Trash2 /> ブラウザに保存した結果を削除
+            </Button>
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}

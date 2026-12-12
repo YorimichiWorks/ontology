@@ -84,3 +84,54 @@ describe('createHttpClient', () => {
     await expect(client.delete('/x')).resolves.toBeUndefined()
   })
 })
+
+describe('postForm と Retry-After', () => {
+  it('FormData をそのまま送り、Content-Type を指定しない', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ text: 'a' }))
+    const client = createHttpClient({ baseUrl: 'http://api', getToken: () => 't', fetchImpl })
+    const form = new FormData()
+    form.append('image', new Blob(['x'], { type: 'image/png' }), 'a.png')
+
+    await expect(client.postForm('/api/v1/transcriptions', form)).resolves.toEqual({ text: 'a' })
+
+    const [url, init] = fetchImpl.mock.calls[0]!
+    expect(url).toBe('http://api/api/v1/transcriptions')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(form)
+    expect(init.headers['Content-Type']).toBeUndefined()
+    expect(init.headers.Authorization).toBe('Bearer t')
+  })
+
+  it('Retry-After を ApiError に載せる', async () => {
+    const response = new Response('{"message":"busy"}', {
+      status: 429,
+      headers: { 'Retry-After': '7' },
+    })
+    const client = createHttpClient({
+      baseUrl: '',
+      getToken: () => null,
+      fetchImpl: vi.fn().mockResolvedValue(response),
+    })
+
+    const error = await client.get('/x').catch((e: unknown) => e)
+
+    expect((error as ApiError).retryAfterSeconds).toBe(7)
+  })
+
+  it.each([null, 'soon', 'Wed, 21 Oct 2026 07:28:00 GMT', '-3'])(
+    '読めない Retry-After(%s)は undefined にする',
+    async (value) => {
+      const headers: Record<string, string> = value === null ? {} : { 'Retry-After': value }
+      const response = new Response('{"message":"busy"}', { status: 429, headers })
+      const client = createHttpClient({
+        baseUrl: '',
+        getToken: () => null,
+        fetchImpl: vi.fn().mockResolvedValue(response),
+      })
+
+      const error = await client.get('/x').catch((e: unknown) => e)
+
+      expect((error as ApiError).retryAfterSeconds).toBeUndefined()
+    },
+  )
+})
