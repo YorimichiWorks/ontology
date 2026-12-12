@@ -221,7 +221,7 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   `Strict-Transport-Security`。`server_tokens` は無効にしている。
 - CSP は Google Identity Services の要件(`accounts.google.com/gsi/` のスクリプト、スタイル、
   フレーム、接続)と、backend の API オリジンだけを許可し、`frame-ancestors 'none'` にする。
-  Google Drive への保存に使う接続先も許可する。
+  Google Drive への保存に使う接続先と、Picker のスタイルのハッシュも許可する。
   `img-src` の `blob:` は、画面キャプチャのサムネイルの表示に使う([screen-capture.md](screen-capture.md#csp))。
   API オリジンは環境変数 `API_ORIGIN` で渡す。Dockerfile が `VITE_API_BASE_URL` から設定し、
   Cloud Run の実行時環境変数で上書きもできる。インラインスクリプトや新しい外部オリジンを

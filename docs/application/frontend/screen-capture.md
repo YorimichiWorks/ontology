@@ -100,12 +100,17 @@ Google Cloud の準備は [infra/README.md](../../../infra/README.md#google-driv
 Drive への保存のために、`script-src` に `https://apis.google.com`、`frame-src` に
 `https://docs.google.com`、`connect-src` に `https://www.googleapis.com` を加えている。
 
+Picker は親ページに `<style>` を挿入し、許可がないとダイアログが画面に重ならず崩れる。
+`style-src` には、その内容の SHA-256 ハッシュを加えている。`'unsafe-inline'` は使わない。
+Google が CSS を変えるとハッシュが一致しなくなる。ダイアログが崩れた場合は、ブラウザの
+コンソールの CSP 違反に表示されるハッシュに差し替える。
+
 ## 未確認の事項
 
 自動テストでは、画面共有とフレームの取り出しを偽の実装に差し替えている。次は実機で確認する。
 
 - Picker で選んだ既存のフォルダの中に、`drive.file` の権限でフォルダを作れること。
-- 本番の CSP で Picker が正しく表示され、操作できること(`style-src` は広げていない)。
+- 本番の CSP で、Picker にフォルダの一覧が表示され、選択できること。
 - PowerPoint をスライドショーにした状態で、ページ送りごとに撮れること。
 - ブラウザを背後に回したまま数分続けても、撮り漏れや間隔の遅れがないこと。
 - 共有したウィンドウを最小化したときの `grabFrame()` の振る舞い。
