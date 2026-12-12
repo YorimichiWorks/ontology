@@ -14,7 +14,7 @@ PNG に撮り、まとめて ZIP でダウンロードするか、Google Drive �
 
 ## 撮影と終了の判定
 
-0.2 秒ごと(`CAPTURE_INTERVAL_MS`)に共有中の画面から1フレームを取り出し、
+0.3 秒ごと(`CAPTURE_INTERVAL_MS`)に共有中の画面から1フレームを取り出し、
 `AutoCaptureDetector` が次の規則で判定する。
 
 1. フレームを幅 160px の白黒画像に縮小し、直前のフレームと比べる。
@@ -88,7 +88,7 @@ Google Cloud の準備は [infra/README.md](../../../infra/README.md#google-driv
 
 - フレームの取り出しに `ImageCapture.grabFrame()`(Chrome 系のみ)を使う。対象のアプリを前面に
   するとブラウザのタブは背後に回り、`<video>` の描画に頼る方法では撮れなくなるおそれがあるため。
-- 0.2 秒ごとの合図は Web Worker のタイマーで出す(`ticker.worker.ts`)。背後のタブでは
+- 0.3 秒ごとの合図は Web Worker のタイマーで出す(`ticker.worker.ts`)。背後のタブでは
   メインスレッドのタイマーが 1 秒に 1 回以下に間引かれるため。
 - Worker はビルド時に `/assets/` の別ファイルになり、CSP の `'self'` で読み込める。
 
