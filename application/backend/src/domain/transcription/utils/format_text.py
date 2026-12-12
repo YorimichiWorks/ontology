@@ -44,7 +44,8 @@ _HEADING_LINE_RATIO = 0.5
 FAILED_PAGE_MARK = "[p.{number} 認識失敗]"
 
 # Markdown の記法と解釈される記号。文中のどこにあってもエスケープする。
-_MARKDOWN_INLINE = re.compile(r"([\\`*_\[\]<>&~])")
+# 正規表現の置換は、記号の多い本文でメモリを大量に使うため、str.translate で置き換える。
+_MARKDOWN_INLINE_ESCAPES = str.maketrans({char: "\\" + char for char in "\\`*_[]<>&~"})
 # 行頭でだけ記法になる記号(見出し、箇条書き、区切り線)
 _MARKDOWN_LINE_START = re.compile(r"^([#+\-])")
 # 行頭の番号つきリスト(「1.」「1)」)
@@ -277,7 +278,7 @@ def render_markdown(paragraphs: Sequence[Paragraph]) -> str:
 def _to_markdown(paragraph: Paragraph) -> str:
     if paragraph.failed:
         return paragraph.text
-    text = _MARKDOWN_INLINE.sub(r"\\\1", paragraph.text)
+    text = paragraph.text.translate(_MARKDOWN_INLINE_ESCAPES)
     if paragraph.heading:
         return "## " + _MARKDOWN_CLOSING_HASHES.sub(r"\\\1", text)
     text = _MARKDOWN_LINE_START.sub(r"\\\1", text)
