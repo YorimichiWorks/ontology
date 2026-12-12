@@ -181,15 +181,44 @@ def test_formats_pages_and_reports_failed_pages():
     assert response.status_code == 200
     assert response.json() == {
         "text": "一枚目です。\n\n[p.2 認識失敗]\n\n三枚目です。",
+        "sections": [{"heading": None, "body": "一枚目です。\n\n[p.2 認識失敗]\n\n三枚目です。"}],
         "failed_pages": [2],
     }
+
+
+@pytest.mark.parametrize(
+    ("output_format", "expected"),
+    [
+        ("text", "第一章\n\n- これは本文の最初の行です。"),
+        ("markdown", "## 第一章\n\n\\- これは本文の最初の行です。"),
+    ],
+)
+def test_formats_pages_in_requested_format(output_format, expected):
+    pages = [{"text": "第一章\n- これは本文の最初の行です。\n"}]
+    pages[0]["text"] += "これは本文の次の行で長さをそろえます。\n" * 2
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": pages, "format": output_format})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["text"].startswith(expected)
+    assert [section["heading"] for section in body["sections"]] == ["第一章"]
+    assert body["sections"][0]["body"].startswith("- これは")
+
+
+@pytest.mark.parametrize("output_format", ["html", "", None])
+def test_format_rejects_unknown_format(output_format):
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": [], "format": output_format})
+
+    assert response.status_code == 422
 
 
 def test_formats_empty_pages():
     with _client(FakeRecognizer()) as client:
         response = _format(client, {"pages": []})
 
-    assert response.json() == {"text": "", "failed_pages": []}
+    assert response.json() == {"text": "", "sections": [], "failed_pages": []}
 
 
 @pytest.mark.parametrize("token", [None, "bad"])

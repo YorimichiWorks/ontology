@@ -187,11 +187,29 @@ describe('useTranscription', () => {
         { text: '本文:b.png', failed: false },
         { text: '本文:a.png', failed: false },
       ],
+      format: 'text',
     })
     expect(save).toHaveBeenCalledWith(
       '整形した全文',
       expect.stringMatching(/^transcript-\d{4}-\d{2}-\d{2}\.txt$/),
     )
+  })
+
+  it('Markdown を選ぶと、形式を送り、.md で保存する', async () => {
+    const { result, post, save } = setup(vi.fn(echo))
+    post.mockResolvedValue({ text: '## 見出し', sections: [], failed_pages: [] })
+    await act(() => result.current.addFiles([imageFile('a.png')]))
+    await act(() => result.current.start())
+
+    await act(async () => {
+      await result.current.saveTranscript(() => true, 'markdown')
+    })
+
+    expect(post).toHaveBeenCalledWith('/api/v1/transcripts/format', {
+      pages: [{ text: '本文:a.png', failed: false }],
+      format: 'markdown',
+    })
+    expect(save).toHaveBeenCalledWith('## 見出し', expect.stringMatching(/\.md$/))
   })
 
   it('失敗が残っていれば確認し、断られたら送らない。承諾されたら失敗の印つきで送る', async () => {
@@ -218,6 +236,7 @@ describe('useTranscription', () => {
       expect(await result.current.saveTranscript(() => true)).toBe(true)
     })
     expect(post.mock.calls[0]![1]).toEqual({
+      format: 'text',
       pages: [
         { text: '', failed: true },
         { text: '本文', failed: false },

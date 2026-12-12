@@ -34,6 +34,7 @@ export const handlers = [
     const text = pages
       .map((page, index) => (page.failed ? `[p.${index + 1} 認識失敗]` : page.text))
       .join('\n\n')
-    return HttpResponse.json({ text, failed_pages: failedPages })
+    const sections = pages.length > 0 ? [{ heading: null, body: text }] : []
+    return HttpResponse.json({ text, sections, failed_pages: failedPages })
   }),
 ]

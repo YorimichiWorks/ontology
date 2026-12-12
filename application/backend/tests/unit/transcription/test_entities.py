@@ -40,4 +40,4 @@ def test_transcript_accepts_max_pages_and_rejects_more():
 def test_format_transcript_of_no_pages_is_empty():
     transcript = format_transcript([])
 
-    assert (transcript.text, transcript.failed_pages) == ("", ())
+    assert (transcript.text, transcript.sections, transcript.failed_pages) == ("", (), ())

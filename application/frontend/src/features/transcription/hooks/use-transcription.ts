@@ -9,7 +9,7 @@ import { runPool } from '../lib/run-pool'
 import { withRetry } from '../lib/retry'
 import type { RetryOptions } from '../lib/retry'
 import type { ResultStore } from '../lib/result-store'
-import type { ImageItem, RejectedFile } from '../types'
+import type { ImageItem, RejectedFile, TranscriptFormat } from '../types'
 
 export interface UseTranscriptionOptions {
   client: HttpClient
@@ -187,7 +187,10 @@ export function useTranscription({
 
   /** 全ページを整形して保存する。確認が必要で、利用者が断った場合は false を返す。 */
   const saveTranscript = useCallback(
-    async (confirmIncomplete: (count: number) => boolean): Promise<boolean> => {
+    async (
+      confirmIncomplete: (count: number) => boolean,
+      format: TranscriptFormat = 'text',
+    ): Promise<boolean> => {
       const current = itemsRef.current
       const incomplete = current.filter((item) => item.status !== 'done').length
       if (incomplete > 0 && !confirmIncomplete(incomplete)) {
@@ -201,8 +204,8 @@ export function useTranscription({
             ? { text: item.text ?? '', failed: false }
             : { text: '', failed: true },
         )
-        const result = await formatTranscript(client, pages)
-        save(result.text, transcriptFileName())
+        const result = await formatTranscript(client, pages, format)
+        save(result.text, transcriptFileName(format))
         return true
       } catch (error) {
         setSaveError(messageOf(error))

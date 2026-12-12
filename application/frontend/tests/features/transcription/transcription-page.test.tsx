@@ -105,17 +105,20 @@ describe('文字起こしの画面', () => {
     expect(screen.getByText(/画像が空です/)).toBeInTheDocument()
 
     // 処理が終わるまで保存は使えない。
-    const saveButton = screen.getByRole('button', { name: /テキストを保存/ })
+    const saveButton = screen.getByRole('button', { name: /ファイルを保存/ })
     await waitFor(() => expect(saveButton).toBeEnabled(), { timeout: 3000 })
+    await userEvent.selectOptions(screen.getByLabelText('保存形式'), 'markdown')
     await userEvent.click(saveButton)
 
     await waitFor(() => expect(click).toHaveBeenCalledOnce(), { timeout: 3000 })
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('1 枚'))
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/\.md$/)
     expect(post).toHaveBeenCalledWith('/api/v1/transcripts/format', {
       pages: [
         { text: '', failed: true },
         { text: '本文 ok.png', failed: false },
       ],
+      format: 'markdown',
     })
     confirm.mockRestore()
     click.mockRestore()
@@ -163,7 +166,7 @@ describe('文字起こしの画面', () => {
     await userEvent.click(screen.getByRole('button', { name: /文字起こしを開始/ }))
 
     expect(await screen.findByText(/タブやブラウザを閉じないでください/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /テキストを保存/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /ファイルを保存/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /一覧をクリア/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /中止/ })).toBeEnabled()
 
