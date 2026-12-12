@@ -415,7 +415,7 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 | 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
 | 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
 | `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認済み(上記)。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
-| frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | デプロイの手順は同じ Variables を使う前提。実環境の値は未確認 |
+| frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | デプロイの手順は同じ Secrets を使う前提。実環境の値は未確認 |
 | 仮想スクロールのライブラリ | 既存の依存の確認 |
 | frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | `auth.md` と設定の確認 |
 | 仮想スクロールのライブラリ | 既存の依存になく、自前で実装した(確定) |

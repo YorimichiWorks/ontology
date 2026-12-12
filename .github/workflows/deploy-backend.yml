@@ -22,25 +22,27 @@ jobs:
       contents: read
       id-token: write  # Workload Identity 連携に使う
     env:
-      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
       REGION: asia-northeast1
       SERVICE: ontology-backend
-      SERVICE_URL: ${{ vars.SERVICE_URL }}
+      SERVICE_URL: ${{ secrets.SERVICE_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Build and push
         id: image
         run: |
           registry="${REGION}-docker.pkg.dev"
           image="${registry}/${PROJECT_ID}/ontology/${SERVICE}"
-          gcloud auth configure-docker "$registry" --quiet
+          gcloud auth configure-docker "$registry" --quiet >/dev/null 2>&1
           docker build -t "${image}:${GITHUB_SHA}" application/backend
-          docker push "${image}:${GITHUB_SHA}"
+          if ! docker push "${image}:${GITHUB_SHA}" >/dev/null 2>&1; then
+            echo "::error::イメージの push に失敗しました"; exit 1
+          fi
           ref=$(docker inspect --format '{{index .RepoDigests 0}}' \
             "${image}:${GITHUB_SHA}")
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
@@ -48,12 +50,16 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
-          gcloud run services update "$SERVICE" \
-            --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE"
+          if ! gcloud run services update "$SERVICE" \
+            --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
+            >/dev/null 2>&1; then
+            echo "::error::Cloud Run の更新に失敗しました"; exit 1
+          fi
       - name: Smoke test
         run: |
-          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+          # curl のエラーにはホスト名が出るため、表示しない。
+          status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
             --retry 5 --retry-delay 10 --retry-all-errors \
-            -X POST "${SERVICE_URL}/mcp")
+            -X POST "${SERVICE_URL}/mcp" || true)
           echo "status: ${status}"
           test "$status" = "401"
