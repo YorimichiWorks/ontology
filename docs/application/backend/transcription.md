@@ -1,0 +1,323 @@
+# 画像の文字起こし
+
+本のスクリーンショットを Document AI で文字起こしし、連結・整形した
+テキストファイルとして取り出す機能の設計。実装前の方針であり、承認後に
+実装し、結果に合わせて更新する。
+
+## 目的
+
+本のスクリーンショット(最大 1000 枚)を、Google Cloud の Document AI で
+文字起こしする。結果をページ順に連結し、整形した UTF-8 のテキストファイル
+(.txt)として取り出せるようにする。
+
+## 要件
+
+| 項目 | 内容 |
+| --- | --- |
+| 入力 | 本のスクリーンショット。PNG、JPEG、WebP を想定する。スマホ固有の形式(HEIC)は対象外 |
+| 枚数 | 1 回の作業で最大 1000 枚 |
+| 書字方向 | 横書きと縦書き |
+| 出力 | 連結して整形した UTF-8 のテキストファイル |
+| 連結順 | 利用者が画面上で決めた順序 |
+| 整形 | ルールベース(LLM は使わない) |
+| 位置情報 | 出力には不要。縦書きの読み順の確認で必要になる可能性がある([事前の検証](#事前の検証)) |
+| 将来の拡張 | 入力するファイルの種類を増やせる構造にする。PDF は今回は対象外 |
+| 認証 | Google の ID トークン。許可メールの利用者のみ |
+| データ所在 | Document AI は `us` ロケーションを使う |
+
+### 受け入れた制約
+
+- 処理中は、ブラウザを開いたままにする必要がある。サーバー側にジョブを
+  持たないためである。
+- 認識済みの本文はブラウザの IndexedDB に保存する。リロードや切断のあとは、
+  未処理の画像だけを再処理できる。ただし画像の再選択は必要である。
+- 1000 枚の所要時間は、1 枚 2〜3 秒、並列 3 として 10〜15 分の見込み。
+  実測で確認する。
+
+### 対象外
+
+PDF、スマホ形式の画像、座標やレイアウトの出力、LLM による整形、ルビ
+(ふりがな)の除去、サーバー側での画像や結果の保管。
+
+## 全体構成
+
+```mermaid
+flowchart LR
+    User[ブラウザ<br>順序つきの画像リスト<br>IndexedDB に結果を保持]
+    subgraph GCP[GCP プロジェクト]
+        FE[Cloud Run frontend]
+        BE[Cloud Run backend<br>POST /api/v1/transcriptions<br>POST /api/v1/transcripts/format]
+        DAI[Document AI<br>us ロケーション<br>processDocument]
+    end
+    Google[Google 公開鍵<br>ID トークン検証]
+
+    User -->|画面の取得| FE
+    User -->|画像 1 枚 multipart<br>Bearer ID トークン<br>並列 3 本| BE
+    BE -->|トークンの検証| Google
+    BE -->|同期呼び出し| DAI
+    BE -->|本文| User
+    User -->|全ページの本文| BE
+    BE -->|連結・整形した本文| User
+    User -->|.txt を Blob で保存| User
+```
+
+- backend は画像と本文を保存しない。サーバー側の状態も持たない。
+- Cloud Run の設定(最大 1 インスタンス、同時 10 件、タイムアウト 60 秒、
+  512 MiB)は変更しない。
+
+## 実装方針
+
+1. **REST の入口を新設する。** 現在の backend は MCP サーバーだけである。
+   ID トークンの検証、CORS、パスごとの本文上限を先に整える。
+2. **業務機能を `domain/transcription/` に作る。** Document AI は
+   `TextRecognizer` ポート(`Protocol`)の裏に隠す。整形ルールは、
+   入出力のない関数として `utils/` に置く。
+3. **frontend は 1 枚ずつ送るキューを持つ。** 並列数は 3 に制限する。
+   429 と一時的な失敗は、待ってから再試行する。結果は 1 枚ごとに
+   IndexedDB に保存する。
+4. **infra は Document AI の API、プロセッサ、IAM を追加する。**
+   GCS と Firestore のジョブ管理は使わない。
+5. **着手の前に、縦書きの認識結果を実サンプルで検証する。**
+
+## 事前の検証
+
+縦書きの本が対象なので、実装前に実サンプル(横書き 10 枚、縦書き 10 枚程度)
+で確認する。
+
+| 確認項目 | 内容 | 結果によって変わること |
+| --- | --- | --- |
+| 縦書きの読み順 | `document.text` が右の列から左へ読む順になっているか | ならない場合は、ブロックや段落の座標から並べ替える処理が必要になる。`TextRecognizer` の返す値に座標を加える |
+| 対応形式 | WebP を含めて、受け付ける形式 | 受け付ける MIME タイプの一覧 |
+| 速度と上限 | 1 枚あたりの所要時間、1 分あたりのリクエスト数の上限 | 並列数、再試行の間隔 |
+| プロセッサ | OCR プロセッサのバージョン、日本語のヒント設定 | 設定値 |
+| 行頭の空白 | OCR が段落頭の字下げを残すか | 段落の判定 |
+
+縦書きの読み順が崩れる場合は、この設計を修正して改めて承認を得る。
+
+## API
+
+共通: パスは `/api/v1/` から始める。認証は `Authorization: Bearer <ID トークン>`。
+エラーの本文は `{ "message": "..." }` とする
+([api-contract.md](../frontend/api-contract.md))。
+
+### POST `/api/v1/transcriptions`
+
+画像 1 枚を文字起こしする。
+
+| 項目 | 内容 |
+| --- | --- |
+| リクエスト | `multipart/form-data`。フィールド `image` に画像 1 枚 |
+| 成功 | 200 `{ "text": "認識した本文" }` |
+| 本文の上限 | 画像 5 MiB。multipart の余白を含めて 6 MiB を上限とする |
+
+| ステータス | 原因 |
+| --- | --- |
+| 401 | トークンなし、不正、期限切れ、許可メール外 |
+| 413 | 画像が上限を超えた |
+| 415 | PNG、JPEG、WebP 以外 |
+| 422 | `image` がない、画像が空 |
+| 429 | Document AI の上限、または backend の同時実行の上限。`Retry-After` を付ける |
+| 502 | Document AI の失敗(タイムアウトを含む) |
+
+### POST `/api/v1/transcripts/format`
+
+ページ順の本文を連結し、整形する。
+
+```json
+// リクエスト
+{ "pages": [ { "text": "…", "failed": false }, { "text": "", "failed": true } ] }
+// レスポンス
+{ "text": "整形した全文", "failed_pages": [2] }
+```
+
+- `pages` は利用者が決めた順序の配列である。`failed_pages` は 1 始まりの位置。
+- 本文の上限は 8 MiB、ページ数は最大 1000。超える場合は 413 と 422 を返す。
+
+## backend
+
+### ファイル構成
+
+| パス | 内容 |
+| --- | --- |
+| `domain/transcription/limits.py` | `MAX_PAGES = 1000`、`MAX_IMAGE_BYTES`、`SUPPORTED_MIME_TYPES` |
+| `domain/transcription/errors.py` | `UnsupportedImageType`、`ImageTooLarge`、`EmptyImage`、`RecognitionFailed`、`RecognitionRateLimited`、`TooManyPages` |
+| `domain/transcription/entities/page_text.py` | `PageText(text, failed)`。「失敗したページの本文は空」を保証する |
+| `domain/transcription/entities/transcript.py` | `Transcript`。ページ数の上限を守り、整形済みの本文と失敗ページの位置を持つ |
+| `domain/transcription/ports/text_recognizer.py` | `TextRecognizer`(`Protocol`)。`async recognize(image: bytes, mime_type: str) -> str` |
+| `domain/transcription/use_cases/transcribe_image.py` | `TranscribeImage.execute(image, mime_type)`。形式、サイズ、空かどうかを検証し、ポートを呼ぶ |
+| `domain/transcription/use_cases/format_transcript.py` | `format_transcript(pages)`。依存先がないので関数にする |
+| `domain/transcription/utils/format_text.py` | 整形の各ルール。入出力のない関数 |
+| `infrastructure/document_ai_recognizer.py` | `DocumentAiRecognizer`。非同期クライアントでの呼び出しと、エラーの変換 |
+| `presentation/http/auth.py` | ID トークンの検証 |
+| `presentation/http/transcription.py` | 2 つのルート。入力の変換と、エラーの HTTP ステータスへの変換 |
+| `presentation/mcp/body_limit.py` | パスごとの本文上限を追加 |
+| `core/config.py`、`core/container.py` | 設定の追加と、`TranscribeImage` の組み立て |
+| `main.py` | REST ルートと CORS の登録 |
+
+入力するファイルの種類の拡張は、`TextRecognizer` が MIME タイプを受け取る
+形で備える。PDF 対応時は infrastructure 側の処理を足す。抽象クラスは、
+実際に必要になった時点で追加する。
+
+### 設定(環境変数)
+
+| 名前 | 既定値 | 内容 |
+| --- | --- | --- |
+| `DOCUMENT_AI_PROJECT_ID` | なし | プロジェクト ID |
+| `DOCUMENT_AI_LOCATION` | `us` | ロケーション |
+| `DOCUMENT_AI_PROCESSOR_ID` | なし | プロセッサ ID |
+| `DOCUMENT_AI_TIMEOUT_SECONDS` | 30 | 1 回の呼び出しの上限。Cloud Run の 60 秒より短くする |
+| `DOCUMENT_AI_MAX_CONCURRENCY` | 8 | backend 全体の同時呼び出し数。超えたら 429 |
+| `FRONTEND_ORIGIN` | なし | CORS で許可するオリジン |
+| `ID_TOKEN_AUDIENCE` | なし | ID トークンの `aud`(frontend の Google クライアント ID) |
+| `TRANSCRIPTION_MAX_BODY_BYTES` | 6 MiB | 画像のアップロード |
+| `TRANSCRIPT_FORMAT_MAX_BODY_BYTES` | 8 MiB | 整形 |
+
+必須の設定が欠けている場合は起動しない(`build_auth` と同じ方針)。
+
+### 実装上の要点
+
+- **ID トークンの検証:** `google-auth` の `verify_oauth2_token` を使う。
+  `aud`、有効期限、`email_verified` を確認し、メールを `AUTH_ALLOWED_EMAILS`
+  と大文字小文字を区別せず照合する。MCP 側と同じ許可リストを使う。
+- **ルートの登録:** FastMCP の `custom_route` で登録する想定。ただし、
+  FastMCP の認証が掛かるか、ミドルウェアの順序がどうなるかは実装時に確認する。
+  CORS のプリフライト(OPTIONS)は認証の前に処理する。
+- **本文の上限:** `BodyLimitMiddleware` は MCP とそれ以外の 2 段階のみ。
+  2 つの REST パスを個別の上限で扱えるようにする。`Content-Length` がない場合に、
+  読み込み途中で打ち切る実装かどうかも確認する。
+- **Document AI の呼び出し:** `RawDocument(content, mime_type)` を渡し、
+  OCR の言語ヒントは `ja` を指定する。自動再試行は無効にし、再試行は
+  frontend に任せる。
+- **エラーの変換:** infrastructure が、Document AI の `ResourceExhausted` を
+  `RecognitionRateLimited` に、その他の例外を `RecognitionFailed` に変換する。
+  HTTP への変換は presentation で行う。
+- **ログ:** 画像と本文は出力しない。MIME タイプ、バイト数、所要時間、
+  結果の文字数、エラーの種類のみを記録する。
+- **依存の追加:** `google-cloud-documentai`、`google-auth`、`python-multipart`。
+
+## 整形ルール
+
+`utils/format_text.py` に置く。ページごとの本文を入力とし、次の順に適用する。
+各ルールは別々の関数にして、単体でテストする。
+
+1. **正規化:** 改行を `\n` にそろえる。制御文字と行末の空白を除く。全角の
+   英数字は半角に、半角カタカナは全角にそろえる(句読点や記号は変えない)。
+2. **ページ番号の除去:** ページの先頭または末尾の行が、数字、漢数字、
+   `- 12 -` の形だけなら除く。
+3. **ヘッダーとフッターの除去:** 各ページの先頭 2 行と末尾 2 行のうち、
+   数字を伏せ字にして同じ文字列になる行が、全ページの 30% 以上かつ
+   3 ページ以上に現れるなら、すべて除く。
+4. **段落内の行の連結:** 行末で折り返された行をつなぐ。
+   - 日本語どうしは、空白を入れずにつなぐ。
+   - 英数字どうしは、空白 1 つを入れてつなぐ。
+   - 英単語のハイフンで終わる行は、ハイフンを除いてつなぐ。
+5. **段落の判定:** 前の行が文末の記号(`。！？」』）`)で終わり、かつ次の
+   いずれかの場合は、段落を分ける。
+   - 前の行が、そのページの行の長さの中央値の 80% 未満である(段落の最終行は短い)。
+   - 次の行が `「` で始まり、前の行が `」` で終わる(会話文)。
+   - 次の行が全角空白で始まる(字下げが残っている場合のみ)。
+6. **ページをまたぐ段落:** 前のページの最後の段落が文末の記号で終わっておらず、
+   見出しでもない場合は、次のページの最初の段落とつなぐ。
+7. **失敗ページ:** `[p.N 認識失敗]` を独立した段落として入れる。前後の段落とは
+   つながない。
+8. **空行:** 段落の間は空行 1 つにする。先頭と末尾の空行は除く。
+
+縦書きと横書きで、同じルールを使う。縦書きの読み順が正しいことが前提である。
+字下げは OCR が残さない可能性が高いので、段落の判定は「文末の記号と短い行」を
+主にする。
+
+既知の限界: ルビ(ふりがな)、脚注、図やキャプションは区別できない。
+ルビは本文に混ざる可能性がある。
+
+## frontend
+
+`features/transcription/` に作る。
+
+| 内容 | 仕様 |
+| --- | --- |
+| 画像の選択 | 選択とドラッグ&ドロップ。PNG、JPEG、WebP のみ。5 MiB を超えるものは、一覧で理由を示して除外する |
+| 並び順 | 初期はファイル名の自然順(数字を数として扱う)。上へ、下へのボタンで並べ替える |
+| 一覧の表示 | 1000 件を一度に描画しない。仮想スクロールにする。ライブラリは既存の依存を見て決める |
+| サムネイル | `URL.createObjectURL`。表示しなくなったら `revokeObjectURL` する |
+| 送信キュー | 並列 3。画像ごとに、待機、処理中、成功、失敗の状態を持つ |
+| 再試行 | 429、502、ネットワーク断は、指数バックオフで最大 3 回。`Retry-After` があれば従う。429 以外の 4xx は再試行しない |
+| 保存 | 成功した 1 枚ごとに IndexedDB に保存する。キーは「ファイル名、サイズ、更新日時」 |
+| 再開 | 同じ画像を選び直すと、保存済みの結果を再利用し、未処理の分だけ送る |
+| 完了後 | 全ページの本文を `/format` に送る。結果を `Blob` にして、`transcript-<日付>.txt` として保存させる |
+| 失敗の扱い | 失敗した画像だけを再試行できる。失敗が残ったまま保存する場合は、失敗の印を入れることを確認する |
+| 注意の表示 | 処理中にタブを閉じないよう案内する。`beforeunload` で確認を出す |
+| 401 | 既存の `onUnauthorized` に従い、ログイン画面へ戻す |
+
+そのほかの変更:
+
+- `http-client.ts` に `postForm`(multipart)を追加する。現在は JSON 前提である。
+- `nginx.conf.template` の CSP の `img-src` に `blob:` を追加する。
+- `src/api/mocks/handlers.ts` に、2 つのエンドポイントのモックを追加する。
+- `nav-items.ts` に、文字起こしの画面を追加する。
+
+## infra(Terraform)
+
+| 内容 | 仕様 |
+| --- | --- |
+| モジュール | `infra/gcp/modules/document_ai/` を追加する |
+| API | `documentai.googleapis.com` を有効化する |
+| プロセッサ | `google_document_ai_processor`。種類は OCR、ロケーションは `us` |
+| IAM | backend のサービスアカウントに `roles/documentai.apiUser` |
+| Cloud Run | backend に環境変数 `DOCUMENT_AI_*`、`FRONTEND_ORIGIN`、`ID_TOKEN_AUDIENCE` を追加する |
+| 変更しないもの | タイムアウト、メモリ、インスタンス数 |
+
+プロセッサの種類とバージョンは、事前の検証の結果で確定する。
+
+## セキュリティと運用
+
+- 認証は、ID トークンの検証と許可メールの照合の 2 段階である。
+- 費用は 1000 ページあたり約 1.5 USD の見込み(実装前に公式で確認する)。
+  許可メールの利用者のみで、インスタンスは 1 つに固定しているため、暴走の
+  リスクは小さい。予算アラートの設定を推奨する。
+- 画像と本文は、サーバーに保存せず、ログにも出さない。
+- 同時実行の上限(`DOCUMENT_AI_MAX_CONCURRENCY`)は、他の利用者や MCP の
+  処理を圧迫しないためのものである。
+
+## テスト
+
+| 対象 | 内容 |
+| --- | --- |
+| 整形ルール(単体) | ルールごとに、横書きと縦書きの実サンプルから作った入力と期待値。ページ番号、ヘッダー、段落、会話文、ページまたぎ、失敗ページ、空入力 |
+| エンティティ(単体) | `PageText` の「失敗なら本文は空」、`Transcript` のページ数の上限 |
+| `TranscribeImage`(単体) | 偽の `TextRecognizer` で、形式違反、サイズ超過、空、成功、認識失敗 |
+| 認証(単体) | 期限切れ、`aud` の違い、許可外のメール、`email_verified` が false |
+| presentation | multipart の変換、エラーの HTTP ステータス、`Retry-After`、本文の上限、CORS のプリフライト |
+| infrastructure(結合) | 実際の Document AI を呼ぶテスト 1 本(手動実行)。実行しない場合は、その旨を報告する |
+| frontend | キュー(並列数、再試行、再開)、並べ替え、失敗の扱いを MSW のモックで確認する |
+
+## 進め方
+
+CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的でブランチを切る。
+
+| 順 | ブランチ | 内容 |
+| --- | --- | --- |
+| 0 | (コード変更なし) | 事前の検証 |
+| 1 | `feat/add-rest-foundation` | ID トークン検証、CORS、パスごとの本文上限 |
+| 2 | `feat/add-document-ai-infra` | Terraform(API、プロセッサ、IAM、環境変数) |
+| 3 | `feat/add-transcription-api` | `TextRecognizer`、`TranscribeImage`、`POST /transcriptions` |
+| 4 | `feat/add-text-formatting` | 整形ルールと `POST /transcripts/format` |
+| 5 | `feat/add-transcription-ui` | frontend の画面、キュー、IndexedDB、CSP |
+
+各 PR で、次の文書を更新する。
+
+- この文書(実装結果に合わせる)
+- `docs/application/frontend/transcription.md`(新規)
+- `docs/application/frontend/api-contract.md`(エンドポイントの表)
+- `docs/infra/architecture.md`(構成図と構成要素)
+- `docs/infra/access-control.md`(IAM)
+- `docs/README.md`(目次)
+
+## 未確定事項
+
+| 項目 | 確認の方法 |
+| --- | --- |
+| 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
+| 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
+| `custom_route` に認証とミドルウェアがどう掛かるか | 実装時に確認 |
+| frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | `auth.md` と設定の確認 |
+| 仮想スクロールのライブラリ | 既存の依存の確認 |
