@@ -8,7 +8,11 @@ from key_value.aio.stores.memory import MemoryStore
 from mcp.server.auth.provider import RegistrationError
 from mcp.shared.auth import OAuthClientInformationFull
 
-from core.auth import build_auth, build_firestore_store
+from core.auth import (
+    build_auth,
+    build_firestore_store,
+    build_id_token_authenticator,
+)
 from core.config import Settings
 from presentation.mcp.access import allow_emails
 
@@ -55,6 +59,29 @@ def test_build_auth_rejects_no_auth_on_public_host():
 def test_build_auth_rejects_partial_settings():
     with pytest.raises(ValueError, match="GOOGLE_CLIENT_SECRET"):
         build_auth(Settings(_env_file=None, google_client_id="id"))
+
+
+def test_build_id_token_authenticator_verifies_with_audience(monkeypatch):
+    received = []
+
+    def verify(token, request, audience):
+        received.append((token, audience))
+        return {"email": "me@example.com", "email_verified": True}
+
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", verify)
+    authenticator = build_id_token_authenticator(
+        Settings(
+            _env_file=None,
+            id_token_audience="audience",
+            frontend_origin="https://app.example.com",
+            auth_allowed_emails=["me@example.com"],
+        )
+    )
+
+    email = asyncio.run(authenticator.authenticate("Bearer token"))
+
+    assert email == "me@example.com"
+    assert received == [("token", "audience")]
 
 
 @pytest.mark.parametrize(
