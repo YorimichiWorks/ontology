@@ -10,7 +10,7 @@ from domain.transcription.limits import MAX_IMAGE_BYTES
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from main import build_http_middleware
 from presentation.http.auth import Unauthorized
-from presentation.http.paths import TRANSCRIPTIONS_PATH
+from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.http.transcription import register_transcription_routes
 
 
@@ -156,3 +156,99 @@ def test_returns_502_when_recognition_fails():
 
     assert response.status_code == 502
     assert "Boom" not in response.text
+
+
+# --- POST /api/v1/transcripts/format ---------------------------------------
+
+
+def _format(client, body=None, token="good", content=None):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if content is not None:
+        headers["Content-Type"] = "application/json"
+        return client.post(TRANSCRIPT_FORMAT_PATH, content=content, headers=headers)
+    return client.post(TRANSCRIPT_FORMAT_PATH, json=body, headers=headers)
+
+
+def test_formats_pages_and_reports_failed_pages():
+    pages = [
+        {"text": "一枚目です。"},
+        {"text": "", "failed": True},
+        {"text": "三枚目です。", "failed": False},
+    ]
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": pages})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "text": "一枚目です。\n\n[p.2 認識失敗]\n\n三枚目です。",
+        "failed_pages": [2],
+    }
+
+
+def test_formats_empty_pages():
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": []})
+
+    assert response.json() == {"text": "", "failed_pages": []}
+
+
+@pytest.mark.parametrize("token", [None, "bad"])
+def test_format_rejects_unauthenticated_request(token):
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": []}, token=token)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"pages": "text"},
+        {"pages": [{"failed": False}]},
+        {"pages": [{"text": 1}]},
+        {"pages": [None]},
+        [],
+    ],
+)
+def test_format_rejects_malformed_body(body):
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, body)
+
+    assert response.status_code == 422
+    assert "message" in response.json()
+
+
+@pytest.mark.parametrize("content", [b"not json", b"\xff\xfe", b""])
+def test_format_rejects_non_json_body(content):
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, content=content)
+
+    assert response.status_code == 422
+
+
+def test_format_rejects_failed_page_with_text_without_echoing_it():
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, {"pages": [{"text": "秘密の本文", "failed": True}]})
+
+    assert response.status_code == 422
+    assert "秘密の本文" not in response.text
+
+
+def test_format_accepts_1000_pages_and_rejects_more():
+    with _client(FakeRecognizer()) as client:
+        ok = _format(client, {"pages": [{"text": "", "failed": True}] * 1000})
+        too_many = _format(client, {"pages": [{"text": "", "failed": True}] * 1001})
+
+    assert ok.status_code == 200
+    assert len(ok.json()["failed_pages"]) == 1000
+    assert too_many.status_code == 422
+
+
+def test_format_rejects_body_over_8_mib():
+    body = b'{"pages":[{"text":"' + b"a" * (8 * 1024 * 1024) + b'"}]}'
+    with _client(FakeRecognizer()) as client:
+        response = _format(client, content=body)
+
+    assert response.status_code == 413
