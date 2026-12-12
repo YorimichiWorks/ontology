@@ -5,6 +5,9 @@ import { delay, http, HttpResponse } from 'msw'
 export const handlers = [
   http.get('*/api/v1/health', () => HttpResponse.json({ status: 'ok' })),
 
+  // ログインの確認。モックでは全員を許可する。
+  http.get('*/api/v1/me', () => HttpResponse.json({ email: 'dev@example.com' })),
+
   // 画像 1 枚の文字起こし。ファイル名に "fail" を含むと 502、"busy" を含むと 429 を返す。
   http.post('*/api/v1/transcriptions', async ({ request }) => {
     const image = (await request.formData()).get('image')

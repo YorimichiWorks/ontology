@@ -5,6 +5,7 @@ from core.auth import build_auth, build_id_token_authenticator
 from core.config import Settings, get_settings
 from core.container import build_container, build_transcribe_image
 from core.logging_config import configure_logging
+from presentation.http.me import register_me_route
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
@@ -21,7 +22,7 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
             Middleware(
                 CORSMiddleware,
                 allow_origins=[settings.frontend_origin],
-                allow_methods=["POST"],
+                allow_methods=["GET", "POST"],
                 allow_headers=["Authorization", "Content-Type"],
                 expose_headers=["Retry-After"],
                 max_age=600,
@@ -61,9 +62,9 @@ def main() -> None:
         allowed_emails=settings.auth_allowed_emails,
     )
     # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
-    register_transcription_routes(
-        server, build_id_token_authenticator(settings), build_transcribe_image(settings)
-    )
+    authenticator = build_id_token_authenticator(settings)
+    register_me_route(server, authenticator)
+    register_transcription_routes(server, authenticator, build_transcribe_image(settings))
     server.run(
         transport="http",
         host=settings.host,

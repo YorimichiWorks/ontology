@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/shared/ui/tooltip'
 import { ApiProvider } from './ApiProvider'
 import { AuthProvider } from './AuthProvider'
 import { ThemeProvider } from './ThemeProvider'
+import { createSessionVerifier } from './verify-session'
 
 export { useAuth } from './AuthProvider'
 export { useTheme } from './ThemeProvider'
@@ -23,12 +24,13 @@ export function Providers({
   children: ReactNode
 }) {
   const [queryClient] = useState(() => new QueryClient())
+  const [verifySession] = useState(() => createSessionVerifier(config.apiBaseUrl))
   return (
     <ThemeProvider>
       {/* OS の「視差効果を減らす」設定が有効なら、移動や拡大のアニメーションを止める。 */}
       <MotionConfig reducedMotion="user">
         <TooltipProvider>
-          <AuthProvider authClient={authClient}>
+          <AuthProvider authClient={authClient} verifySession={verifySession}>
             <ApiProvider baseUrl={config.apiBaseUrl}>
               <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
             </ApiProvider>
