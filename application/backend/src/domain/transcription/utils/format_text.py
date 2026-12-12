@@ -50,8 +50,8 @@ _MARKDOWN_INLINE_ESCAPES = str.maketrans({char: "\\" + char for char in "\\`*_[]
 _MARKDOWN_LINE_START = re.compile(r"^([#+\-])")
 # 行頭の番号つきリスト(「1.」「1)」)
 _MARKDOWN_ORDERED_ITEM = re.compile(r"^(\d{1,9})([.)])(?=\s|$)")
-# 見出しの末尾の「 ##」は、記法として消えてしまう。
-_MARKDOWN_CLOSING_HASHES = re.compile(r"(?<=\s)(#+)$")
+# 見出しの末尾の「 ##」と「#」だけの見出しは、記法として消えてしまう。
+_MARKDOWN_CLOSING_HASHES = re.compile(r"(?<!\S)(#+)$")
 
 
 @dataclass(frozen=True)
