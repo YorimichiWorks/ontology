@@ -20,7 +20,9 @@ from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
+from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from infrastructure.bm25_node_search import Bm25NodeSearch
+from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
@@ -83,6 +85,25 @@ def build_container(settings: Settings) -> Container:
         list_tags=ListTags(lister),
         list_notes=ListNotes(lister),
         list_sources=ListSources(lister),
+    )
+
+
+def build_transcribe_image(settings: Settings) -> TranscribeImage:
+    required = {
+        "DOCUMENT_AI_PROJECT_ID": settings.document_ai_project_id,
+        "DOCUMENT_AI_PROCESSOR_ID": settings.document_ai_processor_id,
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise ValueError(f"Missing Document AI settings: {', '.join(missing)}")
+    return TranscribeImage(
+        DocumentAiRecognizer(
+            project_id=settings.document_ai_project_id,
+            location=settings.document_ai_location,
+            processor_id=settings.document_ai_processor_id,
+            timeout_seconds=settings.document_ai_timeout_seconds,
+            max_concurrency=settings.document_ai_max_concurrency,
+        )
     )
 
 

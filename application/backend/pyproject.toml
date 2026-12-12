@@ -13,6 +13,8 @@ dependencies = [
     "pyyaml>=6",
     "structlog>=26.1.0",
     "google-auth[requests]>=2.63.1",
+    "google-cloud-documentai>=3.17.0",
+    "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]

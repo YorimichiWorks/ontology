@@ -319,6 +319,7 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 | --- | --- | --- |
 | 1 | 実装済み | 下記 |
 | 2 | 実装済み | 下記 |
+| 3 | 実装済み | 下記 |
 
 順 1(REST の基盤)の実装結果:
 
@@ -348,12 +349,33 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 - `documentai.googleapis.com` を有効化した。Cloud Run の設定は変えていない。
 - `terraform fmt` と `terraform validate` は通した。`plan` と `apply` は未実施。
 
+順 3(`POST /transcriptions`)の実装結果:
+
+- 設計どおりのファイル構成で実装した。`errors.py` には、順 3 で使う 5 つだけを置いた。
+  `TooManyPages` と `MAX_PAGES` は順 4 で追加する。
+- `TranscribeImage` は、MIME タイプ(大文字小文字とパラメータを除いて比較)、空、
+  サイズの順に検証する。`execute` は `async`。
+- 同時実行の上限は `DocumentAiRecognizer` が持つ。上限に達したら待たせず
+  `RecognitionRateLimited` を送出し、429 になる。`Retry-After` は 10 秒の固定値。
+- ルートは `custom_route` で登録した。FastMCP の OAuth は `custom_route` に掛からないため、
+  ルートの先頭で `IdTokenAuthenticator` を呼ぶ。OAuth が有効なアプリでも、MCP のトークンなしで
+  ID トークンだけで呼べることをテストで確認した。CORS と本文の上限(6 MiB)も、このルートに掛かる。
+- multipart は `request.form(max_files=1, max_fields=1)` で読む。`image` がファイルでない、
+  形式が不正、multipart でない場合は 422。
+- 起動時に、`DOCUMENT_AI_PROJECT_ID`、`DOCUMENT_AI_PROCESSOR_ID`、`ID_TOKEN_AUDIENCE`、
+  `FRONTEND_ORIGIN`、`AUTH_ALLOWED_EMAILS` が欠けていれば `ValueError` で起動しない。
+  ローカルで起動する場合も、これらの設定が必要になる。
+- `TextRecognizer` は本文の文字列だけを返す。座標は、縦書きの検証の結果で必要になった場合に足す。
+- 実際の Document AI を呼ぶテストは `tests/integration/test_document_ai_recognizer.py`。
+  `DOCUMENT_AI_TEST_IMAGE` などが未設定ならスキップする。**手動実行は未実施**。
+- 依存に `google-cloud-documentai` と `python-multipart` を追加した。
+
 ## 未確定事項
 
 | 項目 | 確認の方法 |
 | --- | --- |
 | 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
 | 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
-| `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
+| `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認済み(上記)。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
 | frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | デプロイの手順は同じ Variables を使う前提。実環境の値は未確認 |
 | 仮想スクロールのライブラリ | 既存の依存の確認 |
