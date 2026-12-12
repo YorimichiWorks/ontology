@@ -1,3 +1,5 @@
+import random
+
 import pytest
 
 from domain.transcription.entities.page_text import PageText
@@ -153,6 +155,27 @@ def test_remove_repeated_lines_ignores_empty_pages_in_ratio():
 )
 def test_join_lines(previous, following, expected):
     assert join_lines(previous, following) == expected
+
+
+def test_split_paragraphs_matches_repeated_join_lines():
+    rng = random.Random(0)
+    pieces = ["a", "b-", "-", "x", "あ", "い", "9", "-c", "Zed-", "ん"]
+    for _ in range(300):
+        # 同じ長さの行にして、見出しと段落分割を起こさない
+        lines = [rng.choice(pieces) * 3 for _ in range(8)]
+        expected = lines[0]
+        for line in lines[1:]:
+            expected = join_lines(expected, line)
+
+        assert _texts(split_paragraphs(lines)) == [expected]
+
+
+def test_split_paragraphs_joins_hyphenated_word_across_lines():
+    lines = ["a" * 30 + "inter-", "b" * 30 + "na-", "c" * 30 + "tional"]
+
+    assert _texts(split_paragraphs(lines)) == [
+        "a" * 30 + "inter" + "b" * 30 + "na" + "c" * 30 + "tional"
+    ]
 
 
 # --- 段落 -----------------------------------------------------------------
