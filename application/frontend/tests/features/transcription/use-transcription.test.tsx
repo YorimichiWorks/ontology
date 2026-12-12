@@ -300,4 +300,27 @@ describe('useTranscription', () => {
     expect(postForm).toHaveBeenCalledTimes(3)
     expect(result.current.counts).toMatchObject({ done: 3, waiting: 3 })
   })
+
+  it('画面を離れると、新しい画像を始めず、処理中の分は保存する', async () => {
+    const gate = deferred<{ text: string }>()
+    const postForm = vi.fn(() => gate.promise)
+    const { result, unmount, store } = setup(postForm)
+    await act(() =>
+      result.current.addFiles(Array.from({ length: 6 }, (_, i) => imageFile(`p${i}.png`))),
+    )
+    let run!: Promise<void>
+    act(() => {
+      run = result.current.start()
+    })
+    await waitFor(() => expect(postForm).toHaveBeenCalledTimes(3))
+
+    unmount()
+    gate.resolve({ text: '本文' })
+    await run
+
+    expect(postForm).toHaveBeenCalledTimes(3)
+    expect(
+      await store.getMany(['p0.png', 'p1.png', 'p2.png'].map((n) => fileId(imageFile(n)))),
+    ).toHaveProperty('size', 3)
+  })
 })
