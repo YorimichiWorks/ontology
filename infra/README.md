@@ -54,6 +54,33 @@ terraform plan
 terraform apply
 ```
 
+## Cloud Run の規模
+
+`terraform.tfvars` の `backend_service` と `frontend_service` で、サービスごとに
+指定し、`terraform apply` する。省略した項目は既定値になる。
+項目名を誤るとエラーにならず無視されるため、`terraform plan` で反映を確認する。
+
+| 項目 | 内容 | 既定値 |
+| --- | --- | --- |
+| `min_instance_count` | 常に起動しておく数。1以上にすると待機中も費用がかかる | 0 |
+| `max_instance_count` | 最大インスタンス数 | 1 |
+| `concurrency` | 1インスタンスの同時リクエスト数 | 10 |
+| `timeout_seconds` | リクエストのタイムアウト(秒) | 60 |
+| `cpu` | CPU | `"1"` |
+| `memory` | メモリ | `"512Mi"` |
+
+```hcl
+frontend_service = {
+  max_instance_count = 3
+}
+```
+
+backend は次の値をインスタンスのメモリで数える。`max_instance_count` を
+2以上にすると、全体の上限は最大で台数倍に緩む。
+
+- OAuth のエンドポイントのレート制限
+- 文字起こしの同時実行数(`DOCUMENT_AI_MAX_CONCURRENCY`)
+
 ## OAuth の設定
 
 1. Google Cloud コンソールの「Google Auth Platform」で同意画面を設定する。
@@ -238,7 +265,8 @@ Cloud DNS ゾーンは GCP に残り、費用がかかる。ドメインを使�
   1分20回まで受け付ける。接続元は IPv4 ならアドレス、IPv6 なら /64 で区別する。
   `/register` は、全接続元の合計でも1分30回までとする。この上限に達している間は、
   正規の利用者も登録できない。
-  回数はメモリに持つため、最大インスタンス数1を前提とする。
+  回数はインスタンスごとにメモリに持つため、上限どおりに効くのは
+  最大インスタンス数が1の場合である。
 - WAF はない。
 - 認証は Google の OAuth。`allowed_emails` の利用者だけがツールを使える。
 - シークレットを更新した場合は、Cloud Run の新しいリビジョンをデプロイする。

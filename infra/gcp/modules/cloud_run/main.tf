@@ -5,11 +5,11 @@ resource "google_cloud_run_v2_service" "this" {
 
   template {
     service_account                  = var.service_account
-    max_instance_request_concurrency = 10
-    timeout                          = "60s"
+    max_instance_request_concurrency = var.concurrency
+    timeout                          = "${var.timeout_seconds}s"
 
     scaling {
-      min_instance_count = 0
+      min_instance_count = var.min_instance_count
       max_instance_count = var.max_instance_count
     }
 
@@ -18,8 +18,8 @@ resource "google_cloud_run_v2_service" "this" {
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "512Mi"
+          cpu    = var.cpu
+          memory = var.memory
         }
         # CPU はリクエスト処理中のみ割り当て、起動時は一時的に増やす。
         cpu_idle          = true

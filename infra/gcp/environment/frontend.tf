@@ -19,16 +19,22 @@ module "frontend" {
   image           = var.frontend_image
   service_account = google_service_account.frontend.email
 
+  min_instance_count = var.frontend_service.min_instance_count
+  max_instance_count = var.frontend_service.max_instance_count
+  concurrency        = var.frontend_service.concurrency
+  timeout_seconds    = var.frontend_service.timeout_seconds
+  cpu                = var.frontend_service.cpu
+  memory             = var.frontend_service.memory
+
   # 実行時に上書きできるのは CSP の connect-src だけ(VITE_* はビルド時に埋め込まれる)。
   env = {
     API_ORIGIN = local.backend_url
   }
 
   # 静的ファイルを配信するだけで、秘密情報を持たない。ブラウザから直接取得するため
-  # IAM 認証は使えない。Cloud Armor の代わりに、インスタンス数で費用と負荷の上限を決める。
+  # IAM 認証は使えない。Cloud Armor の代わりに、最大インスタンス数で費用と負荷の上限を決める。
   ingress               = "INGRESS_TRAFFIC_ALL"
   allow_unauthenticated = true
-  max_instance_count    = 1
 
   depends_on = [google_project_service.required]
 }

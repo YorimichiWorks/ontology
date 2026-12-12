@@ -58,3 +58,33 @@ variable "max_instance_count" {
     error_message = "1以上の整数を指定してください。"
   }
 }
+
+variable "min_instance_count" {
+  description = "常に起動しておくインスタンス数"
+  type        = number
+  default     = 0
+}
+
+variable "concurrency" {
+  description = "1インスタンスが同時に処理するリクエスト数"
+  type        = number
+  default     = 10
+}
+
+variable "timeout_seconds" {
+  description = "リクエストのタイムアウト(秒)"
+  type        = number
+  default     = 60
+}
+
+variable "cpu" {
+  description = "1インスタンスの CPU"
+  type        = string
+  default     = "1"
+}
+
+variable "memory" {
+  description = "1インスタンスのメモリ"
+  type        = string
+  default     = "512Mi"
+}

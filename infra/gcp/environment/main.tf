@@ -90,6 +90,13 @@ module "backend" {
   image           = var.backend_image
   service_account = google_service_account.backend.email
 
+  min_instance_count = var.backend_service.min_instance_count
+  max_instance_count = var.backend_service.max_instance_count
+  concurrency        = var.backend_service.concurrency
+  timeout_seconds    = var.backend_service.timeout_seconds
+  cpu                = var.backend_service.cpu
+  memory             = var.backend_service.memory
+
   env = {
     APP_ENV             = "prod"
     HOST                = "0.0.0.0"
