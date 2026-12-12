@@ -1,11 +1,12 @@
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from core.auth import build_auth
+from core.auth import build_auth, build_id_token_authenticator
 from core.config import Settings, get_settings
-from core.container import build_container
+from core.container import build_container, build_transcribe_image
 from core.logging_config import configure_logging
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
+from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
 from presentation.mcp.server import create_mcp_server
@@ -58,6 +59,10 @@ def main() -> None:
         build_container(settings),
         auth=auth,
         allowed_emails=settings.auth_allowed_emails,
+    )
+    # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
+    register_transcription_routes(
+        server, build_id_token_authenticator(settings), build_transcribe_image(settings)
     )
     server.run(
         transport="http",

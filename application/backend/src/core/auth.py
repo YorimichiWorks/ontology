@@ -8,6 +8,7 @@ from key_value.aio.stores.firestore import (
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
 from core.config import Settings
+from presentation.http.auth import IdTokenAuthenticator
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -55,3 +56,16 @@ def build_auth(settings: Settings) -> GoogleProvider | None:
         client_storage=storage,
         allowed_client_redirect_uris=settings.auth_allowed_redirect_uris,
     )
+
+
+def build_id_token_authenticator(settings: Settings) -> IdTokenAuthenticator:
+    """frontend からの REST 呼び出しの認証を組み立てる。設定が欠けていれば起動しない。"""
+    required = {
+        "ID_TOKEN_AUDIENCE": settings.id_token_audience,
+        "FRONTEND_ORIGIN": settings.frontend_origin,
+        "AUTH_ALLOWED_EMAILS": settings.auth_allowed_emails,
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise ValueError(f"Missing REST API settings: {', '.join(missing)}")
+    return IdTokenAuthenticator(settings.id_token_audience, settings.auth_allowed_emails)

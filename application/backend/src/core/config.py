@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, PositiveInt, SecretStr
+from pydantic import Field, PositiveFloat, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from core.logging_config import LogLevel
@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     neo4j_username: str = "neo4j"
     neo4j_password: SecretStr | None = None
     neo4j_database: str = "neo4j"
+
+    document_ai_project_id: str | None = None
+    document_ai_location: str = "us"
+    document_ai_processor_id: str | None = None
+    # Cloud Run のタイムアウト(60 秒)より短くする
+    document_ai_timeout_seconds: PositiveFloat = 30
+    # backend 全体の同時呼び出し数。超えたら 429 を返す
+    document_ai_max_concurrency: PositiveInt = 8
 
     # search_graph が起点ノードからたどるホップ数
     graph_search_hops: int = Field(default=1, ge=1, le=MAX_HOPS)

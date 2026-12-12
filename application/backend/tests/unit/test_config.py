@@ -14,3 +14,24 @@ def test_reads_graph_search_hops_from_environment(monkeypatch):
 def test_rejects_graph_search_hops_out_of_range(hops):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, graph_search_hops=hops)
+
+
+def test_document_ai_defaults():
+    settings = Settings(_env_file=None)
+
+    assert settings.document_ai_location == "us"
+    assert settings.document_ai_timeout_seconds == 30
+    assert settings.document_ai_max_concurrency == 8
+    assert settings.document_ai_project_id is None
+    assert settings.document_ai_processor_id is None
+
+
+def test_transcription_settings_are_required_to_build():
+    from core.auth import build_id_token_authenticator
+    from core.container import build_transcribe_image
+
+    settings = Settings(_env_file=None)
+    with pytest.raises(ValueError, match="DOCUMENT_AI_PROJECT_ID, DOCUMENT_AI_PROCESSOR_ID"):
+        build_transcribe_image(settings)
+    with pytest.raises(ValueError, match="ID_TOKEN_AUDIENCE, FRONTEND_ORIGIN, AUTH_ALLOWED_EMAILS"):
+        build_id_token_authenticator(settings)
