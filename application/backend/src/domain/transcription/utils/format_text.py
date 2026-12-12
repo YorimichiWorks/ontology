@@ -124,16 +124,27 @@ def join_lines(previous: str, following: str) -> str:
     日本語は空白なし、英数字どうしは空白 1 つ。英単語のハイフンで終わる場合は
     ハイフンを除く。
     """
+    drop_hyphen, separator = _connection(previous[-2:], following)
+    if drop_hyphen:
+        previous = previous[:-1]
+    return previous + separator + following
+
+
+def _connection(previous_tail: str, following: str) -> tuple[bool, str]:
+    """行のつなぎ方を返す。(末尾のハイフンを除くか, 間に挟む文字列)
+
+    判定に使うのは前の行の末尾 2 文字だけなので、長い段落全体を渡す必要はない。
+    """
     if (
-        previous.endswith("-")
-        and len(previous) >= 2
-        and _is_ascii_letter(previous[-2])
+        previous_tail.endswith("-")
+        and len(previous_tail) >= 2
+        and _is_ascii_letter(previous_tail[-2])
         and _is_ascii_letter(following[0])
     ):
-        return previous[:-1] + following
-    if _is_ascii_text(previous[-1]) and _is_ascii_text(following[0]):
-        return f"{previous} {following}"
-    return previous + following
+        return True, ""
+    if _is_ascii_text(previous_tail[-1]) and _is_ascii_text(following[0]):
+        return False, " "
+    return False, ""
 
 
 def _is_ascii_letter(char: str) -> bool:
@@ -161,28 +172,40 @@ def split_paragraphs(lines: list[str]) -> list[Paragraph]:
     median_length = statistics.median(len(line.strip()) for line in lines)
 
     paragraphs: list[Paragraph] = []
-    current: str | None = None
+    # 段落は行の断片で蓄積し、確定したときに 1 回だけ結合する。
+    parts: list[str] = []
+    tail = ""  # 蓄積した段落の末尾 2 文字
     previous = ""
     for line in lines:
         text = line.strip()
         if _is_heading(text, median_length):
-            if current is not None:
-                paragraphs.append(Paragraph(current))
-                current = None
+            if parts:
+                paragraphs.append(Paragraph("".join(parts)))
+                parts = []
             paragraphs.append(Paragraph(text, heading=True))
             continue
 
-        if current is None:
-            current = text
+        if not parts:
+            parts = [text]
+            tail = text[-2:]
         elif _starts_new_paragraph(previous, text, line, median_length):
-            paragraphs.append(Paragraph(current))
-            current = text
+            paragraphs.append(Paragraph("".join(parts)))
+            parts = [text]
+            tail = text[-2:]
         else:
-            current = join_lines(current, text)
+            drop_hyphen, separator = _connection(tail, text)
+            if drop_hyphen:
+                parts[-1] = parts[-1][:-1]
+                if not parts[-1]:
+                    parts.pop()
+            if separator:
+                parts.append(separator)
+            parts.append(text)
+            tail = ((tail[:-1] if drop_hyphen else tail) + separator + text)[-2:]
         previous = text
 
-    if current is not None:
-        paragraphs.append(Paragraph(current))
+    if parts:
+        paragraphs.append(Paragraph("".join(parts)))
     return paragraphs
 
 
