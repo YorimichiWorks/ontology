@@ -219,7 +219,7 @@ def format_pages(pages: Sequence[PageText]) -> str:
         page_paragraphs = split_paragraphs(lines)
         if not page_paragraphs:
             continue
-        if continues:
+        if continues and not page_paragraphs[0].heading:
             paragraphs[-1] = Paragraph(join_lines(paragraphs[-1].text, page_paragraphs[0].text))
             page_paragraphs = page_paragraphs[1:]
         paragraphs.extend(page_paragraphs)
