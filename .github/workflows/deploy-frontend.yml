@@ -70,6 +70,8 @@ jobs:
       # ブラウザが呼ぶ backend のオリジン。ビルド時に埋め込まれる。
       VITE_API_BASE_URL: ${{ secrets.SERVICE_URL }}
       VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      # 任意。未設定なら Drive への保存を表示しない。
+      VITE_GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
     steps:
       # 空のままビルドすると、実行時にしか検出できない壊れた画面が配信される。
       - name: Check required variables
@@ -101,6 +103,7 @@ jobs:
           docker build \
             --build-arg VITE_API_BASE_URL \
             --build-arg VITE_GOOGLE_CLIENT_ID \
+            --build-arg VITE_GOOGLE_API_KEY \
             -t "${image}:${SHA}" application/frontend
           if ! docker push "${image}:${SHA}" >/dev/null 2>&1; then
             echo "::error::イメージの push に失敗しました"; exit 1

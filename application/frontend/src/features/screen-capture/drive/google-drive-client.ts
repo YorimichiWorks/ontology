@@ -1,0 +1,249 @@
+import { loadScript } from '@/shared/lib/load-script'
+import type { DriveClient, DriveFolder } from './drive-client'
+
+const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client'
+const GAPI_SCRIPT_URL = 'https://apis.google.com/js/api.js'
+/** アプリが作ったファイルと、利用者が Picker で選んだものだけを扱える権限。 */
+const SCOPE = 'https://www.googleapis.com/auth/drive.file'
+const API_URL = 'https://www.googleapis.com/drive/v3'
+const UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable'
+const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
+/** 期限切れの直前のトークンは使わない。 */
+const EXPIRY_MARGIN_MS = 60_000
+
+interface TokenResponse {
+  access_token?: string
+  expires_in?: number | string
+  scope?: string
+  error?: string
+}
+
+interface TokenClientConfig {
+  client_id: string
+  scope: string
+  prompt: string
+  login_hint?: string
+  callback: (response: TokenResponse) => void
+  error_callback: (error: { type: string }) => void
+}
+
+interface PickerData {
+  action: string
+  docs?: DriveFolder[]
+}
+
+interface DocsView {
+  setParent(parentId: string): DocsView
+  setIncludeFolders(included: boolean): DocsView
+  setSelectFolderEnabled(enabled: boolean): DocsView
+  setMimeTypes(mimeTypes: string): DocsView
+}
+
+interface PickerBuilder {
+  addView(view: DocsView): PickerBuilder
+  setOAuthToken(token: string): PickerBuilder
+  setDeveloperKey(key: string): PickerBuilder
+  setAppId(appId: string): PickerBuilder
+  setOrigin(origin: string): PickerBuilder
+  setCallback(callback: (data: PickerData) => void): PickerBuilder
+  build(): { setVisible(visible: boolean): void; dispose?(): void }
+}
+
+interface GoogleGlobals {
+  google?: {
+    accounts?: {
+      oauth2?: { initTokenClient(config: TokenClientConfig): { requestAccessToken(): void } }
+    }
+    picker?: {
+      ViewId: { FOLDERS: string }
+      DocsView: new (viewId: string) => DocsView
+      PickerBuilder: new () => PickerBuilder
+    }
+  }
+  gapi?: { load(name: string, options: { callback: () => void; onerror: () => void }): void }
+}
+
+const globals = () => window as unknown as GoogleGlobals
+
+async function loadTokenApi() {
+  if (!globals().google?.accounts?.oauth2) {
+    await loadScript(GSI_SCRIPT_URL)
+  }
+  const oauth2 = globals().google?.accounts?.oauth2
+  if (!oauth2) {
+    throw new Error('Google の認可機能を読み込めません。')
+  }
+  return oauth2
+}
+
+async function loadPickerApi() {
+  if (!globals().google?.picker) {
+    await loadScript(GAPI_SCRIPT_URL)
+    await new Promise<void>((resolve, reject) => {
+      const onerror = () => reject(new Error('フォルダの選択画面を読み込めません。'))
+      const gapi = globals().gapi
+      if (gapi) gapi.load('picker', { callback: resolve, onerror })
+      else onerror()
+    })
+  }
+  const picker = globals().google?.picker
+  if (!picker) {
+    throw new Error('フォルダの選択画面を読み込めません。')
+  }
+  return picker
+}
+
+function errorMessage(status: number): string {
+  if (status === 401) return 'Drive の認可が切れました。もう一度実行してください。'
+  if (status === 404) return '保存先のフォルダが見つかりません。選び直してください。'
+  if (status === 403)
+    return 'Drive への書き込みが拒否されました。権限と空き容量を確認してください。'
+  return `Drive への保存に失敗しました(HTTP ${status})。`
+}
+
+/**
+ * ブラウザから Google Drive API を直接呼ぶ。backend は経由しない。
+ * アクセストークンはメモリにだけ持つ。
+ */
+export function createGoogleDriveClient({
+  clientId,
+  apiKey,
+  email,
+}: {
+  clientId: string
+  apiKey: string
+  email: string
+}): DriveClient {
+  let cached: { value: string; expiresAt: number } | null = null
+  // 違うアカウントが使われた後は、アカウントを選び直せるようにする。
+  let selectAccount = false
+
+  const call = async (token: string, url: string, init: RequestInit = {}): Promise<Response> => {
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', `Bearer ${token}`)
+    const response = await fetch(url, { ...init, headers })
+    if (!response.ok) {
+      if (response.status === 401) cached = null
+      throw new Error(errorMessage(response.status))
+    }
+    return response
+  }
+
+  const requestToken = async (): Promise<TokenResponse> => {
+    const oauth2 = await loadTokenApi()
+    return new Promise((resolve, reject) => {
+      oauth2
+        .initTokenClient({
+          client_id: clientId,
+          scope: SCOPE,
+          prompt: selectAccount ? 'select_account' : '',
+          ...(selectAccount ? {} : { login_hint: email }),
+          callback: resolve,
+          error_callback: ({ type }) =>
+            reject(
+              new Error(
+                type === 'popup_failed_to_open'
+                  ? '同意画面を開けません。ポップアップを許可してください。'
+                  : 'Drive の利用が許可されませんでした。',
+              ),
+            ),
+        })
+        .requestAccessToken()
+    })
+  }
+
+  const getToken = async (): Promise<string> => {
+    if (cached !== null && cached.expiresAt > Date.now()) {
+      return cached.value
+    }
+    const response = await requestToken()
+    const value = response.access_token
+    if (!value || !response.scope?.split(' ').includes(SCOPE)) {
+      throw new Error('Drive の利用が許可されませんでした。')
+    }
+    const about = await call(value, `${API_URL}/about?fields=user(emailAddress)`)
+    const { user } = (await about.json()) as { user?: { emailAddress?: string } }
+    if (user?.emailAddress?.toLowerCase() !== email.toLowerCase()) {
+      selectAccount = true
+      throw new Error(`ログイン中のアカウント(${email})を選んでください。`)
+    }
+    selectAccount = false
+    cached = {
+      value,
+      expiresAt: Date.now() + Number(response.expires_in ?? 0) * 1000 - EXPIRY_MARGIN_MS,
+    }
+    return value
+  }
+
+  const createFolder = async (token: string, parentId: string, name: string) => {
+    const response = await call(token, `${API_URL}/files?fields=id,webViewLink`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME_TYPE, parents: [parentId] }),
+    })
+    return (await response.json()) as { id: string; webViewLink: string }
+  }
+
+  // PNG は multipart の上限(5MB)を超えることがあるため、resumable で送る。
+  const uploadFile = async (token: string, parentId: string, name: string, blob: Blob) => {
+    const session = await call(token, UPLOAD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ name, parents: [parentId] }),
+    })
+    const location = session.headers.get('Location')
+    if (location === null) {
+      throw new Error('Drive への保存を開始できませんでした。')
+    }
+    await call(token, location, {
+      method: 'PUT',
+      headers: { 'Content-Type': blob.type },
+      body: blob,
+    })
+  }
+
+  return {
+    account: email,
+
+    async prepare() {
+      await Promise.all([loadTokenApi(), loadPickerApi()])
+    },
+
+    async pickFolder() {
+      const token = await getToken()
+      const api = await loadPickerApi()
+      return new Promise((resolve) => {
+        const view = new api.DocsView(api.ViewId.FOLDERS)
+          .setParent('root')
+          .setIncludeFolders(true)
+          .setSelectFolderEnabled(true)
+          .setMimeTypes(FOLDER_MIME_TYPE)
+        const picker = new api.PickerBuilder()
+          .addView(view)
+          .setOAuthToken(token)
+          .setDeveloperKey(apiKey)
+          // Cloud プロジェクト番号。クライアント ID の先頭の数字と同じ。
+          .setAppId(clientId.split('-')[0] ?? '')
+          .setOrigin(window.location.origin)
+          .setCallback(({ action, docs }) => {
+            if (action !== 'picked' && action !== 'cancel') return
+            const folder = action === 'picked' ? docs?.[0] : undefined
+            picker.dispose?.()
+            resolve(folder ? { id: folder.id, name: folder.name } : null)
+          })
+          .build()
+        picker.setVisible(true)
+      })
+    },
+
+    async saveFiles(parentId, folderName, files, onProgress) {
+      const token = await getToken()
+      const folder = await createFolder(token, parentId, folderName)
+      for (const [index, file] of files.entries()) {
+        await uploadFile(token, folder.id, file.name, file.blob)
+        onProgress(index + 1)
+      }
+      return folder.webViewLink
+    },
+  }
+}

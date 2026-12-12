@@ -12,9 +12,9 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # CSP は Google Identity Services の要件に合わせている。
+    # CSP は Google Identity Services と、Drive への保存(Picker、Drive API)に合わせている。
     # API_ORIGIN は backend のオリジン(Dockerfile で VITE_API_BASE_URL から設定)。
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/ ${API_ORIGIN}; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; style-src 'self' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/ https://docs.google.com; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com ${API_ORIGIN}; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Strict-Transport-Security "max-age=31536000" always;
