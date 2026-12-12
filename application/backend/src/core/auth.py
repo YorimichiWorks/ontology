@@ -8,6 +8,7 @@ from key_value.aio.stores.firestore import (
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
 from core.config import Settings
+from infrastructure.google_id_token_verifier import GoogleIdTokenVerifier
 from presentation.http.auth import IdTokenAuthenticator
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -68,4 +69,5 @@ def build_id_token_authenticator(settings: Settings) -> IdTokenAuthenticator:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise ValueError(f"Missing REST API settings: {', '.join(missing)}")
-    return IdTokenAuthenticator(settings.id_token_audience, settings.auth_allowed_emails)
+    verifier = GoogleIdTokenVerifier(settings.id_token_audience)
+    return IdTokenAuthenticator(verifier, settings.auth_allowed_emails)
