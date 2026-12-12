@@ -121,10 +121,43 @@ describe('文字起こしの画面', () => {
     click.mockRestore()
   })
 
+  it('開始の確認を断ると、何も送らない', async () => {
+    const postForm = vi.fn()
+    renderPage(fakeClient({ postForm }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await upload([imageFile('a.png'), imageFile('b.png')])
+
+    await userEvent.click(screen.getByRole('button', { name: /文字起こしを開始/ }))
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('2 枚'))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('$0.003'))
+    expect(postForm).not.toHaveBeenCalled()
+    expect(screen.getByText(/2 枚中 0 枚を処理済み/)).toBeInTheDocument()
+    confirm.mockRestore()
+  })
+
+  it('失敗した画像の再試行でも確認し、断ると送り直さない', async () => {
+    const { ApiError } = await import('@/api')
+    const postForm = vi.fn().mockRejectedValue(new ApiError(422, '画像が空です。'))
+    renderPage(fakeClient({ postForm }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true).mockReturnValue(false)
+    await upload([imageFile('a.png')])
+    await userEvent.click(screen.getByRole('button', { name: /文字起こしを開始/ }))
+    const retryButton = screen.getByRole('button', { name: /失敗した画像を再試行/ })
+    await waitFor(() => expect(retryButton).toBeEnabled())
+
+    await userEvent.click(retryButton)
+
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(postForm).toHaveBeenCalledOnce()
+    confirm.mockRestore()
+  })
+
   it('処理中は注意を出し、保存と一覧のクリアは使えない', async () => {
     let finish!: (value: { text: string }) => void
     const postForm = vi.fn(() => new Promise<{ text: string }>((resolve) => (finish = resolve)))
     renderPage(fakeClient({ postForm }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await upload([imageFile('a.png')])
 
     await userEvent.click(screen.getByRole('button', { name: /文字起こしを開始/ }))
@@ -138,6 +171,7 @@ describe('文字起こしの画面', () => {
     await waitFor(() =>
       expect(screen.queryByText(/タブやブラウザを閉じないでください/)).not.toBeInTheDocument(),
     )
+    confirm.mockRestore()
   })
 
   it('一覧をクリアすると、一覧が空になる', async () => {

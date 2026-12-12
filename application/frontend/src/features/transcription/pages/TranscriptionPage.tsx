@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button'
 import { ImageDropzone } from '../components/ImageDropzone'
 import { ImageList } from '../components/ImageList'
 import { useTranscription } from '../hooks/use-transcription'
+import { estimateCost } from '../lib/estimate-cost'
 import { createIndexedDbResultStore } from '../lib/result-store'
 
 const MAX_SHOWN_REJECTIONS = 10
@@ -16,6 +17,23 @@ export function TranscriptionPage() {
   const t = useTranscription({ client, store })
   const total = t.items.length
   const finished = t.counts.done + t.counts.failed
+
+  const confirmCost = (count: number) =>
+    window.confirm(
+      `${count} 枚を文字起こしします。概算の料金は ${estimateCost(count)} (USD) です。続けますか?`,
+    )
+
+  const onStart = () => {
+    if (confirmCost(t.counts.waiting)) {
+      void t.start()
+    }
+  }
+
+  const onRetry = () => {
+    if (confirmCost(t.counts.failed)) {
+      void t.retryFailed()
+    }
+  }
 
   const onSave = () =>
     t.saveTranscript((count) =>
@@ -75,11 +93,7 @@ export function TranscriptionPage() {
                   <Square /> 中止
                 </Button>
               ) : (
-                <Button
-                  type="button"
-                  disabled={t.counts.waiting === 0}
-                  onClick={() => void t.start()}
-                >
+                <Button type="button" disabled={t.counts.waiting === 0} onClick={onStart}>
                   <Play /> 文字起こしを開始
                 </Button>
               )}
@@ -87,7 +101,7 @@ export function TranscriptionPage() {
                 type="button"
                 variant="outline"
                 disabled={t.running || t.counts.failed === 0}
-                onClick={() => void t.retryFailed()}
+                onClick={onRetry}
               >
                 <RotateCcw /> 失敗した画像を再試行
               </Button>
