@@ -5,6 +5,15 @@ on:
   push:
     branches: [main]  # PR マージ後の main も検査する
   workflow_call:  # デプロイ前の検査として呼び出す
+    inputs:
+      ref:
+        description: "検査するコミット。空なら起動元と同じ"
+        type: string
+        default: ""
+      untrusted-ref:
+        description: "main 以外を検査する。キャッシュを使わない"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Forbid .env files
@@ -41,6 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # 版は .pre-commit-config.yaml で管理する
       - name: Read Ruff version
@@ -79,6 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # 版は Dockerfile で管理する
       - name: Read uv version
@@ -92,6 +104,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ steps.uv.outputs.version }}
+          enable-cache: ${{ !inputs.untrusted-ref }}
       - run: uv run --locked --python 3.13 pytest
         env:
           NEO4J_TEST_URI: bolt://localhost:7687
@@ -106,6 +119,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # 版は mise.toml で管理する
       - name: Read Node version
@@ -119,7 +133,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
-          cache: npm
+          cache: ${{ !inputs.untrusted-ref && 'npm' || '' }}
+          package-manager-cache: ${{ !inputs.untrusted-ref }}
           cache-dependency-path: application/frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
@@ -132,6 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - run: docker build application/backend
 
@@ -140,6 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
       - run: terraform fmt -check -recursive infra/gcp
