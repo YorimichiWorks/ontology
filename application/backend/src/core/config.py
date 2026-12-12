@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     # 小さくしすぎると、入力の上限内のリクエストも 413 になる。
     mcp_max_body_bytes: PositiveInt = 1024 * 1024
     http_max_body_bytes: PositiveInt = 64 * 1024  # MCP 以外(OAuth など)
+    # 画像 5 MiB に multipart の余白を加えた値
+    transcription_max_body_bytes: PositiveInt = 6 * 1024 * 1024
+    transcript_format_max_body_bytes: PositiveInt = 8 * 1024 * 1024
+
+    # frontend からの REST 呼び出し。CORS で許可するオリジンと、ID トークンの aud
+    frontend_origin: str | None = None
+    id_token_audience: str | None = None
 
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
