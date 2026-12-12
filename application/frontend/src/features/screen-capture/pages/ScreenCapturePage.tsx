@@ -5,7 +5,9 @@ import { Button } from '@/shared/ui/button'
 import { isScreenCaptureSupported } from '../capture-session'
 import { CapturedImageList } from '../components/CapturedImageList'
 import { CapturePreview } from '../components/CapturePreview'
+import { DriveSaveSection } from '../components/DriveSaveSection'
 import { downloadBlob } from '../download'
+import { useDriveClient } from '../drive/drive-context'
 import { useAutoCapture } from '../hooks/use-auto-capture'
 import type { StopReason } from '../hooks/use-auto-capture'
 import { createCaptureSound } from '../sound'
@@ -26,6 +28,7 @@ const stopMessages: Record<StopReason, (idleSeconds: number) => string> = {
 export function ScreenCapturePage() {
   const supported = isScreenCaptureSupported()
   const idleSelectId = useId()
+  const driveClient = useDriveClient()
   const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
   // 終了の文言は、記録したときの秒数で出す(終了後に選び直しても変わらないように)。
   const [recordedIdleSeconds, setRecordedIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
@@ -182,6 +185,7 @@ export function ScreenCapturePage() {
             </Button>
           </div>
         </div>
+        {driveClient !== null && <DriveSaveSection client={driveClient} images={capture.images} />}
         <CapturedImageList images={capture.images} onRemove={capture.remove} />
       </section>
     </div>

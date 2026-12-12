@@ -11,6 +11,7 @@ const config: AppConfig = {
   apiBaseUrl: '',
   authMode: 'mock',
   googleClientId: '',
+  googleApiKey: '',
 }
 
 function renderAt(path: string) {

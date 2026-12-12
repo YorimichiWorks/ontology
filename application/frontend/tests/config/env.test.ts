@@ -7,6 +7,7 @@ describe('loadConfig', () => {
       apiBaseUrl: '',
       authMode: 'mock',
       googleClientId: '',
+      googleApiKey: '',
     })
   })
 
@@ -17,12 +18,14 @@ describe('loadConfig', () => {
       VITE_API_BASE_URL: 'https://api.example.com',
       VITE_AUTH_MODE: 'google',
       VITE_GOOGLE_CLIENT_ID: 'client-id',
+      VITE_GOOGLE_API_KEY: 'api-key',
     })
     expect(config).toEqual({
       apiMode: 'real',
       apiBaseUrl: 'https://api.example.com',
       authMode: 'google',
       googleClientId: 'client-id',
+      googleApiKey: 'api-key',
     })
   })
 

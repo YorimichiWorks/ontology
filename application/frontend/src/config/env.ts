@@ -6,6 +6,8 @@ export interface AppConfig {
   apiBaseUrl: string
   authMode: AuthMode
   googleClientId: string
+  /** フォルダの選択画面(Google Picker)用。空なら Drive への保存を使わない。 */
+  googleApiKey: string
 }
 
 const API_MODES: readonly ApiMode[] = ['mock', 'real']
@@ -34,6 +36,7 @@ export function loadConfig(env: Partial<ImportMetaEnv> = import.meta.env): AppCo
   const authMode = parseMode('VITE_AUTH_MODE', env.VITE_AUTH_MODE ?? 'mock', AUTH_MODES)
   const apiBaseUrl = env.VITE_API_BASE_URL ?? ''
   const googleClientId = env.VITE_GOOGLE_CLIENT_ID ?? ''
+  const googleApiKey = env.VITE_GOOGLE_API_KEY ?? ''
 
   if (env.PROD === true && (apiMode === 'mock' || authMode === 'mock')) {
     throw new Error('本番ビルドでは VITE_API_MODE と VITE_AUTH_MODE に mock を使えません')
@@ -45,5 +48,5 @@ export function loadConfig(env: Partial<ImportMetaEnv> = import.meta.env): AppCo
     throw new Error('VITE_AUTH_MODE=google には VITE_GOOGLE_CLIENT_ID が必要です')
   }
 
-  return { apiMode, apiBaseUrl, authMode, googleClientId }
+  return { apiMode, apiBaseUrl, authMode, googleClientId, googleApiKey }
 }

@@ -15,6 +15,9 @@ locals {
     "sts.googleapis.com",
     "storage.googleapis.com",
     "documentai.googleapis.com",
+    # frontend の Google Drive への保存(ブラウザから呼ぶ)。
+    "drive.googleapis.com",
+    "picker.googleapis.com",
   ]
 }
 

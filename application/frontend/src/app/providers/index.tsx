@@ -7,6 +7,7 @@ import type { AuthClient } from '@/auth'
 import { TooltipProvider } from '@/shared/ui/tooltip'
 import { ApiProvider } from './ApiProvider'
 import { AuthProvider } from './AuthProvider'
+import { DriveProvider } from './DriveProvider'
 import { ThemeProvider } from './ThemeProvider'
 import { createSessionVerifier } from './verify-session'
 
@@ -32,7 +33,9 @@ export function Providers({
         <TooltipProvider>
           <AuthProvider authClient={authClient} verifySession={verifySession}>
             <ApiProvider baseUrl={config.apiBaseUrl}>
-              <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+              <QueryClientProvider client={queryClient}>
+                <DriveProvider config={config}>{children}</DriveProvider>
+              </QueryClientProvider>
             </ApiProvider>
           </AuthProvider>
         </TooltipProvider>
