@@ -45,8 +45,6 @@ class GoogleIdTokenVerifier:
     def verify(self, token: str) -> dict:
         """署名、有効期限、aud、iss を検証する。不正なら InvalidIdToken。"""
         try:
-            return id_token.verify_oauth2_token(
-                token, self._request, self._audience
-            )
+            return id_token.verify_oauth2_token(token, self._request, self._audience)
         except ValueError as e:
             raise InvalidIdToken(str(e)) from e

@@ -21,9 +21,7 @@ def test_returns_claims_verified_by_google(monkeypatch):
     assert calls == [("token-1", _AUDIENCE)]
 
 
-@pytest.mark.parametrize(
-    "reason", ["Token expired", "Wrong recipient, audience mismatch"]
-)
+@pytest.mark.parametrize("reason", ["Token expired", "Wrong recipient, audience mismatch"])
 def test_rejects_token_that_google_rejects(monkeypatch, reason):
     def fake_verify(token, request, audience):
         raise ValueError(reason)

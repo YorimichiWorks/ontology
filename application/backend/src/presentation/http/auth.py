@@ -19,9 +19,7 @@ class IdTokenVerifier(Protocol):
 class IdTokenAuthenticator:
     """ID トークンの検証結果から、許可メールの利用者だけを通す。"""
 
-    def __init__(
-        self, verifier: IdTokenVerifier, allowed_emails: list[str]
-    ) -> None:
+    def __init__(self, verifier: IdTokenVerifier, allowed_emails: list[str]) -> None:
         self._verifier = verifier
         self._allowed = {email.lower() for email in allowed_emails}
 
