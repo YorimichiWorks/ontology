@@ -11,7 +11,7 @@ API と整形ルールは [backend/transcription.md](../backend/transcription.md
 
 1. 画像を選ぶ(ファイル選択、またはドラッグ&ドロップ)。一覧にファイル名の自然順で並ぶ。
 2. 必要なら、行の「上へ」「下へ」ボタンで順序を直す。この順序が連結の順序になる。
-3. 「文字起こしを開始」で、待機中の画像を処理する。
+3. 「文字起こしを開始」を押すと、送る枚数と概算の料金を確認する。承諾すると、待機中の画像を処理する。
 4. 完了したら「テキストを保存」で、`transcript-<日付>.txt` が保存される。
 
 ## 仕様
@@ -22,6 +22,7 @@ API と整形ルールは [backend/transcription.md](../backend/transcription.md
 | 並び順 | 追加時はファイル名の自然順(数字を数として比べる)。あとから追加した分は、一覧の末尾に自然順で足す |
 | 一覧の描画 | 固定の行の高さ(64px)で、見えている範囲と前後 6 行だけを描画する。ライブラリは使わない(既存の依存になく、固定高さで足りるため) |
 | サムネイル | 行が表示されている間だけ `URL.createObjectURL` で作り、表示しなくなったら `revokeObjectURL` する |
+| 料金の確認 | 開始と再試行の前に、送る枚数と概算の料金(USD)を `window.confirm` で示し、断られたら何も送らない。単価は 1000 ページ(画像 1 枚が 1 ページ)あたり $1.50 で、`lib/estimate-cost.ts` にある。無料枠、自動の再試行、為替、税、OCR 以外の費用は含めない |
 | 送信 | 1 枚ずつ `POST /api/v1/transcriptions`(multipart)。並列 3 |
 | 再試行 | 429、502、通信の失敗を、最大 3 回。待ち時間は 2、4、8 秒の指数バックオフで、`Retry-After`(秒)があればそれに従う。どちらも 60 秒が上限。ほかの 4xx と 500 は再試行しない |
 | 状態 | 画像ごとに、待機中、処理中、完了、失敗。失敗は理由を一覧に出す |
@@ -50,7 +51,7 @@ features/transcription/
 ├── api/transcription-api.ts      # 2 つのエンドポイントの呼び出し
 ├── hooks/use-transcription.ts    # 一覧、キュー、再試行、保存の状態
 ├── hooks/use-virtual-window.ts   # 一覧の描画範囲
-├── lib/                          # accept-files、retry、run-pool、result-store、download、limits
+├── lib/                          # accept-files、retry、run-pool、result-store、download、limits、estimate-cost
 ├── components/                   # ImageDropzone、ImageList、ImageRow、ImageThumbnail
 ├── pages/TranscriptionPage.tsx
 └── index.ts                      # TranscriptionPage だけを公開する
