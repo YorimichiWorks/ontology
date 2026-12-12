@@ -196,8 +196,13 @@ gcloud run services update-traffic ontology-backend \
    `GOOGLE_CLIENT_ID` が埋め込まれる。
 
 ```bash
-gh workflow run deploy-frontend.yml --ref main
+gh workflow run deploy-frontend.yml --ref main -f branch=main
 ```
+
+`branch` に別のブランチを指定すると、そのブランチを検査して配信する。
+環境は本番だけなので、配信中の画面が置き換わる。信頼できるブランチだけを指定し、
+確認後は `main` を指定して実行し直す。`--ref`(画面では Use workflow from)は
+`main` のままにする。
 
 デプロイが失敗した場合、接続先を含み得るコマンドの出力はログに表示しない。
 原因は Cloud Run のコンソールか、手元で同じコマンドを実行して確認する。

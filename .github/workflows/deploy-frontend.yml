@@ -2,6 +2,12 @@ name: Deploy frontend
 
 on:
   workflow_dispatch:  # 手動実行のみ
+    inputs:
+      branch:
+        description: "デプロイするブランチ(Use workflow from は main のまま)"
+        required: true
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -11,12 +17,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 途中でブランチが進んでも、検査と配信が同じコミットになるようにする。
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.branch.outputs.sha }}
+      untrusted: ${{ steps.branch.outputs.untrusted }}
+    steps:
+      # GCP の認証は main で実行したワークフローだけを許可している。
+      - name: Check workflow ref
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Use workflow from は main にし、対象は branch で指定してください"
+          exit 1
+      - name: Resolve branch
+        id: branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          # このリポジトリのブランチだけを受け付ける(PR やタグは指定できない)。
+          sha=$(git ls-remote "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" \
+              "refs/heads/${BRANCH}" |
+            awk -v ref="refs/heads/${BRANCH}" '$2 == ref { print $1 }')
+          if [ -z "$sha" ]; then
+            echo "::error::ブランチが見つかりません"
+            exit 1
+          fi
+          untrusted=true
+          if [ "$BRANCH" = "main" ]; then untrusted=false; fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "untrusted=${untrusted}" >> "$GITHUB_OUTPUT"
+          echo "Deploy: ${BRANCH} (${sha})" >> "$GITHUB_STEP_SUMMARY"
+
   ci:
-    if: github.ref == 'refs/heads/main'
+    needs: resolve
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+      untrusted-ref: ${{ needs.resolve.outputs.untrusted == 'true' }}
 
   deploy:
-    needs: ci
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,6 +81,9 @@ jobs:
             fi
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -48,6 +92,8 @@ jobs:
       # ログは公開されるため、接続先を含み得るコマンドの出力は表示しない。
       - name: Build and push
         id: image
+        env:
+          SHA: ${{ needs.resolve.outputs.sha }}
         run: |
           registry="${REGION}-docker.pkg.dev"
           image="${registry}/${PROJECT_ID}/ontology/${SERVICE}"
@@ -55,12 +101,12 @@ jobs:
           docker build \
             --build-arg VITE_API_BASE_URL \
             --build-arg VITE_GOOGLE_CLIENT_ID \
-            -t "${image}:${GITHUB_SHA}" application/frontend
-          if ! docker push "${image}:${GITHUB_SHA}" >/dev/null 2>&1; then
+            -t "${image}:${SHA}" application/frontend
+          if ! docker push "${image}:${SHA}" >/dev/null 2>&1; then
             echo "::error::イメージの push に失敗しました"; exit 1
           fi
           ref=$(docker inspect --format '{{index .RepoDigests 0}}' \
-            "${image}:${GITHUB_SHA}")
+            "${image}:${SHA}")
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
       - name: Deploy
         env:

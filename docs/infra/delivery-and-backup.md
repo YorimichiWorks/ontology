@@ -32,14 +32,16 @@ Terraform の `plan` と `apply` は CI では行わず、運用者が手元で�
 
 ## frontend のデプロイ
 
-`Deploy frontend` を手動で実行する。`main` からのみ実行できる。
+`Deploy frontend` を手動で実行する。ワークフローは `main` で実行し、
+配信するブランチを `branch`(既定は `main`)で指定する。
 
-1. CI と同じ検査を行う。
-2. `FRONTEND_URL`、`SERVICE_URL`、`GOOGLE_CLIENT_ID` などの Secrets が空でないことを確認する。空ならここで失敗する。
-3. `VITE_API_BASE_URL`(backend の URL)と `VITE_GOOGLE_CLIENT_ID` をビルド引数にして
+1. 指定したブランチの先頭コミットを確定する。以降はこのコミットを使う。
+2. そのコミットに、CI と同じ検査を行う。`main` 以外ではキャッシュを使わない。
+3. `FRONTEND_URL`、`SERVICE_URL`、`GOOGLE_CLIENT_ID` などの Secrets が空でないことを確認する。空ならここで失敗する。
+4. `VITE_API_BASE_URL`(backend の URL)と `VITE_GOOGLE_CLIENT_ID` をビルド引数にして
    イメージをビルドし、コミットの SHA をタグにして push する。
-4. Cloud Run のイメージを、ダイジェスト指定で更新する。
-5. `GET /` が成功し、`Content-Security-Policy` ヘッダーが付いていることを確認する。
+5. Cloud Run のイメージを、ダイジェスト指定で更新する。
+6. `GET /` が成功し、`Content-Security-Policy` ヘッダーが付いていることを確認する。
 
 - Terraform が設定するのは初期イメージだけで、以降の差分は無視する(backend と同じ)。
 - 値はビルド時に埋め込まれるため、変更したら再デプロイする。
