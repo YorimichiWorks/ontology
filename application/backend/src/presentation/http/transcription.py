@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, ValidationError
@@ -10,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from domain.transcription.entities.page_text import PageText
+from domain.transcription.entities.transcript_format import TranscriptFormat
 from domain.transcription.errors import (
     EmptyImage,
     ImageTooLarge,
@@ -41,6 +43,7 @@ class _PageInput(BaseModel):
 
 class _FormatRequest(BaseModel):
     pages: list[_PageInput]
+    format: TranscriptFormat = TranscriptFormat.TEXT
 
 
 def create_transcription_handler(
@@ -99,13 +102,17 @@ def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
         try:
             pages = [PageText(page.text, page.failed) for page in body.pages]
             # 8 MiB の整形は CPU を使うため、イベントループを止めない。
-            transcript = await asyncio.to_thread(format_transcript, pages)
+            transcript = await asyncio.to_thread(format_transcript, pages, body.format)
         except TooManyPages:
             return _error(422, "ページ数が上限を超えています。")
         except InvalidPage:
             return _error(422, "失敗したページに本文は指定できません。")
         return JSONResponse(
-            {"text": transcript.text, "failed_pages": list(transcript.failed_pages)}
+            {
+                "text": transcript.text,
+                "sections": [asdict(section) for section in transcript.sections],
+                "failed_pages": list(transcript.failed_pages),
+            }
         )
 
     return handler

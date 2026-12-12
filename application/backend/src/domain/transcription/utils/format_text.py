@@ -1,7 +1,8 @@
 """文字起こしした本文の整形ルール。入出力を持たない関数だけを置く。
 
 ルールは、normalize_text、strip_page_numbers、remove_repeated_lines、
-split_paragraphs、format_pages(ページの連結と失敗ページ)の順に適用する。
+split_paragraphs、build_paragraphs(ページの連結と失敗ページ)の順に適用する。
+できた段落の一覧を、render_text、render_markdown、split_sections で出力にする。
 """
 
 import re
@@ -12,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from domain.transcription.entities.page_text import PageText
+from domain.transcription.entities.section import Section
 
 # 文末の記号。段落の区切りと、ページをまたぐ段落の判定に使う。
 SENTENCE_END = "。！？」』）.!?"
@@ -41,11 +43,21 @@ _HEADING_LINE_RATIO = 0.5
 
 FAILED_PAGE_MARK = "[p.{number} 認識失敗]"
 
+# Markdown の記法と解釈される記号。文中のどこにあってもエスケープする。
+_MARKDOWN_INLINE = re.compile(r"([\\`*_\[\]<>&~])")
+# 行頭でだけ記法になる記号(見出し、箇条書き、区切り線)
+_MARKDOWN_LINE_START = re.compile(r"^([#+\-])")
+# 行頭の番号つきリスト(「1.」「1)」)
+_MARKDOWN_ORDERED_ITEM = re.compile(r"^(\d{1,9})([.)])(?=\s|$)")
+# 見出しの末尾の「 ##」は、記法として消えてしまう。
+_MARKDOWN_CLOSING_HASHES = re.compile(r"(?<=\s)(#+)$")
+
 
 @dataclass(frozen=True)
 class Paragraph:
     text: str
     heading: bool = False
+    failed: bool = False  # 認識に失敗したページの印
 
 
 def normalize_text(text: str) -> str:
@@ -219,8 +231,8 @@ def _starts_new_paragraph(previous: str, text: str, raw: str, median_length: flo
     )
 
 
-def format_pages(pages: Sequence[PageText]) -> str:
-    """ページ順の本文を連結し、整形した全文を返す。
+def build_paragraphs(pages: Sequence[PageText]) -> list[Paragraph]:
+    """ページ順の本文を連結し、整形した段落の一覧にする。
 
     前のページの最後の段落が文末で終わっておらず、見出しでもない場合は、
     次のページの最初の段落とつなぐ。失敗したページは、独立した段落の印にする。
@@ -235,7 +247,7 @@ def format_pages(pages: Sequence[PageText]) -> str:
     continues = False  # 直前のページの最後の段落が、次のページに続くか
     for number, (page, lines) in enumerate(zip(pages, prepared, strict=True), start=1):
         if page.failed:
-            paragraphs.append(Paragraph(FAILED_PAGE_MARK.format(number=number), heading=True))
+            paragraphs.append(Paragraph(FAILED_PAGE_MARK.format(number=number), failed=True))
             continues = False
             continue
 
@@ -249,4 +261,37 @@ def format_pages(pages: Sequence[PageText]) -> str:
         last = paragraphs[-1]
         continues = not last.heading and last.text[-1] not in SENTENCE_END
 
+    return paragraphs
+
+
+def render_text(paragraphs: Sequence[Paragraph]) -> str:
+    """段落を空行で区切ったプレーンテキストにする。"""
     return "\n\n".join(paragraph.text for paragraph in paragraphs)
+
+
+def render_markdown(paragraphs: Sequence[Paragraph]) -> str:
+    """見出しに「## 」を付けた Markdown にする。本文の記号はエスケープする。"""
+    return "\n\n".join(_to_markdown(paragraph) for paragraph in paragraphs)
+
+
+def _to_markdown(paragraph: Paragraph) -> str:
+    if paragraph.failed:
+        return paragraph.text
+    text = _MARKDOWN_INLINE.sub(r"\\\1", paragraph.text)
+    if paragraph.heading:
+        return "## " + _MARKDOWN_CLOSING_HASHES.sub(r"\\\1", text)
+    text = _MARKDOWN_LINE_START.sub(r"\\\1", text)
+    return _MARKDOWN_ORDERED_ITEM.sub(r"\1\\\2", text)
+
+
+def split_sections(paragraphs: Sequence[Paragraph]) -> tuple[Section, ...]:
+    """段落の一覧を、見出しごとに分ける。失敗ページの印は本文に含める。"""
+    groups: list[tuple[str | None, list[str]]] = []
+    for paragraph in paragraphs:
+        if paragraph.heading:
+            groups.append((paragraph.text, []))
+            continue
+        if not groups:
+            groups.append((None, []))
+        groups[-1][1].append(paragraph.text)
+    return tuple(Section(heading, "\n\n".join(body)) for heading, body in groups)

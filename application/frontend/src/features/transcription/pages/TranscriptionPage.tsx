@@ -1,5 +1,5 @@
 import { Download, Play, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useApiClient } from '@/api'
 import { PageHeader } from '@/shared/ui'
 import { Button } from '@/shared/ui/button'
@@ -8,6 +8,7 @@ import { ImageList } from '../components/ImageList'
 import { useTranscription } from '../hooks/use-transcription'
 import { estimateCost } from '../lib/estimate-cost'
 import { createIndexedDbResultStore } from '../lib/result-store'
+import type { TranscriptFormat } from '../types'
 
 const MAX_SHOWN_REJECTIONS = 10
 
@@ -15,6 +16,7 @@ export function TranscriptionPage() {
   const client = useApiClient()
   const store = useMemo(() => createIndexedDbResultStore(), [])
   const t = useTranscription({ client, store })
+  const [format, setFormat] = useState<TranscriptFormat>('text')
   const total = t.items.length
   const finished = t.counts.done + t.counts.failed
 
@@ -36,10 +38,12 @@ export function TranscriptionPage() {
   }
 
   const onSave = () =>
-    t.saveTranscript((count) =>
-      window.confirm(
-        `${count} 枚が文字起こしできていません。その位置に「認識失敗」の印を入れて保存しますか?`,
-      ),
+    t.saveTranscript(
+      (count) =>
+        window.confirm(
+          `${count} 枚が文字起こしできていません。その位置に「認識失敗」の印を入れて保存しますか?`,
+        ),
+      format,
     )
 
   return (
@@ -105,13 +109,25 @@ export function TranscriptionPage() {
               >
                 <RotateCcw /> 失敗した画像を再試行
               </Button>
+              <label className="flex items-center gap-2 text-sm">
+                保存形式
+                <select
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={format}
+                  disabled={t.saving}
+                  onChange={(event) => setFormat(event.target.value as TranscriptFormat)}
+                >
+                  <option value="text">テキスト (.txt)</option>
+                  <option value="markdown">Markdown (.md)</option>
+                </select>
+              </label>
               <Button
                 type="button"
                 variant="secondary"
                 disabled={t.running || t.saving || t.counts.done === 0}
                 onClick={() => void onSave()}
               >
-                <Download /> テキストを保存
+                <Download /> ファイルを保存
               </Button>
             </div>
           </div>

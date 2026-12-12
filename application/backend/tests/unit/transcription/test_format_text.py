@@ -3,13 +3,17 @@ import random
 import pytest
 
 from domain.transcription.entities.page_text import PageText
+from domain.transcription.entities.section import Section
 from domain.transcription.utils.format_text import (
     Paragraph,
-    format_pages,
+    build_paragraphs,
     join_lines,
     normalize_text,
     remove_repeated_lines,
+    render_markdown,
+    render_text,
     split_paragraphs,
+    split_sections,
     strip_page_numbers,
     to_lines,
 )
@@ -287,7 +291,11 @@ def test_english_lines_are_joined_with_spaces_and_split_at_period():
 
 
 def _format(*pages) -> str:
-    return format_pages([p if isinstance(p, PageText) else PageText(p) for p in pages])
+    return render_text(_build(*pages))
+
+
+def _build(*pages) -> list[Paragraph]:
+    return build_paragraphs([p if isinstance(p, PageText) else PageText(p) for p in pages])
 
 
 def test_joins_paragraph_across_pages_when_not_finished():
@@ -357,3 +365,61 @@ def test_indent_is_removed_and_short_last_line_ends_paragraph():
 
 def test_to_lines_drops_blank_lines():
     assert to_lines("a\n\n  \nb") == ["a", "b"]
+
+
+# --- Markdown と見出し分割 ---------------------------------------------------
+
+
+def test_markdown_marks_headings_but_not_failed_page():
+    paragraphs = [
+        Paragraph("第一章", heading=True),
+        Paragraph("本文です。"),
+        Paragraph("[p.2 認識失敗]", failed=True),
+    ]
+
+    assert render_markdown(paragraphs) == "## 第一章\n\n本文です。\n\n[p.2 認識失敗]"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# 番号記号", r"\# 番号記号"),
+        ("- 項目", r"\- 項目"),
+        ("+ 項目", r"\+ 項目"),
+        ("---", r"\---"),
+        ("> 引用", r"\> 引用"),
+        ("1. 項目", r"1\. 項目"),
+        ("2) 項目", r"2\) 項目"),
+        ("3.14 は円周率", "3.14 は円周率"),
+        ("a*b_c`d~e", r"a\*b\_c\`d\~e"),
+        ("[注](x) <b> &amp;", r"\[注\](x) \<b\> \&amp;"),
+        ("C:\\dir", r"C:\\dir"),
+        ("本文の # と - はそのまま。", "本文の # と - はそのまま。"),
+    ],
+)
+def test_markdown_escapes_symbols_in_body(text, expected):
+    assert render_markdown([Paragraph(text)]) == expected
+
+
+def test_markdown_keeps_trailing_hashes_of_heading():
+    assert render_markdown([Paragraph("言語 #", heading=True)]) == r"## 言語 \#"
+
+
+def test_splits_sections_by_heading():
+    paragraphs = [
+        Paragraph("前書き。"),
+        Paragraph("第一章", heading=True),
+        Paragraph("第一節", heading=True),
+        Paragraph("# 本文。"),
+        Paragraph("[p.2 認識失敗]", failed=True),
+    ]
+
+    assert split_sections(paragraphs) == (
+        Section(None, "前書き。"),
+        Section("第一章", ""),
+        Section("第一節", "# 本文。\n\n[p.2 認識失敗]"),
+    )
+
+
+def test_splits_no_paragraphs_into_no_sections():
+    assert split_sections([]) == ()

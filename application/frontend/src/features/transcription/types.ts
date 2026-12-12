@@ -17,6 +17,9 @@ export interface RejectedFile {
   reason: string
 }
 
+/** 保存する本文の形式。 */
+export type TranscriptFormat = 'text' | 'markdown'
+
 export interface PageInput {
   text: string
   failed: boolean
