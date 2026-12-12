@@ -148,7 +148,8 @@ flowchart LR
 | `domain/transcription/use_cases/format_transcript.py` | `format_transcript(pages)`。依存先がないので関数にする |
 | `domain/transcription/utils/format_text.py` | 整形の各ルール。入出力のない関数 |
 | `infrastructure/document_ai_recognizer.py` | `DocumentAiRecognizer`。非同期クライアントでの呼び出しと、エラーの変換 |
-| `presentation/http/auth.py` | ID トークンの検証 |
+| `infrastructure/google_id_token_verifier.py` | `GoogleIdTokenVerifier`。Google の公開鍵の取得とキャッシュ、Google SDK による ID トークンの検証 |
+| `presentation/http/auth.py` | Bearer ヘッダーの解析と、許可メールの判定。検証処理は `IdTokenVerifier` として受け取る |
 | `presentation/http/transcription.py` | 2 つのルート。入力の変換と、エラーの HTTP ステータスへの変換 |
 | `presentation/mcp/body_limit.py` | パスごとの本文上限を追加 |
 | `core/config.py`、`core/container.py` | 設定の追加と、`TranscribeImage` の組み立て |
@@ -321,8 +322,12 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 順 1(REST の基盤)の実装結果:
 
 - `presentation/http/auth.py` の `IdTokenAuthenticator.authenticate(authorization)` が、
-  検証済みのメールを返す。失敗は `Unauthorized`。検証は同期処理のため
-  `asyncio.to_thread` で呼ぶ。公開鍵の取得結果は 1 時間キャッシュする。
+  検証済みのメールを返す。失敗は `Unauthorized`。検証処理(`IdTokenVerifier`)は
+  コンストラクタで受け取る。同期処理のため `asyncio.to_thread` で呼ぶ。
+- `infrastructure/google_id_token_verifier.py` の `GoogleIdTokenVerifier` が、
+  公開鍵を取得して 1 時間キャッシュし、Google SDK で検証する。不正なトークンは
+  `InvalidIdToken`(`presentation/http/auth.py` で定義)にし、認証側が `Unauthorized` に変換する。
+  `core/` での組み立ては、認証を使うルートの追加時に行う。
 - `BodyLimitMiddleware` は、パスと上限の対応表と既定の上限を受け取る形にした。
   パスの定数は `presentation/http/paths.py` に置く。
 - CORS は `FRONTEND_ORIGIN` が設定されている場合に、最も外側で有効にする。
