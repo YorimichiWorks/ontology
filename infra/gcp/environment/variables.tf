@@ -85,3 +85,93 @@ variable "frontend_image" {
   type        = string
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
 }
+
+variable "backend_service" {
+  description = <<-EOT
+    backend の Cloud Run の規模。省略した項目は既定値になる。
+    OAuth のレート制限と文字起こしの同時実行数はインスタンスごとに数えるため、
+    max_instance_count を2以上にすると、全体の上限は最大で台数倍に緩む。
+  EOT
+  type = object({
+    min_instance_count = optional(number, 0)
+    max_instance_count = optional(number, 1)
+    concurrency        = optional(number, 10)
+    timeout_seconds    = optional(number, 60)
+    cpu                = optional(string, "1")
+    memory             = optional(string, "512Mi")
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = (
+      var.backend_service.min_instance_count >= 0 &&
+      var.backend_service.max_instance_count >= 1 &&
+      var.backend_service.min_instance_count <= var.backend_service.max_instance_count &&
+      floor(var.backend_service.min_instance_count) == var.backend_service.min_instance_count &&
+      floor(var.backend_service.max_instance_count) == var.backend_service.max_instance_count
+    )
+    error_message = "インスタンス数は整数で、0 <= 最小 <= 最大、最大は1以上にしてください。"
+  }
+
+  validation {
+    condition = (
+      var.backend_service.concurrency >= 1 &&
+      var.backend_service.concurrency <= 1000 &&
+      floor(var.backend_service.concurrency) == var.backend_service.concurrency
+    )
+    error_message = "concurrency は1〜1000の整数を指定してください。"
+  }
+
+  validation {
+    condition = (
+      var.backend_service.timeout_seconds >= 1 &&
+      var.backend_service.timeout_seconds <= 3600 &&
+      floor(var.backend_service.timeout_seconds) == var.backend_service.timeout_seconds
+    )
+    error_message = "timeout_seconds は1〜3600の整数を指定してください。"
+  }
+}
+
+variable "frontend_service" {
+  description = "frontend の Cloud Run の規模。省略した項目は既定値になる"
+  type = object({
+    min_instance_count = optional(number, 0)
+    max_instance_count = optional(number, 1)
+    concurrency        = optional(number, 10)
+    timeout_seconds    = optional(number, 60)
+    cpu                = optional(string, "1")
+    memory             = optional(string, "512Mi")
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = (
+      var.frontend_service.min_instance_count >= 0 &&
+      var.frontend_service.max_instance_count >= 1 &&
+      var.frontend_service.min_instance_count <= var.frontend_service.max_instance_count &&
+      floor(var.frontend_service.min_instance_count) == var.frontend_service.min_instance_count &&
+      floor(var.frontend_service.max_instance_count) == var.frontend_service.max_instance_count
+    )
+    error_message = "インスタンス数は整数で、0 <= 最小 <= 最大、最大は1以上にしてください。"
+  }
+
+  validation {
+    condition = (
+      var.frontend_service.concurrency >= 1 &&
+      var.frontend_service.concurrency <= 1000 &&
+      floor(var.frontend_service.concurrency) == var.frontend_service.concurrency
+    )
+    error_message = "concurrency は1〜1000の整数を指定してください。"
+  }
+
+  validation {
+    condition = (
+      var.frontend_service.timeout_seconds >= 1 &&
+      var.frontend_service.timeout_seconds <= 3600 &&
+      floor(var.frontend_service.timeout_seconds) == var.frontend_service.timeout_seconds
+    )
+    error_message = "timeout_seconds は1〜3600の整数を指定してください。"
+  }
+}

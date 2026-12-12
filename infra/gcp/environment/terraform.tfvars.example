@@ -15,3 +15,17 @@ graph_search_hops = 1
 
 # Neo4j のバックアップを保持する日数
 backup_retention_days = 30
+
+# Cloud Run の規模。省略した項目は、次の既定値になる。
+# backend を2台以上にすると、レート制限などの上限が緩む(../../README.md 参照)。
+# backend_service = {
+#   min_instance_count = 0
+#   max_instance_count = 1
+#   concurrency        = 10
+#   timeout_seconds    = 60
+#   cpu                = "1"
+#   memory             = "512Mi"
+# }
+# frontend_service = {
+#   max_instance_count = 1
+# }
