@@ -1,8 +1,7 @@
 # frontend と backend の REST API の取り決め
 
-backend の REST API は未実装である。frontend はこの文書の取り決めを前提に作り、
-実 API ができるまでは MSW のモック(`src/api/mocks/handlers.ts`)で動かす。
-実 API の仕様が決まったら、この文書を正とし、差異があれば更新する。
+この文書を REST API の取り決めの正とし、差異があれば更新する。
+開発では MSW のモック(`src/api/mocks/handlers.ts`)でも動かせる。
 
 ## 共通
 
@@ -33,6 +32,7 @@ HTTP ステータスで失敗を表し、本文は次の形にする。
 | メソッド | パス | 内容 | 状態 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/health` | 疎通確認。`{ "status": "ok" }` | モックのみ |
+| GET | `/api/v1/me` | ログインしてよいかの確認。`{ "email": "..." }`。許可しない利用者は 403、トークンが不正なら 401。詳細は [access-control.md](../backend/access-control.md#frontend-からの-rest-呼び出し) | backend 実装済み。frontend 実装済み([auth.md](auth.md)) |
 | POST | `/api/v1/transcriptions` | 画像 1 枚(multipart の `image`)を文字起こしする。`{ "text": "..." }`。詳細は [transcription.md](../backend/transcription.md#post-apiv1transcriptions) | backend 実装済み。frontend 実装済み([transcription.md](transcription.md)) |
 | POST | `/api/v1/transcripts/format` | ページ順の本文(`pages: [{ text, failed }]`)を連結・整形する。`{ "text": "...", "failed_pages": [2] }`。詳細は [transcription.md](../backend/transcription.md#post-apiv1transcriptsformat) | backend 実装済み。frontend 実装済み([transcription.md](transcription.md)) |
 
