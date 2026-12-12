@@ -318,6 +318,7 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 | 順 | 状況 | 実装結果との差分 |
 | --- | --- | --- |
 | 1 | 実装済み | 下記 |
+| 2 | 実装済み | 下記 |
 
 順 1(REST の基盤)の実装結果:
 
@@ -335,6 +336,18 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
   順 1 では呼び出し元がなく、検査を入れると、infra(順 2)の前に起動できなくなるため。
 - 依存に `google-auth[requests]` を追加した。`python-multipart` は順 3 で追加する。
 
+順 2(infra)の実装結果:
+
+- `modules/document_ai/` に、OCR プロセッサ(`OCR_PROCESSOR`、`us`)と
+  `roles/documentai.apiUser` を置いた。ロケーションはルートの変数 `document_ai_location`(既定 `us`)。
+- プロセッサのバージョンは固定していない(既定のバージョンを使う)。
+  事前の検証で必要になれば、改めて決める。
+- backend に `DOCUMENT_AI_PROJECT_ID`、`DOCUMENT_AI_LOCATION`、`DOCUMENT_AI_PROCESSOR_ID`、
+  `FRONTEND_ORIGIN`、`ID_TOKEN_AUDIENCE` を追加した。`ID_TOKEN_AUDIENCE` は
+  `google_client_id` と同じ値で、frontend の `VITE_GOOGLE_CLIENT_ID` と同じ値にする前提である。
+- `documentai.googleapis.com` を有効化した。Cloud Run の設定は変えていない。
+- `terraform fmt` と `terraform validate` は通した。`plan` と `apply` は未実施。
+
 ## 未確定事項
 
 | 項目 | 確認の方法 |
@@ -342,5 +355,5 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 | 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
 | 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
 | `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
-| frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | `auth.md` と設定の確認 |
+| frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | デプロイの手順は同じ Variables を使う前提。実環境の値は未確認 |
 | 仮想スクロールのライブラリ | 既存の依存の確認 |
