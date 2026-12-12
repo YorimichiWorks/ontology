@@ -8,6 +8,7 @@ from presentation.http.auth import (
     Unauthorized,
 )
 
+
 class _FakeVerifier:
     def __init__(self, claims=None, error=None) -> None:
         self._claims = claims
@@ -30,19 +31,15 @@ def _authenticate(authenticator, header):
     return asyncio.run(authenticator.authenticate(header))
 
 
-def test_returns_email_of_allowed_user(monkeypatch):
-    authenticator, calls = _authenticator(
-        {"email": "alice@example.com", "email_verified": True}
-    )
+def test_returns_email_of_allowed_user():
+    authenticator, calls = _authenticator({"email": "alice@example.com", "email_verified": True})
 
     assert _authenticate(authenticator, "Bearer token-1") == "alice@example.com"
     assert calls == ["token-1"]
 
 
-def test_matches_email_ignoring_case(monkeypatch):
-    authenticator, _ = _authenticator(
-        {"email": "ALICE@example.com", "email_verified": True}
-    )
+def test_matches_email_ignoring_case():
+    authenticator, _ = _authenticator({"email": "ALICE@example.com", "email_verified": True})
 
     assert _authenticate(authenticator, "bearer token") == "alice@example.com"
 
