@@ -7,7 +7,7 @@ import type { StopTicker } from '../ticker'
 import type { CapturedImage, CaptureFrame, CaptureSession, Thumbnail } from '../types'
 
 /** 画面を確かめる間隔。短いほど切り替えに早く気づくが、CPU を使う。 */
-export const CAPTURE_INTERVAL_MS = 500
+export const CAPTURE_INTERVAL_MS = 200
 
 export type CaptureStatus = 'idle' | 'starting' | 'recording'
 
