@@ -49,7 +49,7 @@
 
 ## frontend からの REST 呼び出し
 
-文字起こしの REST は、MCP の OAuth ではなく、frontend が取得した Google の
+REST は、MCP の OAuth ではなく、frontend が取得した Google の
 ID トークンで認証する([transcription.md](transcription.md))。
 
 - `FRONTEND_ORIGIN` のオリジンだけを CORS で許可する。プリフライト(OPTIONS)は
@@ -59,6 +59,9 @@ ID トークンで認証する([transcription.md](transcription.md))。
 - `email_verified` が `true` で、メールが `AUTH_ALLOWED_EMAILS` にある利用者だけを通す。
   大文字小文字は区別しない。
 - Google の公開鍵は 1 時間キャッシュし、トークンの検証のたびに取得しない。
+- `GET /api/v1/me` は、frontend がログイン時に利用の可否を確認する。許可しない利用者
+  (メール未確認を含む)は 403、トークンがない・不正な場合は 401 を返す。
+  文字起こしの REST は、どちらの場合も 401 を返す。
 
 ## 設定手順
 
