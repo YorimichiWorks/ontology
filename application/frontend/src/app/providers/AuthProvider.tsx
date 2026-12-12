@@ -2,11 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { clearSession, isExpired, loadSession, saveSession } from '@/auth'
 import type { AuthClient, AuthSession } from '@/auth'
+import type { VerifySession } from './verify-session'
 
 interface AuthContextValue {
   session: AuthSession | null
   authClient: AuthClient
-  signIn: (session: AuthSession) => void
+  /** backend が利用を認めた場合だけログインする。認めなければ例外を投げる。 */
+  signIn: (session: AuthSession) => Promise<void>
   signOut: () => void
   /** 現在の有効なトークン。未ログイン・期限切れなら null。 */
   getToken: () => string | null
@@ -16,9 +18,11 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({
   authClient,
+  verifySession,
   children,
 }: {
   authClient: AuthClient
+  verifySession: VerifySession
   children: ReactNode
 }) {
   const [session, setSession] = useState<AuthSession | null>(() => loadSession())
@@ -28,10 +32,14 @@ export function AuthProvider({
     sessionRef.current = session
   }, [session])
 
-  const signIn = useCallback((next: AuthSession) => {
-    saveSession(next)
-    setSession(next)
-  }, [])
+  const signIn = useCallback(
+    async (next: AuthSession) => {
+      await verifySession(next)
+      saveSession(next)
+      setSession(next)
+    },
+    [verifySession],
+  )
 
   const signOut = useCallback(() => {
     clearSession()

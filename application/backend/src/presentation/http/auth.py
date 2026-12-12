@@ -3,7 +3,11 @@ from typing import Protocol
 
 
 class Unauthorized(Exception):
-    """トークンがない、不正、期限切れ、または許可されていない利用者。"""
+    """認証に失敗した。トークンがない、不正、期限切れ、または利用が許可されていない。"""
+
+
+class Forbidden(Unauthorized):
+    """トークンは正しいが、利用が許可されていない利用者。"""
 
 
 class InvalidIdToken(Exception):
@@ -34,8 +38,8 @@ class IdTokenAuthenticator:
         except InvalidIdToken as e:
             raise Unauthorized("invalid token") from e
         if claims.get("email_verified") is not True:
-            raise Unauthorized("email is not verified")
+            raise Forbidden("email is not verified")
         email = str(claims.get("email", "")).lower()
         if email not in self._allowed:
-            raise Unauthorized("email is not allowed")
+            raise Forbidden("email is not allowed")
         return email
