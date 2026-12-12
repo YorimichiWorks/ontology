@@ -20,6 +20,7 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | --- | --- | --- | --- |
 | `ontology-backend` | Cloud Run | Firestore の `ontology-auth` | `datastore.user` |
 | | | backend が使う4つのシークレット | `secretmanager.secretAccessor` |
+| | | プロジェクトの Document AI | `documentai.apiUser` |
 | `ontology-frontend` | Cloud Run | なし | なし(GCP の API を呼ばない) |
 | `ontology-deploy` | `Deploy backend`、`Deploy frontend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
 | | | Cloud Run の `ontology-backend`、`ontology-frontend` | `run.developer` |
@@ -30,6 +31,8 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | | | Neo4j のパスワード | `secretmanager.secretAccessor` |
 
 - `datastore.user` はプロジェクトに付与し、IAM の条件で対象のデータベースに絞る。
+- `documentai.apiUser` は、プロセッサの処理の呼び出しだけができる。プロセッサの作成や削除はできない。
+  Document AI にはプロセッサ単位の IAM がないため、プロジェクトに付与する。
 - バックアップ用は追加だけができる。漏れても、既存のバックアップを
   読み出したり消したりできない。
 

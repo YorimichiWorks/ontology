@@ -21,6 +21,7 @@ flowchart LR
         AR[(Artifact Registry)]
         FS[(Firestore<br>ontology-auth)]
         SM[(Secret Manager)]
+        DAI[Document AI<br>us ロケーション]
         Bucket[(Cloud Storage<br>バックアップ)]
         State[(Cloud Storage<br>Terraform state)]
         WIF[Workload Identity 連携]
@@ -35,6 +36,7 @@ flowchart LR
     Run -->|利用者の認証| OAuth
     Run -->|OAuth の登録情報とトークン| FS
     Run -->|シークレットの参照| SM
+    Run -->|画像の文字起こし| DAI
     Run -->|ナレッジグラフ| Neo4j
 
     Deploy -->|イメージの push| AR
@@ -61,10 +63,11 @@ GCP のリソースは Terraform で管理する。環境は1つで、dev と pr
 
 | 構成要素 | 役割 |
 | --- | --- |
-| Cloud Run(backend) | backend の MCP サーバーを実行する |
+| Cloud Run(backend) | backend の MCP サーバーと REST API を実行する |
 | Cloud Run(frontend) | frontend の静的ファイルを nginx で配信する |
 | Artifact Registry | backend と frontend のイメージを保存する |
 | Firestore | OAuth の登録情報とトークンを保存する |
+| Document AI | 画像の文字起こし(OCR プロセッサ。`us` ロケーション)を行う |
 | Secret Manager | パスワードと鍵を保持する |
 | Cloud Storage(バックアップ) | Neo4j の書き出しファイルを保存する |
 | Workload Identity 連携 | GitHub Actions に鍵ファイルなしで権限を与える |
