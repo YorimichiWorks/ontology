@@ -87,6 +87,10 @@ backend は次の値をインスタンスのメモリで数える。`max_instanc
    対象を外部・テストにする場合は、テストユーザーに自分を追加する。
 2. 種類が「ウェブアプリケーション」の OAuth クライアントを作る。
    承認済みリダイレクト URI は `<backend の URL>/auth/callback`。
+   frontend のログインにも同じクライアントを使うため、承認済みの
+   JavaScript 生成元に `<frontend の URL>`(末尾の `/` なし)を登録する。
+   URL は `infra/gcp/environment` で `terraform output -raw frontend_url`
+   を実行して確認する。
 3. クライアント ID を `google_client_id` に設定する。
 4. シークレットを登録する。
 
