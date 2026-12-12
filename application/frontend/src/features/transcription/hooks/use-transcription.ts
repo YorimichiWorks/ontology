@@ -214,6 +214,14 @@ export function useTranscription({
     [client, save],
   )
 
+  // 画面を離れたら、新しい画像を送らない。処理中の分は完了を待ち、結果は保存される。
+  useEffect(
+    () => () => {
+      stopRef.current = true
+    },
+    [],
+  )
+
   // 処理中にタブを閉じると、サーバーに状態がないため、進行中の分が失われる。
   useEffect(() => {
     if (!running) {

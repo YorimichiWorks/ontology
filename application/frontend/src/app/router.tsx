@@ -24,6 +24,7 @@ export const routes = [
           { path: '/search', element: <SearchPage /> },
           { path: '/graph', element: <GraphPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },
+          { path: '/transcription', element: <TranscriptionPage /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
