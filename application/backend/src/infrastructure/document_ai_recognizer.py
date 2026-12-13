@@ -1,9 +1,11 @@
+import asyncio
 import time
 
 import structlog
 from google.api_core import exceptions as gcp_exceptions
 from google.cloud import documentai_v1 as documentai
 
+from domain.transcription.entities.recognition_result import RecognitionResult
 from domain.transcription.errors import RecognitionFailed, RecognitionRateLimited
 
 logger = structlog.get_logger(__name__)
@@ -35,7 +37,7 @@ class DocumentAiRecognizer:
         self._active = 0
         self._client: documentai.DocumentProcessorServiceAsyncClient | None = None
 
-    async def recognize(self, image: bytes, mime_type: str) -> str:
+    async def recognize(self, image: bytes, mime_type: str) -> RecognitionResult:
         # 同時実行が上限なら、待たせずに断る。待機を積むと、Cloud Run の
         # タイムアウトまでリクエストが溜まる。単一のイベントループ上の計数で足りる。
         if self._active >= self._max_concurrency:
@@ -67,7 +69,9 @@ class DocumentAiRecognizer:
             text_length=len(text),
             duration_ms=round((time.monotonic() - started) * 1000),
         )
-        return text
+        # 大きな応答の変換でイベントループを止めないよう、別スレッドで行う。
+        raw_json = await asyncio.to_thread(self._to_json, response.document)
+        return RecognitionResult(text=text, raw_json=raw_json)
 
     def _request(self, image: bytes, mime_type: str) -> documentai.ProcessRequest:
         return documentai.ProcessRequest(
@@ -79,6 +83,20 @@ class DocumentAiRecognizer:
                 )
             ),
         )
+
+    @staticmethod
+    def _to_json(document: documentai.Document) -> bytes | None:
+        """ページ画像と入力の画像を除いた JSON にする。document は書き換わる。"""
+        try:
+            del document.content
+            for page in document.pages:
+                del page.image
+            return documentai.Document.to_json(
+                document, use_integers_for_enums=False, indent=None
+            ).encode()
+        except Exception as e:
+            logger.warning("recognition_json_failed", error_type=type(e).__name__)
+            return None
 
     def _client_for_location(self) -> documentai.DocumentProcessorServiceAsyncClient:
         # 非同期クライアントはイベントループの上で作る必要があるため、初回の呼び出しで作る。

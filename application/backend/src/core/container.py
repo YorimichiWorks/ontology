@@ -24,6 +24,7 @@ from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
+from infrastructure.gcs_recognition_archive import GcsRecognitionArchive
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
@@ -96,6 +97,11 @@ def build_transcribe_image(settings: Settings) -> TranscribeImage:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise ValueError(f"Missing Document AI settings: {', '.join(missing)}")
+    archive = None
+    if settings.document_ai_archive_bucket:
+        archive = GcsRecognitionArchive(
+            settings.document_ai_project_id, settings.document_ai_archive_bucket
+        )
     return TranscribeImage(
         DocumentAiRecognizer(
             project_id=settings.document_ai_project_id,
@@ -103,7 +109,8 @@ def build_transcribe_image(settings: Settings) -> TranscribeImage:
             processor_id=settings.document_ai_processor_id,
             timeout_seconds=settings.document_ai_timeout_seconds,
             max_concurrency=settings.document_ai_max_concurrency,
-        )
+        ),
+        archive,
     )
 
 

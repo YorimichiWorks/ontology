@@ -1,9 +1,11 @@
 from typing import Protocol
 
+from domain.transcription.entities.recognition_result import RecognitionResult
+
 
 class TextRecognizer(Protocol):
-    async def recognize(self, image: bytes, mime_type: str) -> str:
-        """画像から読み取った本文を、読む順に連結して返す。
+    async def recognize(self, image: bytes, mime_type: str) -> RecognitionResult:
+        """画像を文字認識し、本文と応答の JSON を返す。
 
         利用上限に達した場合は RecognitionRateLimited、
         それ以外の失敗は RecognitionFailed を送出する。

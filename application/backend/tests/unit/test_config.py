@@ -35,3 +35,17 @@ def test_transcription_settings_are_required_to_build():
         build_transcribe_image(settings)
     with pytest.raises(ValueError, match="ID_TOKEN_AUDIENCE, FRONTEND_ORIGIN, AUTH_ALLOWED_EMAILS"):
         build_id_token_authenticator(settings)
+
+
+@pytest.mark.parametrize(("bucket", "archives"), [(None, False), ("", False), ("b", True)])
+def test_archive_is_built_only_with_bucket(bucket, archives):
+    from core.container import build_transcribe_image
+
+    settings = Settings(
+        _env_file=None,
+        document_ai_project_id="proj",
+        document_ai_processor_id="proc",
+        document_ai_archive_bucket=bucket,
+    )
+
+    assert (build_transcribe_image(settings)._archive is not None) is archives

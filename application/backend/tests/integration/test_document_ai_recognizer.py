@@ -27,6 +27,7 @@ def test_recognizes_text_from_real_image():
         _PROJECT, os.environ.get("DOCUMENT_AI_LOCATION", "us"), _PROCESSOR, 30, 1
     )
 
-    text = asyncio.run(recognizer.recognize(Path(_IMAGE).read_bytes(), "image/png"))
+    result = asyncio.run(recognizer.recognize(Path(_IMAGE).read_bytes(), "image/png"))
 
-    assert text.strip()
+    assert result.text.strip()
+    assert result.raw_json

@@ -5,6 +5,7 @@ from key_value.aio.stores.memory import MemoryStore
 from starlette.testclient import TestClient
 
 from core.config import Settings
+from domain.transcription.entities.recognition_result import RecognitionResult
 from domain.transcription.errors import RecognitionFailed, RecognitionRateLimited
 from domain.transcription.limits import MAX_IMAGE_BYTES
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
@@ -30,11 +31,11 @@ class FakeRecognizer:
         self.error = error
         self.calls: list[tuple[bytes, str]] = []
 
-    async def recognize(self, image: bytes, mime_type: str) -> str:
+    async def recognize(self, image: bytes, mime_type: str) -> RecognitionResult:
         self.calls.append((image, mime_type))
         if self.error is not None:
             raise self.error
-        return "こんにちは"
+        return RecognitionResult(text="こんにちは", raw_json=None)
 
 
 def _client(recognizer: FakeRecognizer, oauth: bool = True) -> TestClient:
