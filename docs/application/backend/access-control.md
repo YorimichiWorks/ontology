@@ -41,7 +41,7 @@
 | --- | --- | --- |
 | MCP のエンドポイント | 1 MiB | `MCP_MAX_BODY_BYTES` |
 | `POST /api/v1/transcriptions` | 6 MiB | `TRANSCRIPTION_MAX_BODY_BYTES` |
-| `POST /api/v1/transcripts/format` | 8 MiB | `TRANSCRIPT_FORMAT_MAX_BODY_BYTES` |
+| `POST /api/v1/transcripts/format` | 16 MiB | `TRANSCRIPT_FORMAT_MAX_BODY_BYTES` |
 | それ以外(OAuth など) | 64 KiB | `HTTP_MAX_BODY_BYTES` |
 
 超える場合は 413 を返す。MCP は長い文字列を受け取るため大きくしている。
