@@ -2,7 +2,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from domain.transcription.entities.page_text import PageText
-from domain.transcription.entities.section import Section
 from domain.transcription.entities.transcript_format import TranscriptFormat
 from domain.transcription.errors import TooManyPages
 from domain.transcription.limits import MAX_PAGES
@@ -10,7 +9,6 @@ from domain.transcription.utils.format_text import (
     build_paragraphs,
     render_markdown,
     render_text,
-    split_sections,
 )
 
 
@@ -18,12 +16,10 @@ from domain.transcription.utils.format_text import (
 class Transcript:
     """ページ順に連結して整形した本文。
 
-    text は指定した形式の全文、sections は見出しごとの本文(エスケープしない)、
-    failed_pages は認識に失敗したページの位置(1 始まり)。
+    text は指定した形式の全文、failed_pages は認識に失敗したページの位置(1 始まり)。
     """
 
     text: str
-    sections: tuple[Section, ...]
     failed_pages: tuple[int, ...]
 
     @classmethod
@@ -39,6 +35,5 @@ class Transcript:
         render = render_markdown if output_format is TranscriptFormat.MARKDOWN else render_text
         return cls(
             text=render(paragraphs),
-            sections=split_sections(paragraphs),
             failed_pages=failed_pages,
         )

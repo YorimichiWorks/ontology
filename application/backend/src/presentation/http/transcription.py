@@ -1,7 +1,6 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, ValidationError
@@ -110,7 +109,6 @@ def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
         return JSONResponse(
             {
                 "text": transcript.text,
-                "sections": [asdict(section) for section in transcript.sections],
                 "failed_pages": list(transcript.failed_pages),
             }
         )

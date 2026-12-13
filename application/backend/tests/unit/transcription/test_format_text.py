@@ -3,7 +3,6 @@ import random
 import pytest
 
 from domain.transcription.entities.page_text import PageText
-from domain.transcription.entities.section import Section
 from domain.transcription.utils.format_text import (
     Paragraph,
     build_paragraphs,
@@ -13,7 +12,6 @@ from domain.transcription.utils.format_text import (
     render_markdown,
     render_text,
     split_paragraphs,
-    split_sections,
     strip_page_numbers,
     to_lines,
 )
@@ -412,23 +410,3 @@ def test_markdown_escapes_symbols_in_body(text, expected):
 )
 def test_markdown_keeps_trailing_hashes_of_heading(text, expected):
     assert render_markdown([Paragraph(text, heading=True)]) == expected
-
-
-def test_splits_sections_by_heading():
-    paragraphs = [
-        Paragraph("前書き。"),
-        Paragraph("第一章", heading=True),
-        Paragraph("第一節", heading=True),
-        Paragraph("# 本文。"),
-        Paragraph("[p.2 認識失敗]", failed=True),
-    ]
-
-    assert split_sections(paragraphs) == (
-        Section(None, "前書き。"),
-        Section("第一章", ""),
-        Section("第一節", "# 本文。\n\n[p.2 認識失敗]"),
-    )
-
-
-def test_splits_no_paragraphs_into_no_sections():
-    assert split_sections([]) == ()

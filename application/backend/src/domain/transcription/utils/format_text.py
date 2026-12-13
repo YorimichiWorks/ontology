@@ -2,7 +2,7 @@
 
 ルールは、normalize_text、strip_page_numbers、remove_repeated_lines、
 split_paragraphs、build_paragraphs(ページの連結と失敗ページ)の順に適用する。
-できた段落の一覧を、render_text、render_markdown、split_sections で出力にする。
+できた段落の一覧を、render_text、render_markdown で出力にする。
 """
 
 import re
@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from domain.transcription.entities.page_text import PageText
-from domain.transcription.entities.section import Section
 
 # 文末の記号。段落の区切りと、ページをまたぐ段落の判定に使う。
 SENTENCE_END = "。！？」』）.!?"
@@ -283,16 +282,3 @@ def _to_markdown(paragraph: Paragraph) -> str:
         return "## " + _MARKDOWN_CLOSING_HASHES.sub(r"\\\1", text)
     text = _MARKDOWN_LINE_START.sub(r"\\\1", text)
     return _MARKDOWN_ORDERED_ITEM.sub(r"\1\\\2", text)
-
-
-def split_sections(paragraphs: Sequence[Paragraph]) -> tuple[Section, ...]:
-    """段落の一覧を、見出しごとに分ける。失敗ページの印は本文に含める。"""
-    groups: list[tuple[str | None, list[str]]] = []
-    for paragraph in paragraphs:
-        if paragraph.heading:
-            groups.append((paragraph.text, []))
-            continue
-        if not groups:
-            groups.append((None, []))
-        groups[-1][1].append(paragraph.text)
-    return tuple(Section(heading, "\n\n".join(body)) for heading, body in groups)
