@@ -100,7 +100,7 @@ def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
 
         try:
             pages = [PageText(page.text, page.failed) for page in body.pages]
-            # 8 MiB の整形は CPU を使うため、イベントループを止めない。
+            # 16 MiB の整形は CPU を使うため、イベントループを止めない。
             transcript = await asyncio.to_thread(format_transcript, pages, body.format)
         except TooManyPages:
             return _error(422, "ページ数が上限を超えています。")

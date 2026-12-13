@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     http_max_body_bytes: PositiveInt = 64 * 1024  # MCP 以外(OAuth など)
     # 画像 5 MiB に multipart の余白を加えた値
     transcription_max_body_bytes: PositiveInt = 6 * 1024 * 1024
-    transcript_format_max_body_bytes: PositiveInt = 8 * 1024 * 1024
+    transcript_format_max_body_bytes: PositiveInt = 16 * 1024 * 1024
 
     # frontend からの REST 呼び出し。CORS で許可するオリジンと、ID トークンの aud
     frontend_origin: str | None = None

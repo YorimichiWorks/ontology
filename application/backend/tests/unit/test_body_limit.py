@@ -107,4 +107,4 @@ def test_default_limits():
     assert settings.mcp_max_body_bytes == 1024 * 1024
     assert settings.http_max_body_bytes == 64 * 1024
     assert settings.transcription_max_body_bytes == 6 * 1024 * 1024
-    assert settings.transcript_format_max_body_bytes == 8 * 1024 * 1024
+    assert settings.transcript_format_max_body_bytes == 16 * 1024 * 1024
