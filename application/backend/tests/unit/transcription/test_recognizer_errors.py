@@ -111,3 +111,9 @@ def test_raw_json_keeps_layout_and_drops_images():
     assert saved["pages"][0]["layout"]["confidence"] == 0.5
     assert "image" not in saved["pages"][0]
     assert "content" not in saved
+
+
+def test_raw_json_keeps_japanese_unescaped():
+    result = asyncio.run(_recognizer(FakeClient("はじめに")).recognize(b"img", "image/png"))
+
+    assert "はじめに".encode() in result.raw_json

@@ -4,6 +4,7 @@ import time
 import structlog
 from google.api_core import exceptions as gcp_exceptions
 from google.cloud import documentai_v1 as documentai
+from google.protobuf.json_format import MessageToJson
 
 from domain.transcription.entities.recognition_result import RecognitionResult
 from domain.transcription.errors import RecognitionFailed, RecognitionRateLimited
@@ -91,8 +92,9 @@ class DocumentAiRecognizer:
             del document.content
             for page in document.pages:
                 del page.image
-            return documentai.Document.to_json(
-                document, use_integers_for_enums=False, indent=None
+            # Document.to_json は日本語を \\uXXXX にするため、protobuf の関数を使う。
+            return MessageToJson(
+                documentai.Document.pb(document), indent=None, ensure_ascii=False
             ).encode()
         except Exception as e:
             logger.warning("recognition_json_failed", error_type=type(e).__name__)
