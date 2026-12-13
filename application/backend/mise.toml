@@ -7,6 +7,14 @@ ruff = "latest"
 PYTHONPATH = "src"
 _.python.venv = { path = ".venv", create = true }
 
+[tasks.dev]
+description = "Start the MCP server (settings are read from .env)"
+run = "uv run --locked python src/main.py"
+
+[tasks.auth]
+description = "Log in for Application Default Credentials (used by Document AI)"
+run = "gcloud auth application-default login --no-launch-browser"
+
 [tasks.lint]
 description = "Lint with ruff"
 run = "ruff check ."

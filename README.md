@@ -88,10 +88,21 @@ mise run inspect -- --json
 
 ```bash
 cd application/backend
+mise trust
 mise install
+cp -n .env.sample .env
 ```
 
 `.venv` は mise により自動作成され、`PYTHONPATH` は `src` に設定されます。
+
+サーバーを起動する前に、`.env` に Neo4j の接続先と次の項目を設定します。
+欠けていると起動しません。
+
+- `FRONTEND_ORIGIN`
+- `ID_TOKEN_AUDIENCE`
+- `AUTH_ALLOWED_EMAILS`
+- `DOCUMENT_AI_PROJECT_ID`
+- `DOCUMENT_AI_PROCESSOR_ID`
 
 ## 開発タスク
 
@@ -99,6 +110,8 @@ mise install
 
 | コマンド | 内容 |
 | --- | --- |
+| `mise run dev` | MCP サーバーを起動(`http://127.0.0.1:8000/mcp`) |
+| `mise run auth` | gcloud でアプリケーションのデフォルト認証情報を作成(文字起こしをローカルで使う場合に必要。gcloud CLI は別途インストール。表示される URL をブラウザで開き、確認コードを貼り付ける) |
 | `mise run lint` | Ruff による lint |
 | `mise run lint:fix` | lint + 安全な自動修正 |
 | `mise run format` | Ruff によるフォーマット |
