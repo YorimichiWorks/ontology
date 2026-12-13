@@ -118,13 +118,37 @@ const waitBeforeRetry = (retried: number) =>
     setTimeout(resolve, RETRY_BASE_DELAY_MS * (2 ** retried + Math.random())),
   )
 
+class RateLimitError extends Error {
+  constructor() {
+    super('Drive が混み合っています。時間をおいてやり直してください。')
+  }
+}
+
+/** レート制限で断られた場合は、間を置いて operation を最初からやり直す。 */
+async function withRetry<T>(operation: () => Promise<T>): Promise<T> {
+  for (let retried = 0; ; retried += 1) {
+    try {
+      return await operation()
+    } catch (error) {
+      if (!(error instanceof RateLimitError) || retried === MAX_RETRIES) throw error
+      await waitBeforeRetry(retried)
+    }
+  }
+}
+
+const failureMessage = (status: number) => `Drive への保存に失敗しました(HTTP ${status})。`
+
 function errorMessage(status: number): string {
   if (status === 401) return 'Drive の認可が切れました。もう一度実行してください。'
   if (status === 404) return '保存先のフォルダが見つかりません。選び直してください。'
   if (status === 403)
     return 'Drive への書き込みが拒否されました。権限と空き容量を確認してください。'
-  return `Drive への保存に失敗しました(HTTP ${status})。`
+  return failureMessage(status)
 }
+
+/** 送信先がセッション URL の場合、404 は保存先のフォルダではなくセッションの失効を表す。 */
+const uploadErrorMessage = (status: number) =>
+  status === 404 ? failureMessage(status) : errorMessage(status)
 
 /**
  * ブラウザから Google Drive API を直接呼ぶ。backend は経由しない。
@@ -143,20 +167,20 @@ export function createGoogleDriveClient({
   // 違うアカウントが使われた後は、アカウントを選び直せるようにする。
   let selectAccount = false
 
-  const call = async (token: string, url: string, init: RequestInit = {}): Promise<Response> => {
+  /** 1回だけ送る。送り直す単位は呼び出し側が withRetry で決める。 */
+  const call = async (
+    token: string,
+    url: string,
+    init: RequestInit = {},
+    toMessage = errorMessage,
+  ): Promise<Response> => {
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${token}`)
-    for (let retried = 0; ; retried += 1) {
-      const response = await fetch(url, { ...init, headers })
-      if (response.ok) return response
-      if (response.status === 401) cached = null
-      const rateLimited = await isRateLimited(response)
-      if (!rateLimited) throw new Error(errorMessage(response.status))
-      if (retried === MAX_RETRIES) {
-        throw new Error('Drive が混み合っています。時間をおいてやり直してください。')
-      }
-      await waitBeforeRetry(retried)
-    }
+    const response = await fetch(url, { ...init, headers })
+    if (response.ok) return response
+    if (response.status === 401) cached = null
+    if (await isRateLimited(response)) throw new RateLimitError()
+    throw new Error(toMessage(response.status))
   }
 
   const requestToken = async (): Promise<TokenResponse> => {
@@ -191,7 +215,7 @@ export function createGoogleDriveClient({
     if (!value || !response.scope?.split(' ').includes(SCOPE)) {
       throw new Error('Drive の利用が許可されませんでした。')
     }
-    const about = await call(value, `${API_URL}/about?fields=user(emailAddress)`)
+    const about = await withRetry(() => call(value, `${API_URL}/about?fields=user(emailAddress)`))
     const { user } = (await about.json()) as { user?: { emailAddress?: string } }
     if (user?.emailAddress?.toLowerCase() !== email.toLowerCase()) {
       selectAccount = true
@@ -206,16 +230,19 @@ export function createGoogleDriveClient({
   }
 
   const createFolder = async (token: string, parentId: string, name: string) => {
-    const response = await call(token, `${API_URL}/files?fields=id,webViewLink`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, mimeType: FOLDER_MIME_TYPE, parents: [parentId] }),
-    })
+    const response = await withRetry(() =>
+      call(token, `${API_URL}/files?fields=id,webViewLink`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, mimeType: FOLDER_MIME_TYPE, parents: [parentId] }),
+      }),
+    )
     return (await response.json()) as { id: string; webViewLink: string }
   }
 
   // PNG は multipart の上限(5MB)を超えることがあるため、resumable で送る。
-  const uploadFile = async (token: string, parentId: string, name: string, blob: Blob) => {
+  // Drive は 4xx を返したセッションを使い回せないため、毎回セッション作成から行う。
+  const uploadOnce = async (token: string, parentId: string, name: string, blob: Blob) => {
     const session = await call(token, UPLOAD_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
@@ -225,12 +252,16 @@ export function createGoogleDriveClient({
     if (location === null) {
       throw new Error('Drive への保存を開始できませんでした。')
     }
-    await call(token, location, {
-      method: 'PUT',
-      headers: { 'Content-Type': blob.type },
-      body: blob,
-    })
+    await call(
+      token,
+      location,
+      { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob },
+      uploadErrorMessage,
+    )
   }
+
+  const uploadFile = (token: string, parentId: string, name: string, blob: Blob) =>
+    withRetry(() => uploadOnce(token, parentId, name, blob))
 
   // 1件でも失敗したら新しい送信を始めず、送信中の分が終わってから知らせる。
   // 呼び出し側が、保存できた枚数を正しく表示できるようにするため。
