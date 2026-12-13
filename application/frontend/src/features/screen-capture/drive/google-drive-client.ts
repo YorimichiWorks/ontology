@@ -1,5 +1,5 @@
 import { loadScript } from '@/shared/lib/load-script'
-import type { DriveClient, DriveFolder } from './drive-client'
+import type { DriveClient, DriveFile, DriveFolder } from './drive-client'
 
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client'
 const GAPI_SCRIPT_URL = 'https://apis.google.com/js/api.js'
@@ -10,6 +10,11 @@ const UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
 /** 期限切れの直前のトークンは使わない。 */
 const EXPIRY_MARGIN_MS = 60_000
+/** 同時に送る画像の数。増やすと Drive のレート制限に当たりやすくなる。 */
+const UPLOAD_CONCURRENCY = 4
+/** レート制限で断られたときに、送り直す回数の上限。 */
+const MAX_RETRIES = 3
+const RETRY_BASE_DELAY_MS = 1000
 
 interface TokenResponse {
   access_token?: string
@@ -93,6 +98,26 @@ async function loadPickerApi() {
   return picker
 }
 
+/** Drive はレート制限を 429 か、理由を添えた 403 で返す。 */
+async function isRateLimited(response: Response): Promise<boolean> {
+  if (response.status === 429) return true
+  if (response.status !== 403) return false
+  try {
+    const body = (await response.json()) as { error?: { errors?: { reason?: string }[] } }
+    return (body.error?.errors ?? []).some(
+      ({ reason }) => reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded',
+    )
+  } catch {
+    return false
+  }
+}
+
+/** 同時に送り直さないよう、待ち時間をばらつかせながら倍に延ばす。 */
+const waitBeforeRetry = (retried: number) =>
+  new Promise((resolve) =>
+    setTimeout(resolve, RETRY_BASE_DELAY_MS * (2 ** retried + Math.random())),
+  )
+
 function errorMessage(status: number): string {
   if (status === 401) return 'Drive の認可が切れました。もう一度実行してください。'
   if (status === 404) return '保存先のフォルダが見つかりません。選び直してください。'
@@ -121,12 +146,17 @@ export function createGoogleDriveClient({
   const call = async (token: string, url: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${token}`)
-    const response = await fetch(url, { ...init, headers })
-    if (!response.ok) {
+    for (let retried = 0; ; retried += 1) {
+      const response = await fetch(url, { ...init, headers })
+      if (response.ok) return response
       if (response.status === 401) cached = null
-      throw new Error(errorMessage(response.status))
+      const rateLimited = await isRateLimited(response)
+      if (!rateLimited) throw new Error(errorMessage(response.status))
+      if (retried === MAX_RETRIES) {
+        throw new Error('Drive が混み合っています。時間をおいてやり直してください。')
+      }
+      await waitBeforeRetry(retried)
     }
-    return response
   }
 
   const requestToken = async (): Promise<TokenResponse> => {
@@ -202,6 +232,35 @@ export function createGoogleDriveClient({
     })
   }
 
+  // 1件でも失敗したら新しい送信を始めず、送信中の分が終わってから知らせる。
+  // 呼び出し側が、保存できた枚数を正しく表示できるようにするため。
+  const uploadFiles = async (
+    token: string,
+    parentId: string,
+    files: DriveFile[],
+    onProgress: (saved: number) => void,
+  ) => {
+    const queue = files.values()
+    let saved = 0
+    let failure: { error: unknown } | null = null
+    const worker = async () => {
+      for (const file of queue) {
+        try {
+          await uploadFile(token, parentId, file.name, file.blob)
+          saved += 1
+          onProgress(saved)
+        } catch (error) {
+          failure ??= { error }
+        }
+        if (failure !== null) return
+      }
+    }
+    await Promise.all(Array.from({ length: UPLOAD_CONCURRENCY }, worker))
+    // TypeScript は worker 内の代入を追えないため、型を指定し直す。
+    const failed = failure as { error: unknown } | null
+    if (failed !== null) throw failed.error
+  }
+
   return {
     account: email,
 
@@ -239,10 +298,7 @@ export function createGoogleDriveClient({
     async saveFiles(parentId, folderName, files, onProgress) {
       const token = await getToken()
       const folder = await createFolder(token, parentId, folderName)
-      for (const [index, file] of files.entries()) {
-        await uploadFile(token, folder.id, file.name, file.blob)
-        onProgress(index + 1)
-      }
+      await uploadFiles(token, folder.id, files, onProgress)
       return folder.webViewLink
     },
   }

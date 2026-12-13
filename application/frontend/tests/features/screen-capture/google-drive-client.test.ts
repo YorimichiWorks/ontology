@@ -45,7 +45,7 @@ describe('Google Drive クライアント', () => {
     vi.resetAllMocks()
   })
 
-  it('指定したフォルダの中にフォルダを作り、順に保存する', async () => {
+  it('指定したフォルダの中にフォルダを作り、画像を保存する', async () => {
     const progress: number[] = []
 
     const url = await createClient().saveFiles('parent', '会議資料', files, (saved) =>
@@ -98,5 +98,84 @@ describe('Google Drive クライアント', () => {
       '拒否されました',
     )
     expect(onProgress).not.toHaveBeenCalled()
+  })
+
+  const manyFiles = Array.from({ length: 10 }, (_, index) => ({
+    name: `slide-${index}.png`,
+    blob: new Blob([String(index)], { type: 'image/png' }),
+  }))
+
+  /** PUT だけを差し替える。number は何回目の PUT かを表す。 */
+  function onUpload(upload: (number: number) => Promise<Response>) {
+    const base = fetchMock.getMockImplementation()!
+    let count = 0
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === 'PUT' ? upload((count += 1)) : base(input, init),
+    )
+    return () => count
+  }
+
+  const rateLimit = () =>
+    new Response(JSON.stringify({ error: { errors: [{ reason: 'userRateLimitExceeded' }] } }), {
+      status: 403,
+    })
+
+  it('画像は同時に4枚まで送る', async () => {
+    let active = 0
+    let peak = 0
+    onUpload(async () => {
+      peak = Math.max(peak, (active += 1))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      active -= 1
+      return new Response('')
+    })
+    const progress: number[] = []
+
+    await createClient().saveFiles('parent', 'name', manyFiles, (saved) => progress.push(saved))
+
+    expect(peak).toBe(4)
+    expect(progress).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  it('失敗したら新しい送信を始めず、送信中の分を数えてから知らせる', async () => {
+    const uploads = onUpload(async (number) => {
+      if (number === 1) return new Response('', { status: 500 })
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return new Response('')
+    })
+    const onProgress = vi.fn()
+
+    await expect(createClient().saveFiles('parent', 'name', manyFiles, onProgress)).rejects.toThrow(
+      'HTTP 500',
+    )
+
+    expect(uploads()).toBe(4)
+    expect(onProgress.mock.lastCall).toEqual([3])
+  })
+
+  it('レート制限で断られた場合は、間を置いて送り直す', async () => {
+    vi.useFakeTimers()
+    const uploads = onUpload(async (number) => (number === 1 ? rateLimit() : new Response('')))
+
+    const saving = createClient().saveFiles('parent', 'name', files, () => {})
+    await vi.runAllTimersAsync()
+
+    await expect(saving).resolves.toBe('https://drive.google.com/new-folder')
+    expect(uploads()).toBe(3)
+    vi.useRealTimers()
+  })
+
+  it('レート制限が続く場合は、送り直しを打ち切る', async () => {
+    vi.useFakeTimers()
+    const uploads = onUpload(async () => rateLimit())
+
+    const result = expect(
+      createClient().saveFiles('parent', 'name', files.slice(0, 1), () => {}),
+    ).rejects.toThrow('混み合っています')
+    await vi.runAllTimersAsync()
+
+    await result
+    expect(uploads()).toBe(4)
+    vi.useRealTimers()
   })
 })
