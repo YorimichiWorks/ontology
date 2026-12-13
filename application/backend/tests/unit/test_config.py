@@ -39,7 +39,7 @@ def test_transcription_settings_are_required_to_build():
 
 @pytest.mark.parametrize(("bucket", "archives"), [(None, False), ("", False), ("b", True)])
 def test_archive_is_built_only_with_bucket(bucket, archives):
-    from core.container import build_transcribe_image
+    from core.container import build_format_transcript, build_transcribe_image
 
     settings = Settings(
         _env_file=None,
@@ -49,3 +49,4 @@ def test_archive_is_built_only_with_bucket(bucket, archives):
     )
 
     assert (build_transcribe_image(settings)._archive is not None) is archives
+    assert (build_format_transcript(settings)._archive is not None) is archives

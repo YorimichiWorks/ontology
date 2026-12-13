@@ -1,4 +1,3 @@
-import asyncio
 import json
 from collections.abc import Awaitable, Callable
 
@@ -20,7 +19,7 @@ from domain.transcription.errors import (
     TooManyPages,
     UnsupportedImageType,
 )
-from domain.transcription.use_cases.format_transcript import format_transcript
+from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from presentation.http.auth import IdTokenAuthenticator, Unauthorized
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
@@ -85,7 +84,9 @@ def create_transcription_handler(
     return handler
 
 
-def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
+def create_format_handler(
+    authenticator: IdTokenAuthenticator, format_transcript: FormatTranscript
+) -> _Handler:
     async def handler(request: Request) -> Response:
         try:
             await authenticator.authenticate(request.headers.get("authorization"))
@@ -100,8 +101,7 @@ def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
 
         try:
             pages = [PageText(page.text, page.failed) for page in body.pages]
-            # 16 MiB の整形は CPU を使うため、イベントループを止めない。
-            transcript = await asyncio.to_thread(format_transcript, pages, body.format)
+            transcript = await format_transcript.execute(pages, body.format)
         except TooManyPages:
             return _error(422, "ページ数が上限を超えています。")
         except InvalidPage:
@@ -117,9 +117,14 @@ def create_format_handler(authenticator: IdTokenAuthenticator) -> _Handler:
 
 
 def register_transcription_routes(
-    mcp: FastMCP, authenticator: IdTokenAuthenticator, transcribe_image: TranscribeImage
+    mcp: FastMCP,
+    authenticator: IdTokenAuthenticator,
+    transcribe_image: TranscribeImage,
+    format_transcript: FormatTranscript,
 ) -> None:
     mcp.custom_route(TRANSCRIPTIONS_PATH, methods=["POST"])(
         create_transcription_handler(authenticator, transcribe_image)
     )
-    mcp.custom_route(TRANSCRIPT_FORMAT_PATH, methods=["POST"])(create_format_handler(authenticator))
+    mcp.custom_route(TRANSCRIPT_FORMAT_PATH, methods=["POST"])(
+        create_format_handler(authenticator, format_transcript)
+    )

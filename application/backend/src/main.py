@@ -3,7 +3,11 @@ from starlette.middleware.cors import CORSMiddleware
 
 from core.auth import build_auth, build_id_token_authenticator
 from core.config import Settings, get_settings
-from core.container import build_container, build_transcribe_image
+from core.container import (
+    build_container,
+    build_format_transcript,
+    build_transcribe_image,
+)
 from core.logging_config import configure_logging
 from presentation.http.me import register_me_route
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
@@ -64,7 +68,12 @@ def main() -> None:
     # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
     authenticator = build_id_token_authenticator(settings)
     register_me_route(server, authenticator)
-    register_transcription_routes(server, authenticator, build_transcribe_image(settings))
+    register_transcription_routes(
+        server,
+        authenticator,
+        build_transcribe_image(settings),
+        build_format_transcript(settings),
+    )
     server.run(
         transport="http",
         host=settings.host,

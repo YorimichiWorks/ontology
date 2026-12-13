@@ -20,11 +20,13 @@ from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
+from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.gcs_recognition_archive import GcsRecognitionArchive
+from infrastructure.gcs_transcript_archive import GcsTranscriptArchive
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
@@ -112,6 +114,15 @@ def build_transcribe_image(settings: Settings) -> TranscribeImage:
         ),
         archive,
     )
+
+
+def build_format_transcript(settings: Settings) -> FormatTranscript:
+    archive = None
+    if settings.document_ai_archive_bucket:
+        archive = GcsTranscriptArchive(
+            settings.document_ai_project_id, settings.document_ai_archive_bucket
+        )
+    return FormatTranscript(archive)
 
 
 def build_import_knowledge(driver: Driver, settings: Settings, directory: Path) -> ImportKnowledge:
