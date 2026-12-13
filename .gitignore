@@ -35,3 +35,6 @@ crash.log
 
 # グラフのバックアップ(原文を含むためコミットしない)
 *.jsonl.gz
+
+# Claude Code
+.claude/
