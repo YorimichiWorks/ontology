@@ -17,8 +17,8 @@ export interface DriveClient {
   /** 保存先のフォルダを利用者に選んでもらう。取り消した場合は null。 */
   pickFolder(): Promise<DriveFolder | null>
   /**
-   * parentId の中にフォルダを作り、files を順に保存する。
-   * 1件保存するたびに onProgress を呼ぶ。戻り値は作ったフォルダの URL。
+   * parentId の中にフォルダを作り、files を保存する。保存が終わる順は決まっていない。
+   * 1件保存するたびに、保存できた件数を渡して onProgress を呼ぶ。戻り値は作ったフォルダの URL。
    */
   saveFiles(
     parentId: string,
