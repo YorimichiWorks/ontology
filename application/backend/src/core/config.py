@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # backend 全体の同時呼び出し数。超えたら 429 を返す
     document_ai_max_concurrency: PositiveInt = 8
 
+    # 認識結果の JSON を保存するバケット。未設定なら保存しない
+    document_ai_archive_bucket: str | None = None
+
     # search_graph が起点ノードからたどるホップ数
     graph_search_hops: int = Field(default=1, ge=1, le=MAX_HOPS)
 

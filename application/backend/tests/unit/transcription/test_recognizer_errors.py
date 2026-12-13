@@ -1,8 +1,10 @@
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
 from google.api_core import exceptions as gcp_exceptions
+from google.cloud import documentai_v1 as documentai
 
 from domain.transcription.errors import RecognitionFailed, RecognitionRateLimited
 from infrastructure.document_ai_recognizer import DocumentAiRecognizer
@@ -22,7 +24,10 @@ class FakeClient:
             await self.release.wait()
         if isinstance(self.outcome, Exception):
             raise self.outcome
-        return SimpleNamespace(document=SimpleNamespace(text=self.outcome))
+        document = self.outcome
+        if isinstance(document, str):
+            document = documentai.Document(text=document)
+        return SimpleNamespace(document=document)
 
 
 def _recognizer(client: FakeClient, max_concurrency: int = 8) -> DocumentAiRecognizer:
@@ -34,9 +39,9 @@ def _recognizer(client: FakeClient, max_concurrency: int = 8) -> DocumentAiRecog
 def test_sends_raw_document_with_japanese_hint_and_no_retry():
     client = FakeClient("本文")
 
-    text = asyncio.run(_recognizer(client).recognize(b"img", "image/png"))
+    result = asyncio.run(_recognizer(client).recognize(b"img", "image/png"))
 
-    assert text == "本文"
+    assert result.text == "本文"
     request = client.requests[0]
     assert request.name == "projects/proj/locations/us/processors/proc-1"
     assert request.raw_document.content == b"img"
@@ -75,7 +80,7 @@ def test_rejects_when_concurrency_limit_is_reached_and_recovers():
         await first
         return await recognizer.recognize(b"c", "image/png")
 
-    assert asyncio.run(scenario()) == "本文"
+    assert asyncio.run(scenario()).text == "本文"
 
 
 def test_releases_slot_after_failure():
@@ -84,3 +89,25 @@ def test_releases_slot_after_failure():
     for _ in range(2):
         with pytest.raises(RecognitionFailed):
             asyncio.run(recognizer.recognize(b"img", "image/png"))
+
+
+def test_raw_json_keeps_layout_and_drops_images():
+    document = documentai.Document(
+        text="本文",
+        content=b"input-image",
+        pages=[
+            documentai.Document.Page(
+                page_number=1,
+                image=documentai.Document.Page.Image(content=b"page-image"),
+                layout=documentai.Document.Page.Layout(confidence=0.5),
+            )
+        ],
+    )
+
+    result = asyncio.run(_recognizer(FakeClient(document)).recognize(b"img", "image/png"))
+
+    saved = json.loads(result.raw_json)
+    assert saved["text"] == "本文"
+    assert saved["pages"][0]["layout"]["confidence"] == 0.5
+    assert "image" not in saved["pages"][0]
+    assert "content" not in saved
