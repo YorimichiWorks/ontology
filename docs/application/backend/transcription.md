@@ -37,7 +37,8 @@
 ### 対象外
 
 PDF、スマホ形式の画像、座標やレイアウトの出力、LLM による整形、ルビ
-(ふりがな)の除去、サーバー側での画像や結果の保管。
+(ふりがな)の除去、サーバー側での画像の保管。Document AI の応答の JSON は保存する
+([認識結果の JSON の保存](#認識結果の-json-の保存))。
 
 ## 全体構成
 
@@ -48,6 +49,7 @@ flowchart LR
         FE[Cloud Run frontend]
         BE[Cloud Run backend<br>POST /api/v1/transcriptions<br>POST /api/v1/transcripts/format]
         DAI[Document AI<br>us ロケーション<br>processDocument]
+        GCS[(Cloud Storage<br>認識結果の JSON)]
     end
     Google[Google 公開鍵<br>ID トークン検証]
 
@@ -55,13 +57,15 @@ flowchart LR
     User -->|画像 1 枚 multipart<br>Bearer ID トークン<br>並列 3 本| BE
     BE -->|トークンの検証| Google
     BE -->|同期呼び出し| DAI
+    BE -->|JSON の保存| GCS
     BE -->|本文| User
     User -->|全ページの本文| BE
     BE -->|連結・整形した本文| User
     User -->|.txt か .md を Blob で保存| User
 ```
 
-- backend は画像と本文を保存しない。サーバー側の状態も持たない。
+- backend は画像を保存しない。Document AI の応答の JSON(本文を含む)は Cloud Storage に
+  保存する。処理中のジョブなど、サーバー側の状態は持たない。
 - Cloud Run の設定(最大 1 インスタンス、同時 10 件、タイムアウト 60 秒、
   512 MiB)は変更しない。
 
@@ -145,15 +149,18 @@ flowchart LR
 | パス | 内容 |
 | --- | --- |
 | `domain/transcription/limits.py` | `MAX_PAGES = 1000`、`MAX_IMAGE_BYTES`、`SUPPORTED_MIME_TYPES` |
-| `domain/transcription/errors.py` | `UnsupportedImageType`、`ImageTooLarge`、`EmptyImage`、`RecognitionFailed`、`RecognitionRateLimited`、`TooManyPages` |
+| `domain/transcription/errors.py` | `UnsupportedImageType`、`ImageTooLarge`、`EmptyImage`、`RecognitionFailed`、`RecognitionRateLimited`、`ArchiveFailed`、`TooManyPages` |
+| `domain/transcription/entities/recognition_result.py` | `RecognitionResult(text, raw_json)`。認識した本文と、応答の JSON |
 | `domain/transcription/entities/page_text.py` | `PageText(text, failed)`。「失敗したページの本文は空」を保証する |
 | `domain/transcription/entities/transcript.py` | `Transcript`。ページ数の上限を守り、整形済みの本文と失敗ページの位置を持つ |
 | `domain/transcription/entities/transcript_format.py` | `TranscriptFormat`(`text`、`markdown`) |
-| `domain/transcription/ports/text_recognizer.py` | `TextRecognizer`(`Protocol`)。`async recognize(image: bytes, mime_type: str) -> str` |
-| `domain/transcription/use_cases/transcribe_image.py` | `TranscribeImage.execute(image, mime_type)`。形式、サイズ、空かどうかを検証し、ポートを呼ぶ |
+| `domain/transcription/ports/text_recognizer.py` | `TextRecognizer`(`Protocol`)。`async recognize(image: bytes, mime_type: str) -> RecognitionResult` |
+| `domain/transcription/ports/recognition_archive.py` | `RecognitionArchive`(`Protocol`)。`async save(image_sha256: str, raw_json: bytes)` |
+| `domain/transcription/use_cases/transcribe_image.py` | `TranscribeImage.execute(image, mime_type)`。形式、サイズ、空かどうかを検証し、認識して本文を返す。保存先があれば JSON を保存する |
 | `domain/transcription/use_cases/format_transcript.py` | `format_transcript(pages, output_format)`。依存先がないので関数にする |
 | `domain/transcription/utils/format_text.py` | 整形の各ルール。入出力のない関数 |
 | `infrastructure/document_ai_recognizer.py` | `DocumentAiRecognizer`。非同期クライアントでの呼び出しと、エラーの変換 |
+| `infrastructure/gcs_recognition_archive.py` | `GcsRecognitionArchive`。JSON の Cloud Storage への保存 |
 | `infrastructure/google_id_token_verifier.py` | `GoogleIdTokenVerifier`。Google の公開鍵の取得とキャッシュ、Google SDK による ID トークンの検証 |
 | `presentation/http/auth.py` | Bearer ヘッダーの解析と、許可メールの判定。検証処理は `IdTokenVerifier` として受け取る |
 | `presentation/http/transcription.py` | 2 つのルート。入力の変換と、エラーの HTTP ステータスへの変換 |
@@ -174,6 +181,7 @@ flowchart LR
 | `DOCUMENT_AI_PROCESSOR_ID` | なし | プロセッサ ID |
 | `DOCUMENT_AI_TIMEOUT_SECONDS` | 30 | 1 回の呼び出しの上限。Cloud Run の 60 秒より短くする |
 | `DOCUMENT_AI_MAX_CONCURRENCY` | 8 | backend 全体の同時呼び出し数。超えたら 429 |
+| `DOCUMENT_AI_ARCHIVE_BUCKET` | なし | 認識結果の JSON を保存するバケット。未設定か空なら保存しない |
 | `FRONTEND_ORIGIN` | なし | CORS で許可するオリジン |
 | `ID_TOKEN_AUDIENCE` | なし | ID トークンの `aud`(frontend の Google クライアント ID) |
 | `TRANSCRIPTION_MAX_BODY_BYTES` | 6 MiB | 画像のアップロード |
@@ -200,7 +208,28 @@ flowchart LR
   HTTP への変換は presentation で行う。
 - **ログ:** 画像と本文は出力しない。MIME タイプ、バイト数、所要時間、
   結果の文字数、エラーの種類のみを記録する。
-- **依存の追加:** `google-cloud-documentai`、`google-auth`、`python-multipart`。
+- **依存の追加:** `google-cloud-documentai`、`google-cloud-storage`、`google-auth`、
+  `python-multipart`。
+
+### 認識結果の JSON の保存
+
+認識に成功したら、応答を返す前に、Document AI の `Document` を JSON にして
+Cloud Storage に保存する。Cloud Run はリクエストの処理中しか CPU を割り当てないため、
+応答後には回さない。API の形は変えない。
+
+| 項目 | 内容 |
+| --- | --- |
+| オブジェクト名 | `document-ai/<画像の SHA-256>.json` |
+| 内容 | `Document` の JSON(本文、座標、信頼度など)。ページ画像と入力の画像は除く |
+| 同じ画像 | オブジェクトがない場合だけ作成する。最初に保存した JSON が残る |
+| 失敗したとき | 文字起こしは成功にする。警告ログ(`recognition_archive_failed`、JSON 化の失敗は `recognition_json_failed`)だけを残す |
+| 待ち時間の上限 | 10 秒 |
+| 保存期間 | 自動削除しない |
+
+- ファイル名からは、本やページは分からない。探す場合は、送った画像と同じファイルの
+  SHA-256 を計算する。
+- Document AI のプロセッサのバージョンが変わっても、保存済みの JSON は更新しない。
+  同じ画像を再び送ると、認識の料金はかかる。
 
 ## 整形ルール
 
@@ -291,7 +320,8 @@ flowchart LR
 - 費用は 1000 ページあたり約 1.5 USD の見込み(実装前に公式で確認する)。
   許可メールの利用者のみで、インスタンスは 1 つに固定しているため、暴走の
   リスクは小さい。予算アラートの設定を推奨する。
-- 画像と本文は、サーバーに保存せず、ログにも出さない。
+- 画像は保存しない。本文を含む認識結果の JSON は、非公開のバケットに保存する。
+  backend には作成の権限だけを与える。画像、本文、JSON はログに出さない。
 - 同時実行の上限(`DOCUMENT_AI_MAX_CONCURRENCY`)は、他の利用者や MCP の
   処理を圧迫しないためのものである。
 
@@ -301,7 +331,8 @@ flowchart LR
 | --- | --- |
 | 整形ルール(単体) | ルールごとに、横書きと縦書きの実サンプルから作った入力と期待値。ページ番号、ヘッダー、段落、会話文、ページまたぎ、失敗ページ、空入力 |
 | エンティティ(単体) | `PageText` の「失敗なら本文は空」、`Transcript` のページ数の上限 |
-| `TranscribeImage`(単体) | 偽の `TextRecognizer` で、形式違反、サイズ超過、空、成功、認識失敗 |
+| `TranscribeImage`(単体) | 偽の `TextRecognizer` で、形式違反、サイズ超過、空、成功、認識失敗、JSON の保存の成功と失敗 |
+| JSON の保存(単体) | 偽のクライアントで、オブジェクト名、作成の条件、保存済みの扱い、エラーの変換。ページ画像の除去 |
 | 認証(単体) | 期限切れ、`aud` の違い、許可外のメール、`email_verified` が false |
 | presentation | multipart の変換、エラーの HTTP ステータス、`Retry-After`、本文の上限、CORS のプリフライト |
 | infrastructure(結合) | 実際の Document AI を呼ぶテスト 1 本(手動実行)。実行しない場合は、その旨を報告する |

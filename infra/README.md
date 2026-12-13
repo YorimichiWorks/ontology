@@ -9,7 +9,7 @@ GCP のインフラを Terraform で管理する。環境は1つ(dev/prd の分�
 | `gcp/environment/` | ルートモジュール。`terraform` はここで実行する(API 有効化、Artifact Registry、サービスアカウント、各モジュールの呼び出し) |
 | `gcp/modules/cloud_run/` | Cloud Run サービス(backend と frontend で共用) |
 | `gcp/modules/auth/` | OAuth 用の Firestore、Secret Manager、権限 |
-| `gcp/modules/document_ai/` | 文字起こし用の Document AI の OCR プロセッサと、呼び出し権限 |
+| `gcp/modules/document_ai/` | 文字起こし用の Document AI の OCR プロセッサと呼び出し権限、応答の JSON の保存先バケット(`<PROJECT_ID>-document-ai`) |
 | `gcp/modules/backup/` | Neo4j のバックアップ用バケット、サービスアカウント、権限 |
 | `gcp/modules/deploy/` | デプロイ用サービスアカウント、Workload Identity 連携 |
 

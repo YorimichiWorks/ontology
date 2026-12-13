@@ -24,6 +24,7 @@ flowchart LR
         DAI[Document AI<br>us ロケーション]
         Bucket[(Cloud Storage<br>バックアップ)]
         State[(Cloud Storage<br>Terraform state)]
+        Archive[(Cloud Storage<br>認識結果の JSON)]
         WIF[Workload Identity 連携]
     end
 
@@ -37,6 +38,7 @@ flowchart LR
     Run -->|OAuth の登録情報とトークン| FS
     Run -->|シークレットの参照| SM
     Run -->|画像の文字起こし| DAI
+    Run -->|認識結果の保存| Archive
     Run -->|ナレッジグラフ| Neo4j
 
     Deploy -->|イメージの push| AR
@@ -69,6 +71,7 @@ GCP のリソースは Terraform で管理する。環境は1つで、dev と pr
 | Firestore | OAuth の登録情報とトークンを保存する |
 | Document AI | 画像の文字起こし(OCR プロセッサ。`us` ロケーション)を行う |
 | Secret Manager | パスワードと鍵を保持する |
+| Cloud Storage(認識結果) | Document AI の応答の JSON(本文を含む)を保存する。非公開で、自動削除はしない |
 | Cloud Storage(バックアップ) | Neo4j の書き出しファイルを保存する |
 | Workload Identity 連携 | GitHub Actions に鍵ファイルなしで権限を与える |
 
