@@ -8,6 +8,7 @@ from core.config import Settings
 from domain.transcription.entities.recognition_result import RecognitionResult
 from domain.transcription.errors import RecognitionFailed, RecognitionRateLimited
 from domain.transcription.limits import MAX_IMAGE_BYTES
+from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from main import build_http_middleware
 from presentation.http.auth import Unauthorized
@@ -50,7 +51,9 @@ def _client(recognizer: FakeRecognizer, oauth: bool = True) -> TestClient:
             client_storage=MemoryStore(),
         )
     server = FastMCP("test", auth=auth)
-    register_transcription_routes(server, FakeAuthenticator(), TranscribeImage(recognizer))
+    register_transcription_routes(
+        server, FakeAuthenticator(), TranscribeImage(recognizer), FormatTranscript()
+    )
     settings = Settings(_env_file=None, auth_rate_limit_per_minute=1000)
     app = server.http_app(
         path="/mcp", stateless_http=True, middleware=build_http_middleware(settings, oauth)

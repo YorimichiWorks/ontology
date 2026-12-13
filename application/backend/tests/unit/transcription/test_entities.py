@@ -4,7 +4,6 @@ from domain.transcription.entities.page_text import PageText
 from domain.transcription.entities.transcript import Transcript
 from domain.transcription.errors import InvalidPage, TooManyPages
 from domain.transcription.limits import MAX_PAGES
-from domain.transcription.use_cases.format_transcript import format_transcript
 
 
 def test_page_text_keeps_text_of_successful_page():
@@ -37,7 +36,7 @@ def test_transcript_accepts_max_pages_and_rejects_more():
         Transcript.from_pages([PageText("")] * (MAX_PAGES + 1))
 
 
-def test_format_transcript_of_no_pages_is_empty():
-    transcript = format_transcript([])
+def test_transcript_of_no_pages_is_empty():
+    transcript = Transcript.from_pages([])
 
     assert (transcript.text, transcript.failed_pages) == ("", ())
