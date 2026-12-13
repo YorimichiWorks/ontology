@@ -15,13 +15,15 @@ function grant(scope = SCOPE) {
 }
 
 function driveApi(email: string, uploadStatus = 200) {
+  let sessions = 0
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)
     if (url.includes('/about')) return json({ user: { emailAddress: email } })
     if (url.includes('uploadType=resumable')) {
-      return json({}, { Location: 'https://www.googleapis.com/upload/session' })
+      const session = (sessions += 1)
+      return json({}, { Location: `https://www.googleapis.com/upload/session/${session}` })
     }
-    if (url.endsWith('/upload/session')) return new Response('', { status: uploadStatus })
+    if (url.includes('/upload/session/')) return new Response('', { status: uploadStatus })
     return json({ id: 'new-folder', webViewLink: 'https://drive.google.com/new-folder' })
   })
 }
@@ -153,7 +155,7 @@ describe('Google Drive クライアント', () => {
     expect(onProgress.mock.lastCall).toEqual([3])
   })
 
-  it('レート制限で断られた場合は、間を置いて送り直す', async () => {
+  it('レート制限で断られた場合は、間を置いてセッションを作り直して送る', async () => {
     vi.useFakeTimers()
     const uploads = onUpload(async (number) => (number === 1 ? rateLimit() : new Response('')))
 
@@ -162,7 +164,19 @@ describe('Google Drive クライアント', () => {
 
     await expect(saving).resolves.toBe('https://drive.google.com/new-folder')
     expect(uploads()).toBe(3)
+    const urls = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'PUT')
+      .map(([input]) => String(input))
+    expect(new Set(urls).size).toBe(3)
     vi.useRealTimers()
+  })
+
+  it('送信先のセッションがない場合は、フォルダの問題とは表示しない', async () => {
+    driveApi('me@example.com', 404)
+
+    await expect(createClient().saveFiles('parent', 'name', files, () => {})).rejects.toThrow(
+      'HTTP 404',
+    )
   })
 
   it('レート制限が続く場合は、送り直しを打ち切る', async () => {
