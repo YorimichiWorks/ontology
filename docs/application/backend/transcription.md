@@ -220,7 +220,7 @@ Cloud Storage に保存する。Cloud Run はリクエストの処理中しか C
 | 項目 | 内容 |
 | --- | --- |
 | オブジェクト名 | `document-ai/<画像の SHA-256>.json` |
-| 内容 | `Document` の JSON(本文、座標、信頼度など)。ページ画像と入力の画像は除く |
+| 内容 | `Document` の JSON(本文、座標、信頼度など)。UTF-8 で、日本語はエスケープしない。ページ画像と入力の画像は除く |
 | 同じ画像 | オブジェクトがない場合だけ作成する。最初に保存した JSON が残る |
 | 失敗したとき | 文字起こしは成功にする。警告ログ(`recognition_archive_failed`、JSON 化の失敗は `recognition_json_failed`)だけを残す |
 | 待ち時間の上限 | 10 秒 |
