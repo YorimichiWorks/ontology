@@ -1,15 +1,8 @@
 import type { HttpClient } from '@/api'
 import type { PageInput, TranscriptFormat } from '../types'
 
-export interface TranscriptSection {
-  /** 最初の見出しより前の本文では null。 */
-  heading: string | null
-  body: string
-}
-
 export interface FormattedTranscript {
   text: string
-  sections: TranscriptSection[]
   failed_pages: number[]
 }
 

@@ -197,7 +197,7 @@ describe('useTranscription', () => {
 
   it('Markdown を選ぶと、形式を送り、.md で保存する', async () => {
     const { result, post, save } = setup(vi.fn(echo))
-    post.mockResolvedValue({ text: '## 見出し', sections: [], failed_pages: [] })
+    post.mockResolvedValue({ text: '## 見出し', failed_pages: [] })
     await act(() => result.current.addFiles([imageFile('a.png')]))
     await act(() => result.current.start())
 
