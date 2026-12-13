@@ -1,4 +1,5 @@
 import { toGrayscale } from './frame-diff'
+import { encodePng } from './png-encoder'
 import type { CaptureFrame, CaptureSession, Thumbnail } from './types'
 
 /** 差分の比較に使う縮小画像の幅。 */
@@ -49,7 +50,7 @@ export async function startDisplayCapture(): Promise<CaptureSession> {
 function toFrame(bitmap: ImageBitmap): CaptureFrame {
   return {
     thumbnail: toThumbnail(bitmap),
-    toPng: () => toPng(bitmap),
+    toPng: () => encodePng(bitmap),
     close: () => bitmap.close(),
   }
 }
@@ -64,12 +65,4 @@ function toThumbnail(bitmap: ImageBitmap): Thumbnail {
   context.imageSmoothingQuality = 'high'
   context.drawImage(bitmap, 0, 0, width, height)
   return toGrayscale(context.getImageData(0, 0, width, height))
-}
-
-function toPng(bitmap: ImageBitmap): Promise<Blob> {
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-  const context = canvas.getContext('2d')
-  if (context === null) throw new Error('canvas を使えない')
-  context.drawImage(bitmap, 0, 0)
-  return canvas.convertToBlob({ type: 'image/png' })
 }

@@ -21,7 +21,7 @@ export interface AutoCaptureOptions {
   startSession?: () => Promise<CaptureSession>
   startTicker?: (intervalMs: number, onTick: () => void) => StopTicker
   now?: () => number
-  /** 1枚撮って一覧に加えたときに呼ぶ。 */
+  /** 撮ると決めたときに呼ぶ。合図が遅れないよう、PNG への変換を待たない。 */
   onCaptured?: () => void
   /** 記録が終わったときに呼ぶ。ページを離れて終わったときは呼ばない。 */
   onStopped?: (reason: StopReason) => void
@@ -41,6 +41,7 @@ interface TickContext {
   /** この記録がまだ続いているか。 */
   isCurrent: () => boolean
   isMounted: () => boolean
+  onDetected: () => void
   onCapture: (blob: Blob, thumbnail: Thumbnail) => void
   onIdleTimeout: () => void
   onError: () => void
@@ -53,6 +54,7 @@ function createTick({
   now,
   isCurrent,
   isMounted,
+  onDetected,
   onCapture,
   onIdleTimeout,
   onError,
@@ -68,6 +70,7 @@ function createTick({
       if (!isCurrent()) return
       const observation = detector.observe(frame.thumbnail, now())
       if (observation === 'capture') {
+        onDetected()
         const blob = await frame.toPng()
         if (!isMounted()) return
         onCapture(blob, frame.thumbnail)
@@ -176,6 +179,7 @@ export function useAutoCapture({
       now,
       isCurrent,
       isMounted: () => mountedRef.current,
+      onDetected: () => onCapturedRef.current?.(),
       onCapture: (blob, thumbnail) => {
         const image: CapturedImage = {
           id: nextIdRef.current++,
@@ -184,7 +188,6 @@ export function useAutoCapture({
           thumbnail,
         }
         updateImages((current) => [...current, image])
-        onCapturedRef.current?.()
       },
       onIdleTimeout: () => halt('idle-timeout'),
       onError: () => {

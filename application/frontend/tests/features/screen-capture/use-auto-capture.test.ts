@@ -175,6 +175,32 @@ describe('useAutoCapture', () => {
     expect(onCaptured).toHaveBeenCalledTimes(1)
   })
 
+  it('PNG への変換が終わる前に onCaptured を呼ぶ', async () => {
+    const onCaptured = vi.fn()
+    const { session, hook, tick } = setup({ onCaptured })
+    const grab = session.grab
+    let finishEncoding = () => {}
+    session.grab = async () => ({
+      ...(await grab()),
+      toPng: () =>
+        new Promise<Blob>((resolve) => {
+          finishEncoding = () => resolve(new Blob())
+        }),
+    })
+    await act(() => hook.result.current.start())
+    session.show(solid(10))
+    await tick()
+    await tick()
+
+    expect(onCaptured).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.images).toHaveLength(0)
+
+    await act(async () => finishEncoding())
+
+    expect(hook.result.current.images).toHaveLength(1)
+    expect(onCaptured).toHaveBeenCalledTimes(1)
+  })
+
   it('終わったら、理由を付けて onStopped を呼ぶ', async () => {
     const onStopped = vi.fn()
     const { session, hook, tick } = setup({ onStopped })
