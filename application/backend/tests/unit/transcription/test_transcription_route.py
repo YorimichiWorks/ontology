@@ -273,8 +273,8 @@ def test_format_accepts_1000_pages_and_rejects_more():
     assert too_many.status_code == 422
 
 
-def test_format_rejects_body_over_8_mib():
-    body = b'{"pages":[{"text":"' + b"a" * (8 * 1024 * 1024) + b'"}]}'
+def test_format_rejects_body_over_16_mib():
+    body = b'{"pages":[{"text":"' + b"a" * (16 * 1024 * 1024) + b'"}]}'
     with _client(FakeRecognizer()) as client:
         response = _format(client, content=body)
 
