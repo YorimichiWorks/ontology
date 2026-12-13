@@ -129,7 +129,6 @@ flowchart LR
 // レスポンス
 {
   "text": "整形した全文",
-  "sections": [ { "heading": null, "body": "…" }, { "heading": "第一章", "body": "…" } ],
   "failed_pages": [2]
 }
 ```
@@ -137,12 +136,7 @@ flowchart LR
 - `pages` は利用者が決めた順序の配列である。`failed_pages` は 1 始まりの位置。
 - `format` は `text` か `markdown`。省略時は `text`。ほかの値は 422。
   `text` の形式だけが変わる([出力形式](#出力形式))。
-- `sections` は、見出しごとに分けた本文で、`format` に関係なく返す。記号はエスケープしない。
-  最初の見出しより前の本文は `heading` が `null`。見出しが続く場合、前の見出しの `body` は空文字。
-  章と節の階層は区別しない。認識失敗の印は、その位置の `body` に含める。
-  本文がない場合は空の配列。
 - 本文の上限は 8 MiB、ページ数は最大 1000。超える場合は 413 と 422 を返す。
-  `sections` の分、レスポンスは本文のおよそ 2 倍になる。
 
 ## backend
 
@@ -153,8 +147,7 @@ flowchart LR
 | `domain/transcription/limits.py` | `MAX_PAGES = 1000`、`MAX_IMAGE_BYTES`、`SUPPORTED_MIME_TYPES` |
 | `domain/transcription/errors.py` | `UnsupportedImageType`、`ImageTooLarge`、`EmptyImage`、`RecognitionFailed`、`RecognitionRateLimited`、`TooManyPages` |
 | `domain/transcription/entities/page_text.py` | `PageText(text, failed)`。「失敗したページの本文は空」を保証する |
-| `domain/transcription/entities/transcript.py` | `Transcript`。ページ数の上限を守り、整形済みの本文、見出しごとの本文、失敗ページの位置を持つ |
-| `domain/transcription/entities/section.py` | `Section(heading, body)` |
+| `domain/transcription/entities/transcript.py` | `Transcript`。ページ数の上限を守り、整形済みの本文と失敗ページの位置を持つ |
 | `domain/transcription/entities/transcript_format.py` | `TranscriptFormat`(`text`、`markdown`) |
 | `domain/transcription/ports/text_recognizer.py` | `TextRecognizer`(`Protocol`)。`async recognize(image: bytes, mime_type: str) -> str` |
 | `domain/transcription/use_cases/transcribe_image.py` | `TranscribeImage.execute(image, mime_type)`。形式、サイズ、空かどうかを検証し、ポートを呼ぶ |
@@ -420,15 +413,6 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
   Cloud Run のタイムアウト(60 秒)に収まる。
 - 整形ルールのテストは、実サンプルではなく、ルールごとに作った入力と期待値である。
   設計は「実サンプルから作った入力」としていたため、**事前の検証のあとに差し替える**必要がある。
-
-Markdown 出力と見出し分割の追加(`feat/markdown-transcript-sections`):
-
-- `/format` に `format` を追加し、レスポンスに `sections` を追加した。項目の追加なので、
-  既存の呼び出し(`format` なし)の `text` は変わらない。
-- 連結の関数は `build_paragraphs` にし、出力は `render_text`、`render_markdown`、
-  `split_sections` に分けた。
-- 見出しの判定は簡易なルールのままで、実サンプルでの確認は**未実施**である。誤って判定した行は、
-  Markdown の見出しと `sections` の区切りにも影響する。
 
 順 5(frontend)の実装結果は [frontend/transcription.md](../frontend/transcription.md) にまとめた。
 設計との差分は次のとおり。
