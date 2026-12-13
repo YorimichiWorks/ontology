@@ -13,7 +13,7 @@ resource "google_project_iam_member" "backend_document_ai" {
   member  = "serviceAccount:${var.service_account_email}"
 }
 
-# OCR の応答の JSON(本文を含む)の保存先。非公開で、自動削除はしない。
+# OCR の応答の JSON(本文を含む)と整形した本文の保存先。非公開で、自動削除はしない。
 resource "google_storage_bucket" "archive" {
   name     = var.archive_bucket_name
   location = var.archive_bucket_region
