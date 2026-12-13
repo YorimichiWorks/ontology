@@ -64,6 +64,8 @@ module "document_ai" {
   project_id            = var.project_id
   location              = var.document_ai_location
   service_account_email = google_service_account.backend.email
+  archive_bucket_name   = "${var.project_id}-document-ai"
+  archive_bucket_region = var.region
 
   depends_on = [google_project_service.required]
 }
@@ -114,11 +116,12 @@ module "backend" {
 
     # 画像の文字起こし。frontend の ID トークンの aud は、frontend に埋め込む
     # クライアント ID(VITE_GOOGLE_CLIENT_ID)と同じ値にする。
-    DOCUMENT_AI_PROJECT_ID   = var.project_id
-    DOCUMENT_AI_LOCATION     = module.document_ai.location
-    DOCUMENT_AI_PROCESSOR_ID = module.document_ai.processor_id
-    FRONTEND_ORIGIN          = local.frontend_url
-    ID_TOKEN_AUDIENCE        = var.google_client_id
+    DOCUMENT_AI_PROJECT_ID     = var.project_id
+    DOCUMENT_AI_LOCATION       = module.document_ai.location
+    DOCUMENT_AI_PROCESSOR_ID   = module.document_ai.processor_id
+    DOCUMENT_AI_ARCHIVE_BUCKET = module.document_ai.archive_bucket_name
+    FRONTEND_ORIGIN            = local.frontend_url
+    ID_TOKEN_AUDIENCE          = var.google_client_id
   }
 
   secret_env = merge(module.auth.secret_env, {

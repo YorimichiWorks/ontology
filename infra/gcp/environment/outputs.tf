@@ -37,3 +37,8 @@ output "restore_service_account" {
   description = "GitHub の Variables に設定する値"
   value       = module.backup.restore_service_account
 }
+
+output "document_ai_archive_bucket" {
+  description = "Document AI の JSON の保存先バケット"
+  value       = module.document_ai.archive_bucket_name
+}
