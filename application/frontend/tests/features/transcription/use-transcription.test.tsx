@@ -9,15 +9,22 @@ const noWait = { sleep: async () => {} }
 function setup(postForm = vi.fn(), store = memoryStore()) {
   const post = vi.fn()
   const save = vi.fn()
+  const close = vi.fn()
+  const picker = vi.fn().mockResolvedValue({
+    createWritable: async () => ({ write: save, close }),
+  })
+  vi.stubGlobal('showSaveFilePicker', picker)
   const client = fakeClient({ postForm, post })
-  const hook = renderHook(() => useTranscription({ client, store, retry: noWait, save }))
-  return { ...hook, postForm, post, save, store }
+  const hook = renderHook(() => useTranscription({ client, store, retry: noWait }))
+  return { ...hook, postForm, post, save, store, picker, close }
 }
 
 const textOf = (form: FormData) => `本文:${(form.get('image') as File).name}`
 const echo = vi.fn(async (_path: string, form: FormData) => ({ text: textOf(form) }))
 
 describe('useTranscription', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   beforeEach(() => {
     echo.mockClear()
   })
@@ -170,7 +177,7 @@ describe('useTranscription', () => {
 
   it('保存では、並べ替えた順序で整形を依頼し、結果をファイルにする', async () => {
     const postForm = vi.fn(echo)
-    const { result, post, save } = setup(postForm)
+    const { result, post, save, picker, close } = setup(postForm)
     post.mockResolvedValue({ text: '整形した全文', failed_pages: [] })
     await act(() => result.current.addFiles([imageFile('a.png'), imageFile('b.png')]))
     await act(() => result.current.start())
@@ -182,6 +189,12 @@ describe('useTranscription', () => {
     })
 
     expect(saved).toBe(true)
+    expect(picker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        suggestedName: expect.stringMatching(/^transcript-\d{4}-\d{2}-\d{2}\.txt$/),
+      }),
+    )
+    expect(close).toHaveBeenCalledOnce()
     expect(post).toHaveBeenCalledWith('/api/v1/transcripts/format', {
       pages: [
         { text: '本文:b.png', failed: false },
@@ -189,14 +202,11 @@ describe('useTranscription', () => {
       ],
       format: 'text',
     })
-    expect(save).toHaveBeenCalledWith(
-      '整形した全文',
-      expect.stringMatching(/^transcript-\d{4}-\d{2}-\d{2}\.txt$/),
-    )
+    expect(save).toHaveBeenCalledWith('整形した全文')
   })
 
-  it('Markdown を選ぶと、形式を送り、.md で保存する', async () => {
-    const { result, post, save } = setup(vi.fn(echo))
+  it('Markdown を選ぶと、形式を送り、整形結果を保存する', async () => {
+    const { result, post, save, picker } = setup(vi.fn(echo))
     post.mockResolvedValue({ text: '## 見出し', failed_pages: [] })
     await act(() => result.current.addFiles([imageFile('a.png')]))
     await act(() => result.current.start())
@@ -209,7 +219,13 @@ describe('useTranscription', () => {
       pages: [{ text: '本文:a.png', failed: false }],
       format: 'markdown',
     })
-    expect(save).toHaveBeenCalledWith('## 見出し', expect.stringMatching(/\.md$/))
+    expect(picker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        suggestedName: expect.stringMatching(/\.md$/),
+        types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }],
+      }),
+    )
+    expect(save).toHaveBeenCalledWith('## 見出し')
   })
 
   it('失敗が残っていれば確認し、断られたら送らない。承諾されたら失敗の印つきで送る', async () => {
@@ -242,6 +258,35 @@ describe('useTranscription', () => {
         { text: '本文', failed: false },
       ],
     })
+  })
+
+  it('キャンセル時は整形せず、書き込み失敗後も保存先を選び直せる', async () => {
+    const { result, post, picker, save, close } = setup(echo)
+    await act(() => result.current.addFiles([imageFile('a.png')]))
+    await act(() => result.current.start())
+    post.mockResolvedValue({ text: '本文', failed_pages: [] })
+    picker.mockRejectedValueOnce(new DOMException('キャンセル', 'AbortError'))
+    await act(async () => {
+      expect(await result.current.saveTranscript(() => true)).toBe(false)
+    })
+    expect(post).not.toHaveBeenCalled()
+    expect(result.current.saveError).toBeNull()
+    expect(result.current.saving).toBe(false)
+
+    save.mockRejectedValueOnce(new Error('disk full'))
+    await act(async () => {
+      expect(await result.current.saveTranscript(() => true)).toBe(false)
+    })
+    expect(result.current.saveError).toContain('空き容量')
+    expect(close).not.toHaveBeenCalled()
+    expect(result.current.items[0]?.status).toBe('done')
+
+    await act(async () => {
+      expect(await result.current.saveTranscript(() => true)).toBe(true)
+    })
+    expect(picker).toHaveBeenCalledTimes(3)
+    expect(close).toHaveBeenCalledOnce()
+    expect(result.current.saveError).toBeNull()
   })
 
   it('整形に失敗したら、理由を持ち、ファイルは保存しない', async () => {

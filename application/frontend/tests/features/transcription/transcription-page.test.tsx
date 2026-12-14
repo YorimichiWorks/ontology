@@ -94,6 +94,7 @@ describe('文字起こしの画面', () => {
     const post = vi.fn().mockResolvedValue({ text: '整形した全文', failed_pages: [1] })
     renderPage(fakeClient({ postForm, post }))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.spyOn(window, 'prompt').mockReturnValue('読書記録')
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     await upload([imageFile('bad.png'), imageFile('ok.png')])
 
@@ -112,7 +113,7 @@ describe('文字起こしの画面', () => {
 
     await waitFor(() => expect(click).toHaveBeenCalledOnce(), { timeout: 3000 })
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('1 枚'))
-    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/\.md$/)
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('読書記録.md')
     expect(post).toHaveBeenCalledWith('/api/v1/transcripts/format', {
       pages: [
         { text: '', failed: true },
