@@ -3,7 +3,7 @@ import { ApiError } from '@/api'
 import type { HttpClient } from '@/api'
 import { formatTranscript, transcribeImage } from '../api/transcription-api'
 import { acceptFiles, fileId } from '../lib/accept-files'
-import { downloadText, transcriptFileName } from '../lib/download'
+import { chooseDestination } from '../lib/download'
 import { CONCURRENCY } from '../lib/limits'
 import { runPool } from '../lib/run-pool'
 import { withRetry } from '../lib/retry'
@@ -16,8 +16,6 @@ export interface UseTranscriptionOptions {
   store: ResultStore
   /** テストで待ち時間を差し替える。 */
   retry?: RetryOptions
-  /** テストでダウンロードを差し替える。 */
-  save?: (text: string, fileName: string) => void
 }
 
 export interface Counts {
@@ -34,12 +32,7 @@ function messageOf(error: unknown): string {
   return '通信に失敗しました。接続を確認してください。'
 }
 
-export function useTranscription({
-  client,
-  store,
-  retry,
-  save = downloadText,
-}: UseTranscriptionOptions) {
+export function useTranscription({ client, store, retry }: UseTranscriptionOptions) {
   const [items, setItems] = useState<ImageItem[]>([])
   const [rejected, setRejected] = useState<RejectedFile[]>([])
   const [running, setRunning] = useState(false)
@@ -198,23 +191,32 @@ export function useTranscription({
       }
       setSaving(true)
       setSaveError(null)
+      let formatting = false
       try {
+        const write = await chooseDestination(format)
+        if (!write) return false
         const pages = current.map((item) =>
           item.status === 'done'
             ? { text: item.text ?? '', failed: false }
             : { text: '', failed: true },
         )
+        formatting = true
         const result = await formatTranscript(client, pages, format)
-        save(result.text, transcriptFileName(format))
+        formatting = false
+        await write(result.text)
         return true
       } catch (error) {
-        setSaveError(messageOf(error))
+        setSaveError(
+          formatting
+            ? messageOf(error)
+            : '保存先の空き容量や書き込み権限を確認して、もう一度お試しください。',
+        )
         return false
       } finally {
         setSaving(false)
       }
     },
-    [client, save],
+    [client],
   )
 
   // 画面を離れたら、新しい画像を送らない。処理中の分は完了を待ち、結果は保存される。
