@@ -6,9 +6,12 @@ from core.config import Settings, get_settings
 from core.container import (
     build_container,
     build_format_transcript,
+    build_inspect_graph,
+    build_neo4j_driver,
     build_transcribe_image,
 )
 from core.logging_config import configure_logging
+from presentation.http.inspection import register_inspection_route
 from presentation.http.me import register_me_route
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.http.transcription import register_transcription_routes
@@ -73,6 +76,9 @@ def main() -> None:
         authenticator,
         build_transcribe_image(settings),
         build_format_transcript(settings),
+    )
+    register_inspection_route(
+        server, authenticator, build_inspect_graph(build_neo4j_driver(settings), settings)
     )
     server.run(
         transport="http",
