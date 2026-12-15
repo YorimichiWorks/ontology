@@ -1,22 +1,28 @@
-# PR のセキュリティ診断
+# CI のセキュリティ診断
 
-`.github/workflows/security-pr.yml` は PR の作成・追加 push・再オープンで起動する。
-同じ PR の古い実行はキャンセルする。手動では Actions → security-pr → Run workflow で
-対象ブランチを選ぶ。手動実行にはデフォルトブランチへの導入が必要。
-通常の CI とデプロイ前の機密情報検査も引き続き実行する。
+`.github/workflows/ci.yml` の `security` Job が `security-pr.yml` を呼び出す。
+PR の作成・追加 push・再オープン、main への push、デプロイ前に同じ診断を行う。
+同じ PR の古い診断のみキャンセルする。手動実行は Actions → security-pr →
+Run workflow で対象ブランチを選ぶ。デフォルトブランチへの導入が必要。
+
+フロントエンドのデプロイでは、配信する SHA を `ref` に渡す。
+診断スクリプト、Semgrep・Gitleaks の設定、例外と判定処理は呼び出し元の
+main のものを使用する。検査対象に診断スクリプトがない場合も実行できる。
+`ref` が空なら起動元のコミットを検査する。診断失敗時はデプロイも停止する。
 
 ## 導入
 
-1. Actions の利用を許可し、導入 PR で 5 つの scan と `security-gate` が
+1. Actions の利用を許可し、導入 PR で 5 つの scan、`env-files`、`security-gate` が
    実行されることを確認する。外部 Action の SHA と配布元、Gitleaks の SHA256、
    ツールの版、ルールの変更をレビューする。実行権限は contents の読み取りだけ。
    本番データ、アプリの認証情報、DB、LLM は不要。公開の npm、PyPI、OSV に
    パッケージ名・バージョンや脆弱性 ID を照会する。
-2. 導入後に Settings → Rules → Rulesets で main の既存ルール（確認時 ID
-   `26375964`）を開く。Require status checks to pass の既存項目
-   security、lint、test、image、terraform を残し、GitHub Actions の
-   **security-gate** を追加して Active で保存する。導入前に必須化すると
-   チェックが存在しない PR が待機する。既存 PR は更新または再オープンする。
+2. Settings → Rules → Rulesets で main の既存ルール（確認時 ID
+   `26375964`）の必須チェック security、lint、test、image、terraform を維持する。
+   CI の `security-status` Job が呼び出し結果を既存のチェック名 `security` で返す。
+   診断が失敗・キャンセル・スキップされた場合は成功にしない。
+   旧ワークフローの単独の `security-gate` を別途必須化していた場合は、
+   PR で `security` の動作を確認してから古い必須項目を外す。
 3. レビュー責任者を決め、書き込み権限を持つ実在のチームで下記の例を置き換えて
    `.github/CODEOWNERS` に追加する。Require review from Code Owners と
    新しい push で古い承認を取り消す設定を有効にする。導入時点の承認必須人数は 0。
@@ -37,6 +43,9 @@
 
 ## 判定と調査
 
+`env-files` は Git で追跡中の `.env` と `.env.*` を全階層で禁止する。
+`.env.example` と `.env.sample` は許可する。結果はゲートの Summary に表示する。
+
 5 つの診断は並列で既存の問題も検査する。通常 5 分以内を目標とし、
 診断は各 10 分、集約は 3 分で打ち切る。Gitleaks だけ全履歴を取得する。
 アプリ依存のインストールと PR 間でのキャッシュ共有は行わない。
@@ -44,7 +53,7 @@
 |診断|対象と分類|
 |---|---|
 |Semgrep CE|application の Python、TS/TSX、JS。固定のローカルルールで動的実行、危険なデシリアライズ、TLS 検証無効化、HTML 挿入を検査。ERROR は High、WARNING は Medium、INFO は Info|
-|Gitleaks CLI|Git 履歴に既定ルールを適用。検出は Secret。既存 CI の security も独立して必須|
+|Gitleaks CLI|Git 履歴に既定ルールを適用。検出は Secret。PR ごとに 1 回実行|
 |npm audit|frontend の package-lock.json（開発依存含む）。moderate を Medium に変換|
 |pip-audit|backend の uv.lock の整合性を確認し、開発・推移依存も含む全 PyPI 固定版を照会。OSV の database_specific.severity がない場合は Unknown|
 |Bandit|backend/src の Python。issue_severity を使用|
@@ -81,7 +90,7 @@ Artifacts の `security-ツール名` 内の report.json を 7 日間保存す�
 適用する。手動実行は選択した ref の設定を使う。承認者名の真正性はレビューで確認する。
 期限は UTC 当日まで有効。期限切れ・重複はゲートが失敗するため削除する。
 既に main にある問題が例外追加自体を止める場合は修正を優先する。
-Gitleaks の例外は既存 CI の security を解除しない。
+例外は個別の検出にのみ適用する。`env-files` の失敗は例外にできない。
 
 ## ローカル検証
 

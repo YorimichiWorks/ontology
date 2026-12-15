@@ -1,16 +1,20 @@
 name: security-pr
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_call:
+    inputs:
+      ref:
+        description: "検査対象のコミット。空なら呼び出し元と同じ"
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-pr-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: security-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scan:
@@ -23,8 +27,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: target
+          ref: ${{ inputs.ref }}
           fetch-depth: ${{ matrix.tool == 'gitleaks' && '0' || '1' }}
           persist-credentials: false
+      # 別コミットを配信する場合も、検査コードは呼び出し元のものを使う。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.ref != ''
+        with:
+          path: policy
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/security
+            .security
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: matrix.tool == 'pip-audit'
         with:
@@ -55,7 +70,10 @@ jobs:
               ;;
           esac
       - name: Scan and redact
-        run: python3 scripts/security/scan.py "${{ matrix.tool }}" "$RUNNER_TEMP/report.json"
+        working-directory: target
+        env:
+          SCANNER: ${{ inputs.ref && '../policy/scripts/security/scan.py' || 'scripts/security/scan.py' }}
+        run: python3 "$SCANNER" "${{ matrix.tool }}" "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: security-${{ matrix.tool }}
@@ -64,9 +82,30 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  env-files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Forbid tracked .env files
+        shell: bash
+        run: |
+          git ls-files -z | python3 -c '
+          import sys
+          for path in sys.stdin.buffer.read().split(b"\0"):
+              name = path.rsplit(b"/", 1)[-1]
+              if name in (b".env.example", b".env.sample"):
+                  continue
+              if name == b".env" or name.startswith(b".env."):
+                  sys.exit("::error::Tracked .env file detected")
+          '
+
   security-gate:
     if: always()
-    needs: scan
+    needs: [scan, env-files]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -84,5 +123,9 @@ jobs:
         if: always()
         env:
           RESULT: ${{ needs.scan.result }}
+          ENV_RESULT: ${{ needs.env-files.result }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/security/gate.py "$RUNNER_TEMP/reports" "$RESULT"
+        run: |
+          echo "Tracked .env check: $ENV_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ENV_RESULT" != success ]]; then RESULT=failure; fi
+          python3 scripts/security/gate.py "$RUNNER_TEMP/reports" "$RESULT"

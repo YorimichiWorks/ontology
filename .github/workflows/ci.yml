@@ -20,31 +20,21 @@ permissions:
 
 jobs:
   security:
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/security-pr.yml
+    with:
+      ref: ${{ inputs.ref || '' }}
+
+  # Rulesets の既存の必須チェック名を維持する。
+  security-status:
+    name: security
+    needs: security
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Forbid .env files
-        run: |
-          files=$(git ls-files | grep -E '(^|/)\.env(\..+)?$' \
-            | grep -vE '\.env\.(sample|example)$' || true)
-          if [ -n "$files" ]; then
-            echo "::error::.env files are tracked:"; echo "$files"; exit 1
-          fi
-      - name: Gitleaks
-        run: |
-          # 版は .pre-commit-config.yaml で管理する
-          GITLEAKS_VERSION=$(grep -A1 'repo: https://github.com/gitleaks/gitleaks$' \
-            .pre-commit-config.yaml | sed -nE 's/.*rev: v([0-9.]+).*/\1/p')
-          if [ -z "$GITLEAKS_VERSION" ]; then
-            echo "::error::gitleaks version not found"; exit 1
-          fi
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | tar -xz gitleaks
-          ./gitleaks git --redact --verbose
+      - name: Require successful security checks
+        run: test "${{ needs.security.result }}" = success
 
   lint:
     runs-on: ubuntu-latest
