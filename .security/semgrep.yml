@@ -1,0 +1,39 @@
+rules:
+  - id: python-code-execution
+    languages: [python]
+    message: Avoid dynamic code execution
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: python-unsafe-deserialization
+    languages: [python]
+    message: Review unsafe deserialization
+    severity: ERROR
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.unsafe_load(...)
+  - id: python-tls-verification
+    languages: [python]
+    message: Enable certificate verification
+    severity: ERROR
+    pattern: $CLIENT.$METHOD(..., verify=False, ...)
+  - id: browser-code-execution
+    languages: [typescript, javascript]
+    message: Avoid dynamic code execution and document writes
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: document.write(...)
+  - id: browser-raw-html
+    languages: [typescript, javascript]
+    message: Check HTML sanitization
+    severity: WARNING
+    pattern-either:
+      - pattern: $NODE.innerHTML = $HTML
+      - pattern: $NODE.insertAdjacentHTML(...)
+      - pattern: <$TAG ... dangerouslySetInnerHTML={$HTML} ... />
