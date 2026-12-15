@@ -12,8 +12,14 @@ from core.container import (
 )
 from core.logging_config import configure_logging
 from presentation.http.inspection import register_inspection_route
+from presentation.http.knowledge import register_knowledge_routes
 from presentation.http.me import register_me_route
-from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
+from presentation.http.paths import (
+    NOTES_PATH,
+    SOURCES_PATH,
+    TRANSCRIPT_FORMAT_PATH,
+    TRANSCRIPTIONS_PATH,
+)
 from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
@@ -29,7 +35,7 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
             Middleware(
                 CORSMiddleware,
                 allow_origins=[settings.frontend_origin],
-                allow_methods=["GET", "POST"],
+                allow_methods=["GET", "POST", "PATCH", "DELETE"],
                 allow_headers=["Authorization", "Content-Type"],
                 expose_headers=["Retry-After"],
                 max_age=600,
@@ -54,6 +60,10 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
                 TRANSCRIPT_FORMAT_PATH: settings.transcript_format_max_body_bytes,
             },
             default_limit=settings.http_max_body_bytes,
+            prefix_limits={
+                NOTES_PATH: settings.knowledge_max_body_bytes,
+                SOURCES_PATH: settings.knowledge_max_body_bytes,
+            },
         )
     )
     return middleware
@@ -63,14 +73,16 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     auth = build_auth(settings)
+    container = build_container(settings)
     server = create_mcp_server(
-        build_container(settings),
+        container,
         auth=auth,
         allowed_emails=settings.auth_allowed_emails,
     )
     # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
     authenticator = build_id_token_authenticator(settings)
     register_me_route(server, authenticator)
+    register_knowledge_routes(server, authenticator, container)
     register_transcription_routes(
         server,
         authenticator,

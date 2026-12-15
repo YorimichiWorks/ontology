@@ -11,6 +11,8 @@ from domain.knowledge_graph.use_cases.delete_note import DeleteNote
 from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.delete_tag import DeleteTag
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
+from domain.knowledge_graph.use_cases.get_note import GetNote
+from domain.knowledge_graph.use_cases.get_source import GetSource
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
 from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from domain.knowledge_graph.use_cases.list_notes import ListNotes
@@ -27,6 +29,7 @@ from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.gcs_recognition_archive import GcsRecognitionArchive
 from infrastructure.gcs_transcript_archive import GcsTranscriptArchive
+from infrastructure.neo4j_store.neo4j_detail_repository import Neo4jDetailRepository
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
@@ -49,6 +52,8 @@ class Container:
     list_tags: ListTags
     list_notes: ListNotes
     list_sources: ListSources
+    get_note: GetNote
+    get_source: GetSource
 
 
 def build_neo4j_driver(settings: Settings) -> Driver:
@@ -74,6 +79,7 @@ def build_container(settings: Settings) -> Container:
     search = Neo4jSearchRepository(executor)
     editor = Neo4jEditRepository(executor)
     lister = Neo4jListRepository(executor)
+    reader = Neo4jDetailRepository(executor)
     return Container(
         search_related_nodes=SearchRelatedNodes(
             search, Bm25NodeSearch(search), settings.graph_search_hops
@@ -88,6 +94,8 @@ def build_container(settings: Settings) -> Container:
         list_tags=ListTags(lister),
         list_notes=ListNotes(lister),
         list_sources=ListSources(lister),
+        get_note=GetNote(reader),
+        get_source=GetSource(reader),
     )
 
 

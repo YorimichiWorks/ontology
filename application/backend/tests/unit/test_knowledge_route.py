@@ -1,0 +1,348 @@
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from fastmcp import FastMCP
+from starlette.testclient import TestClient
+
+from core.config import Settings
+from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
+from domain.knowledge_graph.entities.linked_knowledge import LinkedKnowledge
+from domain.knowledge_graph.entities.node import Node
+from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.entities.note_detail import NoteDetail, ReferenceDetail
+from domain.knowledge_graph.entities.source_detail import SourceDetail
+from domain.knowledge_graph.entities.subgraph import Subgraph
+from domain.knowledge_graph.entities.tag_count import TagCount
+from domain.knowledge_graph.errors import (
+    GraphUnavailableError,
+    InvalidKnowledgeError,
+    InvalidSearchError,
+    KnowledgeNotFoundError,
+    SourceReferencedError,
+    TagReferencedError,
+)
+from main import build_http_middleware
+from presentation.http.auth import IdTokenAuthenticator, InvalidIdToken
+from presentation.http.knowledge import register_knowledge_routes
+
+_ORIGIN = "https://app.example.com"
+_NOTE = NoteDetail(
+    id="note-1",
+    title="睡眠",
+    kind="主張",
+    body="本文",
+    updated_at="2026-01-01T00:00:00+00:00",
+    references=(ReferenceDetail("source-1", "本", "第1章"),),
+    tags=("睡眠",),
+    related_notes=(LinkedKnowledge("note-2", "運動"),),
+)
+_SOURCE = SourceDetail(
+    id="source-1",
+    title="本",
+    kind="book",
+    url=None,
+    summary="要約",
+    updated_at=None,
+    referenced_by=(LinkedKnowledge("note-1", "睡眠"),),
+)
+
+
+class _FakeVerifier:
+    def verify(self, token: str) -> dict:
+        if token == "invalid":
+            raise InvalidIdToken("invalid")
+        return {"email": f"{token}@example.com", "email_verified": True}
+
+
+def _container() -> SimpleNamespace:
+    return SimpleNamespace(
+        list_notes=MagicMock(return_value=[KnowledgeSummary("note-1", "睡眠", "主張", None)]),
+        list_sources=MagicMock(return_value=[KnowledgeSummary("source-1", "本", "book", None)]),
+        list_tags=MagicMock(return_value=[TagCount("睡眠", 2)]),
+        get_note=MagicMock(execute=MagicMock(return_value=_NOTE)),
+        get_source=MagicMock(execute=MagicMock(return_value=_SOURCE)),
+        update_note=MagicMock(),
+        update_source=MagicMock(),
+        delete_tag=MagicMock(),
+        search_related_nodes=MagicMock(),
+    )
+
+
+def _call(container, method, path, token="alice", **kwargs):
+    server = FastMCP("test")
+    authenticator = IdTokenAuthenticator(_FakeVerifier(), ["alice@example.com"])
+    register_knowledge_routes(server, authenticator, container)
+    settings = Settings(_env_file=None, frontend_origin=_ORIGIN)
+    app = server.http_app(
+        path=settings.mcp_path,
+        stateless_http=True,
+        middleware=build_http_middleware(settings, auth_enabled=False),
+    )
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers.update(kwargs.pop("headers", {}))
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        return client.request(method, path, headers=headers, **kwargs)
+
+
+def test_lists_notes_with_filters():
+    container = _container()
+    container.list_notes = SimpleNamespace(
+        execute=MagicMock(return_value=[KnowledgeSummary("note-1", "睡眠", "主張", None)])
+    )
+
+    response = _call(container, "GET", "/api/v1/notes?tag=睡眠&kind=主張&limit=5&offset=10")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "notes": [{"id": "note-1", "title": "睡眠", "kind": "主張", "updated_at": None}]
+    }
+    container.list_notes.execute.assert_called_once_with("睡眠", "主張", 5, 10)
+
+
+def test_lists_sources_and_tags():
+    container = _container()
+    container.list_sources = SimpleNamespace(
+        execute=MagicMock(return_value=[KnowledgeSummary("source-1", "本", "book", None)])
+    )
+    container.list_tags = SimpleNamespace(execute=MagicMock(return_value=[TagCount("睡眠", 2)]))
+
+    assert _call(container, "GET", "/api/v1/sources").json()["sources"][0]["id"] == "source-1"
+    assert _call(container, "GET", "/api/v1/tags").json() == {
+        "tags": [{"name": "睡眠", "note_count": 2}]
+    }
+
+
+def test_rejects_non_integer_limit():
+    response = _call(_container(), "GET", "/api/v1/notes?limit=abc")
+
+    assert response.status_code == 422
+
+
+def test_returns_note_detail():
+    response = _call(_container(), "GET", "/api/v1/notes/note-1")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["body"] == "本文"
+    assert body["references"] == [{"source_id": "source-1", "title": "本", "location": "第1章"}]
+    assert body["related_notes"] == [{"id": "note-2", "title": "運動"}]
+
+
+def test_returns_source_detail():
+    response = _call(_container(), "GET", "/api/v1/sources/source-1")
+
+    assert response.json()["referenced_by"] == [{"id": "note-1", "title": "睡眠"}]
+
+
+def test_missing_note_is_404():
+    container = _container()
+    container.get_note.execute.side_effect = KnowledgeNotFoundError("Note が見つかりません")
+
+    response = _call(container, "GET", "/api/v1/notes/none")
+
+    assert response.status_code == 404
+    assert response.json() == {"message": "Note が見つかりません"}
+
+
+def test_updates_note_and_returns_latest():
+    container = _container()
+
+    response = _call(
+        container,
+        "PATCH",
+        "/api/v1/notes/note-1",
+        json={
+            "title": "新",
+            "references": [{"source_id": "source-1", "location": "p.1"}],
+            "tags": ["睡眠"],
+            "related_notes": [],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == "note-1"
+    container.update_note.execute.assert_called_once_with(
+        "note-1",
+        "新",
+        None,
+        None,
+        references=[Reference("source-1", "p.1")],
+        tags=["睡眠"],
+        related_notes=[],
+    )
+
+
+def test_note_update_leaves_unspecified_links_untouched():
+    container = _container()
+
+    _call(container, "PATCH", "/api/v1/notes/note-1", json={"body": "本文"})
+
+    container.update_note.execute.assert_called_once_with(
+        "note-1", None, None, "本文", references=None, tags=None, related_notes=None
+    )
+
+
+def test_updates_source():
+    container = _container()
+
+    response = _call(
+        container, "PATCH", "/api/v1/sources/source-1", json={"url": "", "summary": "新"}
+    )
+
+    assert response.status_code == 200
+    container.update_source.execute.assert_called_once_with("source-1", None, None, "", "新")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"unknown": "x"}, {"title": 1}, {"tags": "a"}, {"references": [{"location": "x"}]}, []],
+)
+def test_rejects_malformed_update(payload):
+    container = _container()
+
+    response = _call(container, "PATCH", "/api/v1/notes/note-1", json=payload)
+
+    assert response.status_code == 422
+    assert not container.update_note.execute.called
+
+
+def test_rejects_non_json_update():
+    response = _call(_container(), "PATCH", "/api/v1/notes/note-1", content=b"x")
+
+    assert response.status_code == 422
+
+
+def test_rejected_value_is_not_echoed():
+    response = _call(_container(), "PATCH", "/api/v1/notes/note-1", json={"title": 12345})
+
+    assert "12345" not in response.json()["message"]
+
+
+def test_domain_validation_error_is_422():
+    container = _container()
+    container.update_note.execute.side_effect = InvalidKnowledgeError("title must not be blank")
+
+    response = _call(container, "PATCH", "/api/v1/notes/note-1", json={"title": " "})
+
+    assert response.status_code == 422
+    assert response.json() == {"message": "title must not be blank"}
+
+
+def test_accepts_note_body_over_default_limit():
+    container = _container()
+    body = "あ" * 20_000
+
+    response = _call(container, "PATCH", "/api/v1/notes/note-1", json={"body": body})
+
+    assert response.status_code == 200
+
+
+def test_rejects_oversized_update():
+    response = _call(
+        _container(), "PATCH", "/api/v1/notes/note-1", json={"body": "a" * (300 * 1024)}
+    )
+
+    assert response.status_code == 413
+
+
+def test_deletes_tag_with_force_and_slash_in_name():
+    container = _container()
+
+    response = _call(container, "DELETE", "/api/v1/tags/a%2Fb?force=true")
+
+    assert response.status_code == 200
+    assert response.json() == {"name": "a/b", "status": "deleted"}
+    container.delete_tag.execute.assert_called_once_with("a/b", True)
+
+
+def test_delete_tag_defaults_to_not_forced():
+    container = _container()
+
+    _call(container, "DELETE", "/api/v1/tags/睡眠")
+
+    container.delete_tag.execute.assert_called_once_with("睡眠", False)
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (TagReferencedError("force が必要"), 409),
+        (SourceReferencedError("force が必要"), 409),
+        (KnowledgeNotFoundError("ない"), 404),
+    ],
+)
+def test_delete_tag_failures(error, status):
+    container = _container()
+    container.delete_tag.execute.side_effect = error
+
+    response = _call(container, "DELETE", "/api/v1/tags/睡眠")
+
+    assert response.status_code == status
+    assert response.json() == {"message": str(error)}
+
+
+def test_search_returns_ranked_start_nodes_only():
+    container = _container()
+    nodes = (
+        Node("1", ("Source",), {"id": "source-1", "name": "本", "kind": "book"}),
+        Node("2", ("Note",), {"id": "note-1", "name": "睡眠", "kind": "主張", "body": "x"}),
+        Node("3", ("Tag",), {"name": "睡眠"}),
+        Node("4", ("Note",), {"id": "note-9", "name": "周辺", "kind": "主張"}),
+    )
+    container.search_related_nodes.execute.return_value = Subgraph(
+        start_keys=("2", "3", "1"), nodes=nodes, relationships=(), truncated=True
+    )
+
+    response = _call(container, "GET", "/api/v1/search?q=睡眠")
+
+    assert response.json() == {
+        "results": [
+            {"type": "note", "id": "note-1", "title": "睡眠", "kind": "主張"},
+            {"type": "tag", "id": "睡眠", "title": "睡眠", "kind": None},
+            {"type": "source", "id": "source-1", "title": "本", "kind": "book"},
+        ],
+        "truncated": True,
+    }
+    container.search_related_nodes.execute.assert_called_once_with("睡眠")
+
+
+def test_blank_search_is_422():
+    container = _container()
+    container.search_related_nodes.execute.side_effect = InvalidSearchError("blank")
+
+    assert _call(container, "GET", "/api/v1/search").status_code == 422
+
+
+def test_graph_unavailable_is_503_without_detail():
+    container = _container()
+    error = GraphUnavailableError("bolt://secret-host")
+    error.__cause__ = RuntimeError()
+    container.get_note.execute.side_effect = error
+
+    response = _call(container, "GET", "/api/v1/notes/note-1")
+
+    assert response.status_code == 503
+    assert "secret-host" not in response.text
+
+
+@pytest.mark.parametrize(("token", "status"), [(None, 401), ("invalid", 401), ("bob", 403)])
+def test_requires_allowed_user(token, status):
+    container = _container()
+
+    response = _call(container, "GET", "/api/v1/notes", token=token)
+
+    assert response.status_code == status
+    assert not container.list_notes.execute.called
+
+
+def test_cors_allows_patch_and_delete():
+    for method in ("PATCH", "DELETE"):
+        response = _call(
+            _container(),
+            "OPTIONS",
+            "/api/v1/notes/note-1",
+            token=None,
+            headers={"Origin": _ORIGIN, "Access-Control-Request-Method": method},
+        )
+        assert response.status_code == 200
