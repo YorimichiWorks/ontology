@@ -5,10 +5,10 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、画面キャプチャ、文字起こし、設定)がある。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、検査、画面キャプチャ、文字起こし、設定)がある。
 検索とグラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
-文字起こし画面([transcription.md](transcription.md))は、backend の REST API で動く。
+文字起こし画面([transcription.md](transcription.md))と検査画面([inspection.md](inspection.md))は、backend の REST API で動く。
 backend の REST API は未実装のため、モックで動かす([api-contract.md](api-contract.md))。
 
 ## システム構成
@@ -57,7 +57,7 @@ flowchart TB
 ```
 
 `search/` と `listing/` は、機能を足したときの例で、まだ存在しない。
-現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))。
+現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`inspection/`([inspection.md](inspection.md))。
 
 ```
 application/frontend/
