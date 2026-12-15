@@ -14,6 +14,7 @@ from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
     GraphNotEmptyError,
     GraphUnavailableError,
+    InvalidSnapshotError,
     KnowledgeNotFoundError,
     SourceReferencedError,
     TagReferencedError,
@@ -25,6 +26,7 @@ from domain.knowledge_graph.use_cases.delete_source import DeleteSource
 from domain.knowledge_graph.use_cases.delete_tag import DeleteTag
 from domain.knowledge_graph.use_cases.export_graph import ExportGraph
 from domain.knowledge_graph.use_cases.import_knowledge import ImportKnowledge
+from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
@@ -352,6 +354,34 @@ def test_export_and_restore(driver, tmp_path):
     driver.execute_query("MATCH (n) DETACH DELETE n")
     restore.execute()
     assert _content(snapshots.read_snapshot()) == _content(original)
+
+
+def test_inspection_of_imported_data_has_no_structural_errors(driver):
+    executor = Neo4jExecutor(driver, "neo4j")
+    snapshots = Neo4jSnapshotRepository(executor)
+    ImportKnowledge(_SampleLoader(), Neo4jImportRepository(executor)).execute()
+
+    report = InspectGraph(snapshots, snapshots).execute()
+
+    assert snapshots.read_unique_constraints() >= {
+        ("Source", "id"),
+        ("Note", "id"),
+        ("Tag", "name"),
+    }
+    assert [f for f in report.findings if f.severity == "error"] == []
+    assert not [f for f in report.findings if f.rule == "missing-timestamp"]
+
+
+def test_inspection_reads_names_that_cannot_be_restored(driver):
+    executor = Neo4jExecutor(driver, "neo4j")
+    snapshots = Neo4jSnapshotRepository(executor)
+    driver.execute_query("CREATE (:`My Label` {name: 'x'})")
+
+    with pytest.raises(InvalidSnapshotError):
+        snapshots.read_snapshot()
+    report = InspectGraph(snapshots, snapshots).execute()
+
+    assert "unexpected-label" in {f.rule for f in report.findings}
 
 
 def test_failed_restore_keeps_existing_data(driver):

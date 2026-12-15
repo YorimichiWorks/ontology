@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-Severity = Literal["warning", "info"]
+Severity = Literal["error", "warning", "info"]
 
 
 @dataclass(frozen=True)

@@ -35,3 +35,9 @@ def test_invalid_uri_is_not_shown(uri):
         build_neo4j_driver(settings)
     assert "secret-host" not in str(error.value)
     assert error.value.__suppress_context__
+
+
+def test_unrestorable_names_can_be_read_for_inspection():
+    snapshot = _read_all(FakeTransaction("My Label", "RELATED-TO"), check_names=False)
+
+    assert snapshot.nodes[0].labels == ("My Label",)

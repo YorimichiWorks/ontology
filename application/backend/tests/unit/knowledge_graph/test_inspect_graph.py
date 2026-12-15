@@ -1,46 +1,11 @@
 import json
 from contextlib import nullcontext
 
-from domain.knowledge_graph.entities.graph_snapshot import (
-    GraphSnapshot,
-    SnapshotNode,
-    SnapshotRelationship,
-)
+from inspection_fakes import InMemoryGraph, inspect, link, note, source, tag
+
 from domain.knowledge_graph.errors import GraphUnavailableError
 from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from presentation.cli import inspect_graph as cli
-
-
-class InMemoryGraph:
-    def __init__(self, nodes=(), relationships=()):
-        self.snapshot = GraphSnapshot(tuple(nodes), tuple(relationships))
-
-    def read_snapshot(self):
-        return self.snapshot
-
-
-def note(id, title=None):
-    return SnapshotNode(id, ("Note",), {"id": id, "name": title or id})
-
-
-def source(id, title=None, summary="概要"):
-    return SnapshotNode(id, ("Source",), {"id": id, "name": title or id, "summary": summary})
-
-
-def tag(name):
-    return SnapshotNode(f"tag:{name}", ("Tag",), {"name": name})
-
-
-def link(start, type, end):
-    return SnapshotRelationship(start, type, end, {})
-
-
-def inspect(nodes=(), relationships=()):
-    report = InspectGraph(InMemoryGraph(nodes, relationships)).execute()
-    found = {}
-    for finding in report.findings:
-        found.setdefault(finding.rule, []).append(finding.targets)
-    return found
 
 
 def test_healthy_graph_has_no_findings():
@@ -48,6 +13,13 @@ def test_healthy_graph_has_no_findings():
     links = [link("n1", "REFERENCES", "s1"), link("n1", "TAGGED", "tag:睡眠")]
 
     assert inspect(nodes, links) == {}
+
+
+def test_inspection_reads_graph_even_with_unrestorable_names():
+    graph = InMemoryGraph()
+    InspectGraph(graph, graph).execute()
+
+    assert graph.check_names is False
 
 
 def test_empty_graph_has_no_findings():
@@ -84,7 +56,9 @@ def test_missing_and_blank_summaries():
 def run_cli(monkeypatch, graph, argv):
     monkeypatch.setattr(cli, "get_settings", lambda: None)
     monkeypatch.setattr(cli, "build_neo4j_driver", lambda settings: nullcontext())
-    monkeypatch.setattr(cli, "build_inspect_graph", lambda driver, settings: InspectGraph(graph))
+    monkeypatch.setattr(
+        cli, "build_inspect_graph", lambda driver, settings: InspectGraph(graph, graph)
+    )
     return cli.main(argv)
 
 
@@ -93,7 +67,7 @@ def test_cli_prints_findings_and_succeeds(monkeypatch, capsys):
 
     output = capsys.readouterr().out
     assert "[warning] unused-tag (1件)" in output
-    assert "合計: warning 1、info 0" in output
+    assert "合計: error 0、warning 1、info 0" in output
 
 
 def test_cli_prints_json(monkeypatch, capsys):
@@ -106,7 +80,7 @@ def test_cli_prints_json(monkeypatch, capsys):
 
 def test_cli_fails_when_graph_is_unavailable(monkeypatch, capsys):
     class UnavailableGraph:
-        def read_snapshot(self):
+        def read_snapshot(self, *, check_names=True):
             raise GraphUnavailableError("Failed to read from Neo4j")
 
     assert run_cli(monkeypatch, UnavailableGraph(), []) == 1

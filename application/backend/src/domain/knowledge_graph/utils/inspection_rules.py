@@ -6,6 +6,8 @@ from collections.abc import Hashable, Iterable
 
 from domain.knowledge_graph.entities.finding import Finding, Severity
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
+from domain.knowledge_graph.utils.snapshot_lookup import identify, nodes_with_label
+from domain.knowledge_graph.utils.structure_rules import STRUCTURE_RULES
 
 
 def find_duplicate_titles(snapshot: GraphSnapshot) -> list[Finding]:
@@ -13,8 +15,8 @@ def find_duplicate_titles(snapshot: GraphSnapshot) -> list[Finding]:
     findings = []
     for label in ("Source", "Note"):
         groups = _group(
-            (str(node.properties.get("name", "")).strip(), _identify(node))
-            for node in _nodes(snapshot, label)
+            (str(node.properties.get("name", "")).strip(), identify(node))
+            for node in nodes_with_label(snapshot, label)
         )
         findings += [
             Finding(
@@ -31,14 +33,15 @@ def find_duplicate_titles(snapshot: GraphSnapshot) -> list[Finding]:
 
 def find_unused_tags(snapshot: GraphSnapshot) -> list[Finding]:
     used = {r.end_key for r in snapshot.relationships if r.type == "TAGGED"}
-    names = sorted(_identify(n) for n in _nodes(snapshot, "Tag") if n.key not in used)
+    names = sorted(identify(n) for n in nodes_with_label(snapshot, "Tag") if n.key not in used)
     return [Finding("unused-tag", "warning", (name,), "使われていないタグ") for name in names]
 
 
 def find_tag_variants(snapshot: GraphSnapshot) -> list[Finding]:
     """全角と半角、大文字と小文字、空白、_ と - の違いしかないタグ。"""
     groups = _group(
-        (_normalize_tag(_identify(node)), _identify(node)) for node in _nodes(snapshot, "Tag")
+        (_normalize_tag(identify(node)), identify(node))
+        for node in nodes_with_label(snapshot, "Tag")
     )
     return [
         Finding("tag-variant", "warning", tuple(sorted(names)), "表記ゆれの可能性があるタグ")
@@ -50,7 +53,7 @@ def find_tag_variants(snapshot: GraphSnapshot) -> list[Finding]:
 def find_notes_without_reference(snapshot: GraphSnapshot) -> list[Finding]:
     referencing = {r.start_key for r in snapshot.relationships if r.type == "REFERENCES"}
     return _report_each(
-        (n for n in _nodes(snapshot, "Note") if n.key not in referencing),
+        (n for n in nodes_with_label(snapshot, "Note") if n.key not in referencing),
         "note-without-reference",
         "info",
         "参照元がないノート",
@@ -66,7 +69,7 @@ def find_isolated_notes(snapshot: GraphSnapshot) -> list[Finding]:
         elif r.type == "RELATED_TO":
             linked.update((r.start_key, r.end_key))
     return _report_each(
-        (n for n in _nodes(snapshot, "Note") if n.key not in linked),
+        (n for n in nodes_with_label(snapshot, "Note") if n.key not in linked),
         "isolated-note",
         "warning",
         "タグも関連ノートもないノート",
@@ -77,7 +80,7 @@ def find_sources_without_summary(snapshot: GraphSnapshot) -> list[Finding]:
     return _report_each(
         (
             n
-            for n in _nodes(snapshot, "Source")
+            for n in nodes_with_label(snapshot, "Source")
             if not str(n.properties.get("summary") or "").strip()
         ),
         "source-without-summary",
@@ -87,6 +90,7 @@ def find_sources_without_summary(snapshot: GraphSnapshot) -> list[Finding]:
 
 
 INSPECTION_RULES = (
+    *STRUCTURE_RULES,
     find_duplicate_titles,
     find_unused_tags,
     find_tag_variants,
@@ -94,16 +98,6 @@ INSPECTION_RULES = (
     find_notes_without_reference,
     find_sources_without_summary,
 )
-
-
-def _nodes(snapshot: GraphSnapshot, label: str) -> list[SnapshotNode]:
-    return [node for node in snapshot.nodes if label in node.labels]
-
-
-def _identify(node: SnapshotNode) -> str:
-    """利用者が対象を指定できる値。タグは名前、それ以外は id。"""
-    name = "name" if "Tag" in node.labels else "id"
-    return str(node.properties.get(name, f"({name} なし)"))
 
 
 def _normalize_tag(name: str) -> str:
@@ -122,4 +116,4 @@ def _group(pairs: Iterable[tuple[Hashable, str]]) -> dict[Hashable, list[str]]:
 def _report_each(
     nodes: Iterable[SnapshotNode], rule: str, severity: Severity, message: str
 ) -> list[Finding]:
-    return [Finding(rule, severity, (id,), message) for id in sorted(map(_identify, nodes))]
+    return [Finding(rule, severity, (id,), message) for id in sorted(map(identify, nodes))]
