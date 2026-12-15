@@ -24,6 +24,7 @@
 | frontend の文字起こし画面 | [transcription.md](application/frontend/transcription.md) |
 | frontend の認証(Google ログイン) | [auth.md](application/frontend/auth.md) |
 | frontend と backend の REST API の取り決め | [api-contract.md](application/frontend/api-contract.md) |
+| frontend の検査画面(グラフの検査のダッシュボード) | [inspection.md](application/frontend/inspection.md) |
 | frontend の画面キャプチャ(自動撮影、ZIP 保存) | [screen-capture.md](application/frontend/screen-capture.md) |
 | backend の開発手順 | [README.md](../README.md) |
 | グラフの書き出しと復元(コマンド) | [README.md](../README.md#グラフの書き出しと復元) |
