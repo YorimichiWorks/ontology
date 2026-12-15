@@ -33,7 +33,9 @@ def exercise(page, authenticated):
     button = page.get_by_role("button", name="Review login")
     expect(button).to_be_visible()
     if not authenticated:
-        status = page.evaluate("async url => (await fetch(url)).status", BACK + "/api/v1/me")
+        status = page.evaluate(
+            "async url => (await fetch(url)).status", BACK + "/api/v1/me"
+        )
         if status != 401:
             raise RuntimeError(f"未認証の応答が想定外です ({status})")
         return
@@ -70,7 +72,8 @@ def filter_har(har, target):
         for message in (request, response):
             message["cookies"] = []
             message["headers"] = [
-                h for h in message["headers"]
+                h
+                for h in message["headers"]
                 if h["name"].lower() not in {"authorization", "cookie", "set-cookie"}
             ]
         seen.add(origin)
@@ -89,8 +92,10 @@ def record(target, mode, output):
     def route_request(route):
         url = route.request.url
         if url == GIS:
-            route.fulfill(content_type="application/javascript",
-                          body=BUTTON.replace("TOKEN", json.dumps(token)))
+            route.fulfill(
+                content_type="application/javascript",
+                body=BUTTON.replace("TOKEN", json.dumps(token)),
+            )
         elif url.startswith((FRONT + "/", BACK + "/")):
             route.continue_()
         else:

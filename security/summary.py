@@ -17,4 +17,6 @@ print("| 対象 | High | Medium | Low | Info |")
 print("| --- | ---: | ---: | ---: | ---: |")
 for site in report["site"]:
     counts = Counter(int(alert["riskcode"]) for alert in site["alerts"])
-    print(f"| {site['@name']} | {counts[3]} | {counts[2]} | {counts[1]} | {counts[0]} |")
+    print(
+        f"| {site['@name']} | {counts[3]} | {counts[2]} | {counts[1]} | {counts[0]} |"
+    )
