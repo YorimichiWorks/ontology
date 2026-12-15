@@ -21,6 +21,9 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 
 ノートと資料の追加、削除は REST にない(MCP ツールだけ)。
 
+ノートと資料の ID、タグ名は `/` を含み得る。パスの `{id}`、`{name}` は `/` を含む値を受け取り、
+クライアントは `%2F` にエンコードして送る。
+
 ## 詳細の内容
 
 - ノート: `id`、`title`、`kind`、`body`、`updated_at`、`references`(`source_id`、資料の `title`、`location`)、
