@@ -1,0 +1,74 @@
+# ノート・資料・タグの REST API
+
+frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資料、タグを検索・閲覧・更新するための API。
+業務ルール(値の制約、上限、更新の意味)は MCP ツールと同じユースケースを呼ぶため、
+[データモデル](data-model.md)、[追加・更新・削除](editing.md)、[一覧](listing.md)、[検索](search.md)に従う。
+形式の一覧は [api-contract.md](../frontend/api-contract.md#エンドポイント) を参照する。
+
+## エンドポイント
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/api/v1/notes` | ノートの一覧。`tag`、`kind`、`limit`、`offset`。`{ "notes": [{ id, title, kind, updated_at }] }` |
+| GET | `/api/v1/notes/{id}` | ノート 1 件。本文、参照する資料、タグ、関連ノートを含む |
+| PATCH | `/api/v1/notes/{id}` | ノートの更新。更新後の内容(GET と同じ形)を返す |
+| GET | `/api/v1/sources` | 資料の一覧。`kind`、`limit`、`offset` |
+| GET | `/api/v1/sources/{id}` | 資料 1 件。この資料を参照するノートを含む |
+| PATCH | `/api/v1/sources/{id}` | 資料の更新。更新後の内容を返す |
+| GET | `/api/v1/tags` | タグの一覧。`{ "tags": [{ name, note_count }] }` |
+| DELETE | `/api/v1/tags/{name}` | タグの削除。`force=true` を付けると、ノートに付いていても削除する |
+| GET | `/api/v1/search?q=` | 検索。`{ "results": [{ type, id, title, kind }], "truncated": false }` |
+
+ノートと資料の追加、削除は REST にない(MCP ツールだけ)。
+
+## 詳細の内容
+
+- ノート: `id`、`title`、`kind`、`body`、`updated_at`、`references`(`source_id`、資料の `title`、`location`)、
+  `tags`、`related_notes`(`id`、`title`)。
+  資料とタグは ID(名前)の順に並べる。
+- 関連ノートは、そのノートから出る向きだけを返す。更新では出る向きを置き換えるため、
+  向きの違うものまで返すと、保存し直したときに関係の向きが変わってしまう。
+- 資料: `id`、`title`、`kind`、`url`、`summary`、`updated_at`、`referenced_by`(`id`、`title`)。
+  以前に登録した資料の原文(`body`)は返さない。
+- 存在しない ID は 404 を返す。
+
+## 更新
+
+- 本文は JSON。省略した項目と `null` の項目は変更しない。未知の項目と、文字列でない値は 422 とする。
+- ノートは `title`、`kind`、`body`、`references`(`source_id`、`location`)、`tags`、`related_notes` を指定できる。
+  `references`、`tags`、`related_notes` は、指定した種類の一覧全体で置き換える。
+- 資料は `title`、`kind`、`url`、`summary` を指定できる。`url` と `summary` は空文字列で削除する。
+- 検証と書き込みは、MCP の `update_note`、`update_source` と同じユースケースが行う。
+  更新日時(`updated_at`)の比較による競合の検出はしない。後から送った更新が勝つ。
+
+## 検索
+
+`search_graph` と同じ検索を行い、起点ノードだけを順位順に返す。周辺ノードとリレーションは返さない。
+
+- `type` は `note`、`source`、`tag`。タグの `id` は名前で、`kind` は `null`。
+- 起点ノードは最大 20 件で、超えて打ち切った場合は `truncated` を `true` にする。
+- `q` が空、または上限を超える場合は 422 を返す。
+
+## エラー
+
+本文は `{ "message": "..." }`。
+
+| 状況 | ステータス |
+| --- | --- |
+| トークンがない、不正 | 401 |
+| メール未確認、許可されていない利用者 | 403 |
+| 値の制約や上限の違反、`limit` などの範囲外、JSON の形式の誤り | 422 |
+| 対象のノート、資料、タグがない | 404 |
+| ノートに付いているタグを `force` なしで削除する | 409 |
+| Neo4j を利用できない | 503(原因はログに型名だけを残す) |
+
+422 の `message` に、送られた値は含めない。項目名だけを示す。
+
+## 保護
+
+- 認証と CORS は[frontend からの REST 呼び出し](access-control.md#frontend-からの-rest-呼び出し)に従う。
+  CORS は `GET`、`POST`、`PATCH`、`DELETE` を許可する。
+- 更新の本文の上限は `KNOWLEDGE_MAX_BODY_BYTES`(既定 256 KiB)。`/api/v1/notes/` と
+  `/api/v1/sources/` 以下に適用し、超える場合は 413 を返す。
+  本文 20,000 文字(最大 4 バイト)とリレーションが収まる値にしている。
+- ユースケースは同期処理のため、別スレッドで実行してイベントループを止めない。

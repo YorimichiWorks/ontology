@@ -5,11 +5,12 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、検索、グラフ、検査、画面キャプチャ、文字起こし、設定)がある。
-検索とグラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、グラフ、検査、画面キャプチャ、文字起こし、設定)がある。
+グラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
-文字起こし画面([transcription.md](transcription.md))と検査画面([inspection.md](inspection.md))は、backend の REST API で動く。
-backend の REST API は未実装のため、モックで動かす([api-contract.md](api-contract.md))。
+ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索、閲覧、更新ができる。
+文字起こし画面([transcription.md](transcription.md))、検査画面([inspection.md](inspection.md))、ナレッジ画面は、backend の REST API で動く。
+開発時は、モックでも動かせる([api-contract.md](api-contract.md))。
 
 ## システム構成
 
@@ -17,7 +18,7 @@ backend の REST API は未実装のため、モックで動かす([api-contract
 graph LR
     U[利用者] -->|HTTPS| FE[Cloud Run<br>frontend<br>静的ファイルを配信]
     U -->|ログイン| G[Google ログイン]
-    U -->|REST + Bearer ID トークン| BE[backend<br>REST API は未実装]
+    U -->|REST + Bearer ID トークン| BE[backend]
     BE --> N[(Neo4j)]
 ```
 
@@ -33,8 +34,7 @@ flowchart TB
         providers["providers/ (Auth, Api, Query)"]
     end
     subgraph features["features/ — 機能単位(縦割り)"]
-        search["search/"]
-        listing["listing/"]
+        knowledge["knowledge/"]
         more["…今後の機能"]
     end
     subgraph infra["下位層"]
@@ -56,8 +56,7 @@ flowchart TB
     api -.->|Bearer| BE[(backend)]
 ```
 
-`search/` と `listing/` は、機能を足したときの例で、まだ存在しない。
-現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`inspection/`([inspection.md](inspection.md))。
+現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`inspection/`([inspection.md](inspection.md))、`knowledge/`([knowledge.md](knowledge.md))。
 
 ```
 application/frontend/
