@@ -194,6 +194,20 @@ def test_updates_source():
     container.update_source.execute.assert_called_once_with("source-1", None, None, "", "新")
 
 
+def test_note_and_source_ids_may_contain_slash():
+    container = _container()
+
+    assert _call(container, "GET", "/api/v1/notes/a%2Fb").status_code == 200
+    container.get_note.execute.assert_called_with("a/b")
+    assert _call(container, "GET", "/api/v1/sources/a%2Fb").status_code == 200
+    container.get_source.execute.assert_called_with("a/b")
+
+    _call(container, "PATCH", "/api/v1/notes/a%2Fb", json={"body": "本文"})
+    assert container.update_note.execute.call_args.args[0] == "a/b"
+    _call(container, "PATCH", "/api/v1/sources/a%2Fb", json={"summary": "新"})
+    assert container.update_source.execute.call_args.args[0] == "a/b"
+
+
 @pytest.mark.parametrize(
     "payload",
     [{"unknown": "x"}, {"title": 1}, {"tags": "a"}, {"references": [{"location": "x"}]}, []],
