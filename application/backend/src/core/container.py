@@ -140,7 +140,8 @@ def build_export_graph(driver: Driver, settings: Settings, path: Path) -> Export
 
 
 def build_inspect_graph(driver: Driver, settings: Settings) -> InspectGraph:
-    return InspectGraph(Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)))
+    repository = Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database))
+    return InspectGraph(repository, repository)
 
 
 def build_restore_graph(driver: Driver, settings: Settings, path: Path) -> RestoreGraph:

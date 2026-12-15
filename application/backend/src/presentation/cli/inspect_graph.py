@@ -50,7 +50,11 @@ def _format_text(report: InspectionReport) -> str:
         lines.append(f"  {', '.join(finding.targets)}: {finding.message}")
 
     severity_counts = Counter(finding.severity for finding in report.findings)
-    lines += ["", f"合計: warning {severity_counts['warning']}、info {severity_counts['info']}"]
+    lines += [
+        "",
+        f"合計: error {severity_counts['error']}、warning {severity_counts['warning']}、"
+        f"info {severity_counts['info']}",
+    ]
     return "\n".join(lines)
 
 

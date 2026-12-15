@@ -24,12 +24,27 @@ RETURN elementId(a) AS start_key, type(r) AS type, elementId(b) AS end_key,
 """
 
 
+_UNIQUE_CONSTRAINTS = """
+SHOW CONSTRAINTS YIELD type, labelsOrTypes, properties
+WHERE type IN ['UNIQUENESS', 'NODE_KEY']
+RETURN labelsOrTypes, properties
+"""
+
+
 class Neo4jSnapshotRepository:
     def __init__(self, executor: Neo4jExecutor) -> None:
         self._executor = executor
 
-    def read_snapshot(self) -> GraphSnapshot:
-        return self._executor.read_transaction(_read_all)
+    def read_snapshot(self, *, check_names: bool = True) -> GraphSnapshot:
+        return self._executor.read_transaction(lambda tx: _read_all(tx, check_names))
+
+    def read_unique_constraints(self) -> frozenset[tuple[str, str]]:
+        """1つのプロパティだけに掛かる一意制約を返す。"""
+        return frozenset(
+            (r["labelsOrTypes"][0], r["properties"][0])
+            for r in self._executor.read(_UNIQUE_CONSTRAINTS)
+            if len(r["labelsOrTypes"]) == 1 and len(r["properties"]) == 1
+        )
 
     def restore_snapshot(self, snapshot: GraphSnapshot, replace: bool) -> None:
         # ラベルと型はクエリに埋め込むため、書き込む前にすべて検査する。
@@ -37,10 +52,10 @@ class Neo4jSnapshotRepository:
         self._executor.write(_restore_all, snapshot, replace)
 
 
-def _read_all(tx: ManagedTransaction) -> GraphSnapshot:
+def _read_all(tx: ManagedTransaction, check_names: bool = True) -> GraphSnapshot:
     """読み取り中の書き込みで両端がそろわない場合は、GraphSnapshot の検査で失敗する。
 
-    復元できないラベル名や型名がある場合も、書き出しの時点で失敗させる。
+    check_names が真なら、復元できないラベル名や型名も、書き出しの時点で失敗させる。
     """
     nodes = tuple(
         SnapshotNode(r["key"], tuple(sorted(r["labels"])), r["properties"])
@@ -50,7 +65,8 @@ def _read_all(tx: ManagedTransaction) -> GraphSnapshot:
         SnapshotRelationship(r["start_key"], r["type"], r["end_key"], r["properties"])
         for r in tx.run(_SNAPSHOT_RELATIONSHIPS)
     )
-    _check_names(nodes, relationships)
+    if check_names:
+        _check_names(nodes, relationships)
     return GraphSnapshot(nodes, relationships)
 
 
