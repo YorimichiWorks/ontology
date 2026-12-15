@@ -38,6 +38,8 @@ def _container(**use_cases: MagicMock) -> Container:
         "list_tags",
         "list_notes",
         "list_sources",
+        "get_note",
+        "get_source",
     )
     return Container(**{name: use_cases.get(name, MagicMock()) for name in names})
 

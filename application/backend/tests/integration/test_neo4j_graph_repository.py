@@ -33,6 +33,7 @@ from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.file_snapshot_store import FileSnapshotStore
+from infrastructure.neo4j_store.neo4j_detail_repository import Neo4jDetailRepository
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportRepository
@@ -433,3 +434,38 @@ def test_list_tags_and_knowledge(driver):
         KnowledgeSummary("s-1", "資料", "本", "2026-01-01T00:00:00.000000000+00:00")
     ]
     assert lister.list_sources("Web記事", 20, 0) == []
+
+
+def test_get_note_and_source_with_links(driver):
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    source_id = CreateSource(editor).execute("本", "book", None, "要約")
+    other_id = CreateNote(editor).execute("関連", "主張", "関連の本文")
+    note_id = CreateNote(editor).execute(
+        "ノート",
+        "主張",
+        "本文",
+        references=[Reference(source_id, "第1章")],
+        tags=["睡眠"],
+        related_notes=[other_id],
+    )
+    reader = Neo4jDetailRepository(executor)
+
+    note = reader.get_note(note_id)
+    source = reader.get_source(source_id)
+
+    assert note is not None
+    assert (note.title, note.body, note.tags) == ("ノート", "本文", ("睡眠",))
+    assert [(r.source_id, r.title, r.location) for r in note.references] == [
+        (source_id, "本", "第1章")
+    ]
+    assert [n.id for n in note.related_notes] == [other_id]
+    assert note.updated_at is not None
+    assert source is not None
+    assert [n.id for n in source.referenced_by] == [note_id]
+    # 関連ノートは、向きのとおり出る側にだけ表示する。
+    other = reader.get_note(other_id)
+    assert other is not None
+    assert other.related_notes == ()
+    assert reader.get_note("none") is None
+    assert reader.get_source("none") is None
