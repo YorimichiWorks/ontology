@@ -1,0 +1,87 @@
+/** 画面で扱う種別。URL の `/knowledge/<種別>` と対応する。 */
+export type KnowledgeType = 'notes' | 'sources' | 'tags'
+
+/** 一覧に載せるノートまたは資料。本文は持たない。 */
+export interface Summary {
+  id: string
+  title: string
+  kind: string
+  updated_at: string | null
+}
+
+export interface TagCount {
+  name: string
+  note_count: number
+}
+
+export interface LinkedItem {
+  id: string
+  title: string
+}
+
+export interface ReferenceItem {
+  source_id: string
+  title: string
+  location: string | null
+}
+
+export interface NoteDetail {
+  id: string
+  title: string
+  kind: string
+  body: string
+  updated_at: string | null
+  references: ReferenceItem[]
+  tags: string[]
+  related_notes: LinkedItem[]
+}
+
+export interface SourceDetail {
+  id: string
+  title: string
+  kind: string
+  url: string | null
+  summary: string | null
+  updated_at: string | null
+  referenced_by: LinkedItem[]
+}
+
+export interface SearchResult {
+  type: 'note' | 'source' | 'tag'
+  /** タグは名前。 */
+  id: string
+  title: string
+  kind: string | null
+}
+
+export interface SearchResponse {
+  results: SearchResult[]
+  truncated: boolean
+}
+
+/** ノートの更新。リレーションは、種類ごとに一覧全体で置き換わる。 */
+export interface NoteUpdate {
+  title: string
+  kind: string
+  body: string
+  references: { source_id: string; location: string | null }[]
+  tags: string[]
+  related_notes: string[]
+}
+
+/** 資料の更新。url と summary は、空文字列で削除する。 */
+export interface SourceUpdate {
+  title: string
+  kind: string
+  url: string
+  summary: string
+}
+
+/** 一覧の 1 行。ノート、資料、タグ、検索結果を同じ形で扱う。 */
+export interface Entry {
+  type: 'note' | 'source' | 'tag'
+  id: string
+  title: string
+  /** kind、件数、更新日など、タイトルの下に出す補足。 */
+  detail: string
+}

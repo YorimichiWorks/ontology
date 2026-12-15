@@ -1,4 +1,12 @@
-import { Camera, ClipboardCheck, FileText, House, Search, Settings, Waypoints } from 'lucide-react'
+import {
+  BookOpen,
+  Camera,
+  ClipboardCheck,
+  FileText,
+  House,
+  Settings,
+  Waypoints,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem {
@@ -12,7 +20,12 @@ export interface NavItem {
 /** サイドバーに並べるページ。ページ自体は router.tsx にも登録する。 */
 export const navItems: NavItem[] = [
   { path: '/', label: 'ホーム', description: '概要とショートカット', icon: House },
-  { path: '/search', label: '検索', description: 'キーワードでノードや関係を探す', icon: Search },
+  {
+    path: '/knowledge',
+    label: 'ナレッジ',
+    description: 'ノート、資料、タグを検索して更新する',
+    icon: BookOpen,
+  },
   { path: '/graph', label: 'グラフ', description: 'つながりを可視化して眺める', icon: Waypoints },
   {
     path: '/inspection',

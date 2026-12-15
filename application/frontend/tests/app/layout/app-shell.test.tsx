@@ -39,11 +39,11 @@ describe('サイドバーとレイアウト', () => {
   it('サイドバーのリンクで選んだページを本体に表示する', async () => {
     const router = renderLoggedIn()
 
-    await userEvent.click(within(sidebar()).getByRole('link', { name: '検索' }))
+    await userEvent.click(within(sidebar()).getByRole('link', { name: 'ナレッジ' }))
 
-    expect(router.state.location.pathname).toBe('/search')
-    expect(await screen.findByRole('heading', { name: '検索' })).toBeInTheDocument()
-    expect(within(sidebar()).getByRole('link', { name: '検索' })).toHaveAttribute(
+    expect(router.state.location.pathname).toBe('/knowledge/notes')
+    expect(await screen.findByRole('heading', { name: 'ナレッジ' })).toBeInTheDocument()
+    expect(within(sidebar()).getByRole('link', { name: 'ナレッジ' })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -55,11 +55,11 @@ describe('サイドバーとレイアウト', () => {
   it('選択中のリンクにも項目用の class が付き、選択の背景がリンク内に収まる', async () => {
     renderLoggedIn()
 
-    await userEvent.click(within(sidebar()).getByRole('link', { name: '検索' }))
+    await userEvent.click(within(sidebar()).getByRole('link', { name: 'ナレッジ' }))
 
     // class が文字列化した関数になると relative が外れ、選択の背景が
     // サイドバー全体を覆って他の項目を隠してしまう。
-    for (const name of ['ホーム', '検索', 'グラフ', '設定']) {
+    for (const name of ['ホーム', 'ナレッジ', 'グラフ', '設定']) {
       expect(within(sidebar()).getByRole('link', { name })).toHaveClass('relative', 'flex')
     }
   })
@@ -218,7 +218,7 @@ describe('狭い画面のサイドバー', () => {
     const dialog = drawer()
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     // 狭い画面ではラベルも見せる。
-    expect(within(dialog!).getByText('検索')).toBeInTheDocument()
+    expect(within(dialog!).getByText('ナレッジ')).toBeInTheDocument()
     expect(within(dialog!).getByRole('link', { name: 'ホーム' })).toHaveFocus()
     expect(screen.getByRole('main').parentElement).toHaveAttribute('inert')
     expect(document.documentElement.style.overflow).toBe('hidden')
@@ -229,9 +229,9 @@ describe('狭い画面のサイドバー', () => {
     const router = renderLoggedIn()
     await openDrawer()
 
-    await userEvent.click(within(drawer()!).getByRole('link', { name: '検索' }))
+    await userEvent.click(within(drawer()!).getByRole('link', { name: 'ナレッジ' }))
 
-    expect(router.state.location.pathname).toBe('/search')
+    expect(router.state.location.pathname).toBe('/knowledge/notes')
     await waitFor(() => expect(drawer()).not.toBeInTheDocument())
     expect(screen.getByRole('main').parentElement).not.toHaveAttribute('inert')
     expect(document.documentElement.style.overflow).toBe('')

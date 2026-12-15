@@ -19,6 +19,18 @@ describe('createHttpClient', () => {
     expect(init.headers.Authorization).toBe('Bearer t')
   })
 
+  it('PATCH は JSON の本文を送る', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ ok: true }))
+    const client = createHttpClient({ baseUrl: '', getToken: () => 't', fetchImpl })
+
+    await client.patch('/x', { title: '新' })
+
+    const init = fetchImpl.mock.calls[0]![1]
+    expect(init.method).toBe('PATCH')
+    expect(init.body).toBe('{"title":"新"}')
+    expect(init.headers['Content-Type']).toBe('application/json')
+  })
+
   it('未ログインなら Authorization を付けない', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}))
     const client = createHttpClient({ baseUrl: '', getToken: () => null, fetchImpl })

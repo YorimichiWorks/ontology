@@ -15,6 +15,7 @@ export interface HttpClient {
   /** multipart/form-data で送る。Content-Type は境界の文字列つきでブラウザが付ける。 */
   postForm<T>(path: string, form: FormData): Promise<T>
   put<T>(path: string, body?: unknown): Promise<T>
+  patch<T>(path: string, body?: unknown): Promise<T>
   delete<T>(path: string): Promise<T>
 }
 
@@ -70,6 +71,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     post: (path, body) => request('POST', path, body),
     postForm: (path, form) => request('POST', path, undefined, form),
     put: (path, body) => request('PUT', path, body),
+    patch: (path, body) => request('PATCH', path, body),
     delete: (path) => request('DELETE', path),
   }
 }

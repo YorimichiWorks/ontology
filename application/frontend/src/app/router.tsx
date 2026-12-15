@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { InspectionPage } from '@/features/inspection'
+import { KnowledgePage } from '@/features/knowledge'
 import { ScreenCapturePage } from '@/features/screen-capture'
 import { AppShell } from './layout/AppShell'
 import { RequireAuth } from './RequireAuth'
@@ -8,7 +9,6 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { TranscriptionPage } from '@/features/transcription'
-import { SearchPage } from './pages/SearchPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 // 機能を足すときは、features/<機能> の公開物を AppShell の子に登録する。
@@ -22,7 +22,7 @@ export const routes = [
         element: <AppShell />,
         children: [
           { path: '/', element: <HomePage /> },
-          { path: '/search', element: <SearchPage /> },
+          { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
           { path: '/graph', element: <GraphPage /> },
           { path: '/inspection', element: <InspectionPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },

@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { knowledgeHandlers } from './knowledge-handlers'
 
 // 実 API が未実装の間、機能ごとのハンドラーをここに足してモックで開発する。
 // エンドポイントは docs/application/frontend/api-contract.md の取り決めに従う。
@@ -77,4 +78,6 @@ export const handlers = [
       ],
     })
   }),
+
+  ...knowledgeHandlers,
 ]
