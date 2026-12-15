@@ -1,0 +1,28 @@
+env:
+  contexts:
+    - name: local
+      urls:
+        - http://frontend:8080
+        - http://backend:8000
+  parameters:
+    failOnError: true
+    failOnWarning: true
+jobs:
+  - type: import
+    parameters:
+      type: har
+      fileName: /zap/wrk/review.har
+      sendRequests: false
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 3
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: report.json
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: report.html
