@@ -1,0 +1,76 @@
+name: security-zap
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: ZAP に渡す通信
+        type: choice
+        options: [all, frontend, backend]
+        default: all
+        required: true
+      auth_mode:
+        description: 認証シナリオ
+        type: choice
+        options: [both, authenticated, unauthenticated]
+        default: both
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.auth_mode == 'both' && '["unauthenticated","authenticated"]' || inputs.auth_mode == 'authenticated' && '["authenticated"]' || '["unauthenticated"]') }}
+    env:
+      COMPOSE_FILE: security/compose.yml
+      COMPOSE_PROJECT_NAME: ontology-review
+      TARGET: ${{ inputs.target }}
+      MODE: ${{ matrix.mode }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare isolated output directory
+        run: |
+          directory=$(mktemp -d "$RUNNER_TEMP/review.XXXXXXXX")
+          # コンテナの zap ユーザーにも書き込みを許可する。
+          export REVIEW_DIR="$directory"
+          zap_uid=$(docker compose run --rm -T --entrypoint id zap -u)
+          sudo chown "$zap_uid" "$directory"
+          sudo chmod 755 "$directory"
+          echo "REVIEW_DIR=$directory" >> "$GITHUB_ENV"
+      - name: Start local applications
+        run: |
+          docker compose build browser frontend backend
+          docker compose up -d --wait --wait-timeout 240 frontend backend
+      - name: Record application traffic
+        run: |
+          docker compose exec -T neo4j cypher-shell -u neo4j -p review-only "MERGE (:Tag {name:'review'})"
+          if [[ "$MODE" == authenticated ]]; then
+            docker compose exec -T backend cat /tmp/review.jwt
+          fi | docker compose run --rm -T -e TARGET -e MODE browser
+      - name: Analyze recorded responses offline
+        run: |
+          docker compose run --rm -T zap
+          test -s "$REVIEW_DIR/report.html"
+          python security/summary.py >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-${{ inputs.target }}-${{ matrix.mode }}
+          path: |
+            ${{ env.REVIEW_DIR }}/report.html
+            ${{ env.REVIEW_DIR }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove containers and volumes
+        if: always() && env.REVIEW_DIR != ''
+        run: docker compose --profile tools down --volumes --remove-orphans
