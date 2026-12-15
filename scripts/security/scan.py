@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 BACKEND = Path("application/backend")
+POLICY = Path(__file__).resolve().parents[2] / ".security"
 
 
 def run(*args, cwd=".", codes=(0,)):
@@ -109,7 +110,7 @@ def scan(tool):
             "semgrep",
             "scan",
             "--config",
-            ".security/semgrep.yml",
+            POLICY / "semgrep.yml",
             "--metrics=off",
             "--disable-version-check",
             "--disable-nosem",
@@ -158,7 +159,7 @@ def scan(tool):
                 "git",
                 "--redact=100",
                 "--ignore-gitleaks-allow",
-                "--config=.security/gitleaks.toml",
+                f"--config={POLICY}/gitleaks.toml",
                 "--report-format=json",
                 "--report-path",
                 path,
