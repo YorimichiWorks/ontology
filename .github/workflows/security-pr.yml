@@ -1,0 +1,88 @@
+name: security-pr
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [semgrep, gitleaks, npm-audit, pip-audit, bandit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ matrix.tool == 'gitleaks' && '0' || '1' }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.tool == 'pip-audit'
+        with:
+          version: "0.13.13"
+          enable-cache: false
+      - name: Install scanner
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          case "$TOOL" in
+            gitleaks)
+              cd "$RUNNER_TEMP"
+              curl -fsSL --retry 2 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gl.tar.gz
+              echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tar.gz' | sha256sum -c -
+              tar xzf gl.tar.gz gitleaks
+              echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+              ;;
+            npm-audit) npm --version ;;
+            *)
+              case "$TOOL" in
+                semgrep) package=semgrep==1.189.0 ;;
+                pip-audit) package=pip-audit==2.10.1 ;;
+                bandit) package=bandit==1.9.4 ;;
+              esac
+              python3 -m venv "$RUNNER_TEMP/scanner"
+              "$RUNNER_TEMP/scanner/bin/pip" install -q "$package"
+              echo "$RUNNER_TEMP/scanner/bin" >> "$GITHUB_PATH"
+              ;;
+          esac
+      - name: Scan and redact
+        run: python3 scripts/security/scan.py "${{ matrix.tool }}" "$RUNNER_TEMP/report.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: security-${{ matrix.tool }}
+          path: ${{ runner.temp }}/report.json
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  security-gate:
+    if: always()
+    needs: scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: security-*
+          path: ${{ runner.temp }}/reports
+      - name: Test policy
+        run: python3 -m unittest discover -s scripts/security
+      - name: Evaluate all required reports
+        if: always()
+        env:
+          RESULT: ${{ needs.scan.result }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/security/gate.py "$RUNNER_TEMP/reports" "$RESULT"

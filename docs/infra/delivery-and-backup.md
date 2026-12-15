@@ -4,6 +4,8 @@
 
 ## CI
 
+PR では別途 [セキュリティ診断](../security/security-pr.md) を実行する。
+
 PR と `main` への push で、次を検査する。
 
 - `.env` ファイルと機密情報の混入
