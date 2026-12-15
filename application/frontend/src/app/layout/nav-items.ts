@@ -1,4 +1,4 @@
-import { Camera, FileText, House, Search, Settings, Waypoints } from 'lucide-react'
+import { Camera, ClipboardCheck, FileText, House, Search, Settings, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem {
@@ -14,6 +14,12 @@ export const navItems: NavItem[] = [
   { path: '/', label: 'ホーム', description: '概要とショートカット', icon: House },
   { path: '/search', label: '検索', description: 'キーワードでノードや関係を探す', icon: Search },
   { path: '/graph', label: 'グラフ', description: 'つながりを可視化して眺める', icon: Waypoints },
+  {
+    path: '/inspection',
+    label: '検査',
+    description: 'グラフのデータの不備を調べる',
+    icon: ClipboardCheck,
+  },
   {
     path: '/capture',
     label: '画面キャプチャ',

@@ -36,4 +36,45 @@ export const handlers = [
       .join('\n\n')
     return HttpResponse.json({ text, failed_pages: failedPages })
   }),
+
+  // グラフの検査。モックでは、重要度の異なる指摘を固定で返す。
+  http.post('*/api/v1/inspections', async () => {
+    await delay(500)
+    return HttpResponse.json({
+      generated_at: new Date().toISOString(),
+      counts: { notes: 42, sources: 8, tags: 15 },
+      findings: [
+        {
+          rule: 'duplicate-id',
+          severity: 'error',
+          targets: ['note-0001'],
+          message: 'Note の id が 2 件のノードで重複',
+        },
+        {
+          rule: 'missing-property',
+          severity: 'error',
+          targets: ['note-0002'],
+          message: 'Note の必須項目が未設定: body',
+        },
+        ...['睡眠', '読書', '運動'].map((name) => ({
+          rule: 'unused-tag',
+          severity: 'warning',
+          targets: [name],
+          message: '使われていないタグ',
+        })),
+        {
+          rule: 'tag-variant',
+          severity: 'warning',
+          targets: ['Python', 'ｐｙｔｈｏｎ'],
+          message: '表記ゆれの可能性があるタグ',
+        },
+        ...Array.from({ length: 60 }, (_, i) => ({
+          rule: 'note-without-reference',
+          severity: 'info',
+          targets: [`note-${String(i + 10).padStart(4, '0')}`],
+          message: '参照元がないノート',
+        })),
+      ],
+    })
+  }),
 ]
