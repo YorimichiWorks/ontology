@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     auth_storage_key: SecretStr | None = None
     firestore_database: str | None = None
 
+    # LINE の Messaging API。Webhook の署名検証と返信に使う。両方未設定なら Webhook を公開しない
+    line_channel_secret: SecretStr | None = None
+    line_channel_access_token: SecretStr | None = None
+
     neo4j_uri: str | None = None
     neo4j_username: str = "neo4j"
     neo4j_password: SecretStr | None = None
