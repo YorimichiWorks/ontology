@@ -87,6 +87,35 @@ resource "google_secret_manager_secret_iam_member" "neo4j_password" {
   member    = "serviceAccount:${google_service_account.backend.email}"
 }
 
+# LINE の Messaging API のチャネルシークレットとアクセストークン。
+# 値は state に残さないよう、Terraform の外で登録する(README.md 参照)。
+locals {
+  line_secrets = {
+    LINE_CHANNEL_SECRET       = "ontology-line-channel-secret"
+    LINE_CHANNEL_ACCESS_TOKEN = "ontology-line-channel-access-token"
+  }
+}
+
+resource "google_secret_manager_secret" "line" {
+  for_each = local.line_secrets
+
+  secret_id = each.value
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_secret_manager_secret_iam_member" "line" {
+  for_each = google_secret_manager_secret.line
+
+  secret_id = each.value.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.backend.email}"
+}
+
 module "backend" {
   source = "../modules/cloud_run"
 
@@ -124,9 +153,11 @@ module "backend" {
     ID_TOKEN_AUDIENCE          = var.google_client_id
   }
 
-  secret_env = merge(module.auth.secret_env, {
-    NEO4J_PASSWORD = google_secret_manager_secret.neo4j_password.secret_id
-  })
+  secret_env = merge(
+    module.auth.secret_env,
+    { NEO4J_PASSWORD = google_secret_manager_secret.neo4j_password.secret_id },
+    { for env_name, secret in google_secret_manager_secret.line : env_name => secret.secret_id },
+  )
 
   # MCP クライアントは ID トークンを付けないため IAM 認証は使わない。
   # インターネットに公開し、利用者の認証とレート制限はアプリで行う。
@@ -137,6 +168,7 @@ module "backend" {
   depends_on = [
     google_project_service.required,
     google_secret_manager_secret_iam_member.neo4j_password,
+    google_secret_manager_secret_iam_member.line,
   ]
 }
 
