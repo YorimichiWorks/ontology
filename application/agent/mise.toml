@@ -1,0 +1,15 @@
+[tools]
+python = "3.12"
+uv = "latest"
+
+[env]
+PYTHONPATH = "src"
+
+[tasks.dev]
+run = "uv run uvicorn main:create_app --factory --port 8080"
+
+[tasks.web]
+run = "uv run adk web src/agents --port 8081 --no-reload"
+
+[tasks.test]
+run = "uv run pytest"

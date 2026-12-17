@@ -1,0 +1,155 @@
+import asyncio
+import base64
+import hmac
+import json
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from google.adk.agents import Agent
+from google.adk.models.base_llm import BaseLlm
+from google.adk.models.llm_response import LlmResponse
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.genai import types
+
+from core.config import mcp_connection
+from domain.chat.use_cases.reply import Reply
+from infrastructure.adk_assistant import AdkAssistant
+from infrastructure.line_messenger import LineMessenger
+from presentation.webhook import webhook
+
+
+def test_webhook() -> None:
+    assistant, messenger = AsyncMock(), AsyncMock()
+    assistant.answer.return_value = "回答"
+    app = FastAPI()
+    app.include_router(webhook("secret", {"u"}, Reply(assistant, messenger)))
+    event = {
+        "type": "message",
+        "source": {"type": "user", "userId": "u"},
+        "message": {"type": "text", "text": " 質問 "},
+        "replyToken": "token",
+        "webhookEventId": "1",
+    }
+    with TestClient(app) as client:
+
+        def send(body: bytes, secret: bytes = b"secret") -> int:
+            signature = base64.b64encode(hmac.digest(secret, body, "sha256")).decode()
+            return client.post(
+                "/api/v1/line/webhook",
+                content=body,
+                headers={"x-line-signature": signature},
+            ).status_code
+
+        assert send(b"bad", b"wrong") == 401
+        assert send(b"bad") == 400
+        assert send(b'{"events":[]}') == 200
+        body = json.dumps(
+            {
+                "events": [
+                    event | {"source": {"type": "group", "userId": "u"}},
+                    event | {"source": {"type": "user", "userId": "other"}},
+                    event | {"message": {"type": "image"}},
+                ]
+            }
+        ).encode()
+        assert send(body) == 200
+        assistant.answer.assert_not_awaited()
+        body = json.dumps({"events": [event]}).encode()
+        assert send(body) == send(body) == 200
+        assistant.answer.assert_awaited_once_with("u", "質問")
+        messenger.reply.assert_awaited_once_with("token", "回答")
+
+
+def test_fallback() -> None:
+    assistant, messenger = AsyncMock(), AsyncMock()
+    assistant.answer.side_effect = TimeoutError()
+    asyncio.run(Reply(assistant, messenger).execute("u", "question", "token"))
+    assert "回答を取得できません" in messenger.reply.await_args.args[1]
+
+
+def test_line_limit() -> None:
+    with patch("infrastructure.line_messenger.MessagingApi") as api:
+        LineMessenger("key")._send("token", "😀" * 3000)
+        request = api.return_value.reply_message.call_args.args[0]
+        assert request.reply_token == "token"
+        assert request.messages[0].text == "😀" * 2499 + "…"
+
+
+def test_remote_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_URL", "https://example.org/mcp")
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    with pytest.raises(RuntimeError):
+        mcp_connection()
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "abc")
+    assert mcp_connection()[1] == {"Authorization": "Bearer abc"}
+    monkeypatch.setenv("MCP_URL", "http://example.org/mcp")
+    with pytest.raises(ValueError):
+        mcp_connection()
+
+
+class FakeModel(BaseLlm):
+    async def generate_content_async(self, llm_request, stream=False):
+        yield LlmResponse(
+            content=types.Content(
+                role="model", parts=[types.Part(text=str(len(llm_request.contents)))]
+            )
+        )
+
+
+def test_history() -> None:
+    async def run() -> None:
+        async with Runner(
+            app_name="knowledge",
+            agent=Agent(name="knowledge", model=FakeModel(model="fake")),
+            session_service=InMemorySessionService(),
+            auto_create_session=True,
+        ) as runner:
+            assistant = AdkAssistant(runner)
+            assert await assistant.answer("u", "one") == "1"
+            assert await assistant.answer("u", "two") == "3"
+            assert await assistant.answer("v", "one") == "1"
+
+    asyncio.run(run())
+
+
+def test_app_and_read_only_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    from google.adk.tools.mcp_tool.mcp_session_manager import MCPSessionManager
+    from mcp.types import ListToolsResult, Tool
+
+    monkeypatch.setenv("MCP_URL", "http://127.0.0.1:8000/mcp")
+    monkeypatch.setenv("LINE_CHANNEL_SECRET", "test")
+    monkeypatch.setenv("LINE_CHANNEL_ACCESS_TOKEN", "token")
+    monkeypatch.setenv("LINE_ALLOWED_USER_IDS", "u")
+    from main import create_app, root_agent
+
+    names = [
+        "search_graph",
+        "list_tags",
+        "list_notes",
+        "list_sources",
+        "add_note",
+        "delete_note",
+    ]
+    with patch.object(MCPSessionManager, "create_session") as create:
+        create.return_value.list_tools.return_value = ListToolsResult(
+            tools=[
+                Tool(name=name, inputSchema={"type": "object", "properties": {}})
+                for name in names
+            ]
+        )
+        tools = asyncio.run(root_agent.tools[0].get_tools())
+        assert [tool.name for tool in tools] == names[:4]
+    with TestClient(create_app()) as client:
+        body = b'{"events":[]}'
+        signature = base64.b64encode(hmac.digest(b"test", body, "sha256")).decode()
+        assert (
+            client.post(
+                "/api/v1/line/webhook",
+                content=body,
+                headers={"X-Line-Signature": signature},
+            ).status_code
+            == 200
+        )
