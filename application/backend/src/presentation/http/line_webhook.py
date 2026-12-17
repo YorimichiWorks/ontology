@@ -20,6 +20,8 @@ _Handler = Callable[[Request], Awaitable[Response]]
 
 
 class _Mentionee(BaseModel):
+    index: int = 0
+    length: int = 0
     is_self: bool = Field(default=False, alias="isSelf")
 
 
@@ -29,6 +31,7 @@ class _Mention(BaseModel):
 
 class _Message(BaseModel):
     type: str = ""
+    text: str = ""
     mention: _Mention | None = None
 
 
@@ -60,6 +63,26 @@ def _is_mention_of_bot(event: _Event) -> bool:
     return any(mentionee.is_self for mentionee in message.mention.mentionees)
 
 
+def _extract_keyword(message: _Message) -> str:
+    """本文からメンション部分を除いた、検索語にする文字列を返す。
+
+    mentionees の index と length は UTF-16 のコードユニット単位である。
+    """
+    units = message.text.encode("utf-16-le")
+    ranges = sorted(
+        (mentionee.index, mentionee.index + mentionee.length)
+        for mentionee in (message.mention.mentionees if message.mention else [])
+    )
+    kept = bytearray()
+    position = 0
+    for start, end in ranges:
+        start = max(start, position)
+        kept += units[position * 2 : start * 2]
+        position = max(end, position)
+    kept += units[position * 2 :]
+    return kept.decode("utf-16-le", errors="ignore")
+
+
 def create_line_webhook_handler(
     channel_secret: bytes, reply_to_mention: ReplyToMention
 ) -> _Handler:
@@ -81,7 +104,7 @@ def create_line_webhook_handler(
             if not _is_mention_of_bot(event) or not event.reply_token:
                 continue
             try:
-                await reply_to_mention.execute(event.reply_token)
+                await reply_to_mention.execute(event.reply_token, _extract_keyword(event.message))
             except ReplyFailed:
                 # 返信トークンは再利用できないため、LINE に再送を求めず次のイベントへ進む。
                 logger.warning("line_mention_reply_skipped")

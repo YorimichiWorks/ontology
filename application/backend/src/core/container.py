@@ -38,6 +38,7 @@ from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportReposi
 from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
 from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
+from infrastructure.node_knowledge_finder import NodeKnowledgeFinder
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
@@ -137,7 +138,13 @@ def build_reply_to_mention(settings: Settings) -> ReplyToMention | None:
         return None
     if missing:
         raise ValueError(f"Missing LINE settings: {', '.join(missing)}")
-    return ReplyToMention(LineMessageReplier(settings.line_channel_access_token.get_secret_value()))
+    search = Neo4jSearchRepository(
+        Neo4jExecutor(build_neo4j_driver(settings), settings.neo4j_database)
+    )
+    return ReplyToMention(
+        LineMessageReplier(settings.line_channel_access_token.get_secret_value()),
+        NodeKnowledgeFinder(Bm25NodeSearch(search)),
+    )
 
 
 def build_format_transcript(settings: Settings) -> FormatTranscript:

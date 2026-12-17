@@ -7,8 +7,9 @@ from fastmcp import FastMCP
 from starlette.testclient import TestClient
 
 from core.config import Settings
+from domain.line_bot.entities.knowledge_hit import KnowledgeHit
 from domain.line_bot.errors import ReplyFailed
-from domain.line_bot.use_cases.reply_to_mention import FIXED_REPLY_TEXT, ReplyToMention
+from domain.line_bot.use_cases.reply_to_mention import NOT_FOUND_TEXT, ReplyToMention
 from main import build_http_middleware
 from presentation.http.line_webhook import register_line_webhook_route
 from presentation.http.paths import LINE_WEBHOOK_PATH
@@ -27,13 +28,22 @@ class _FakeReplier:
             raise ReplyFailed
 
 
+class _FakeFinder:
+    def __init__(self) -> None:
+        self.keywords: list[str] = []
+
+    def find(self, keyword: str, limit: int) -> list[KnowledgeHit]:
+        self.keywords.append(keyword)
+        return []
+
+
 def _sign(body: bytes, secret: bytes = _SECRET) -> str:
     return base64.b64encode(hmac.new(secret, body, hashlib.sha256).digest()).decode()
 
 
-def _client(replier: _FakeReplier) -> TestClient:
+def _client(replier: _FakeReplier, finder: _FakeFinder | None = None) -> TestClient:
     server = FastMCP("test")
-    register_line_webhook_route(server, _SECRET, ReplyToMention(replier))
+    register_line_webhook_route(server, _SECRET, ReplyToMention(replier, finder or _FakeFinder()))
     settings = Settings(_env_file=None)
     app = server.http_app(
         path=settings.mcp_path,
@@ -52,18 +62,35 @@ def _text_event(token: str, mention_self: bool | None) -> dict:
     return {"type": "message", "replyToken": token, "message": message}
 
 
-def _post(replier: _FakeReplier, events: list[dict], signature: str | None = ""):
+def _post(
+    replier: _FakeReplier,
+    events: list[dict],
+    signature: str | None = "",
+    finder: _FakeFinder | None = None,
+):
     body = json.dumps({"destination": "U1", "events": events}).encode()
     headers = {"X-Line-Signature": _sign(body) if signature == "" else signature or ""}
-    with _client(replier) as client:
+    with _client(replier, finder) as client:
         return client.post(LINE_WEBHOOK_PATH, content=body, headers=headers)
 
 
-def test_replies_fixed_text_to_mention_of_bot():
+def test_searches_with_text_excluding_mention_and_replies():
     replier = _FakeReplier()
-    response = _post(replier, [_text_event("token-1", True)])
+    finder = _FakeFinder()
+    response = _post(replier, [_text_event("token-1", True)], finder=finder)
     assert response.status_code == 200
-    assert replier.calls == [("token-1", FIXED_REPLY_TEXT)]
+    assert finder.keywords == ["hello"]
+    assert replier.calls == [("token-1", NOT_FOUND_TEXT)]
+
+
+def test_mention_range_is_counted_in_utf16_units():
+    replier = _FakeReplier()
+    finder = _FakeFinder()
+    event = _text_event("t", True)
+    event["message"]["text"] = "😀 @bot 検索"
+    event["message"]["mention"]["mentionees"][0].update(index=3, length=4)
+    _post(replier, [event], finder=finder)
+    assert finder.keywords == ["😀  検索"]
 
 
 def test_ignores_message_without_mention():
