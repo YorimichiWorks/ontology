@@ -13,9 +13,15 @@ class AdkAssistant:
         self.locks = defaultdict(asyncio.Lock)
 
     async def answer(self, user_id: str, text: str) -> str:
+        if text == "リセット":
+            async with self.locks[user_id]:
+                await self.runner.session_service.delete_session(
+                    app_name=self.runner.app_name, user_id=user_id, session_id=user_id
+                )
+            return "会話をリセットしました。"
         events = self.runner.run_async(
             user_id=user_id,
-            session_id=f"line_{user_id}",
+            session_id=user_id,
             new_message=types.Content(role="user", parts=[types.Part(text=text)]),
             run_config=RunConfig(max_llm_calls=6),
         )
