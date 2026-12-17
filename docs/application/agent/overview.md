@@ -48,3 +48,81 @@ LINE のチャネルごとに Webhook URL は一つ。
 - `docker build -t ontology-agent .` でビルドできる。コンテナのポートは 8080。
   環境変数は実行時に渡す。コンテナ内の localhost はホストの backend を指さない。
 - `uv run pytest`、`uv run ruff check .`、`uv run ruff format --check .` で検証する。
+
+## 本番の構成
+
+LINE → Cloud Run（ontology-agent-webhook）→ Agent Runtime（ontology-knowledge）
+→ Gemini と backend MCP の順に呼び出す。既存の backend の Webhook は変更しない。
+`AGENT_ENGINE_NAME` に Runtime の完全なリソース名を設定すると、Webhook は
+実行サービスアカウントの認証情報で Runtime を取得し、`async_query` を呼ぶ。
+未設定時は従来のローカル実行になる。上記のメモリ上の会話履歴はローカルのみ。
+
+### 初回の準備
+
+既存の Terraform が用意する GitHub 連携と東京の Artifact Registry
+（ontology）を使う。以下の追加設定はこのワークフローや既存 Terraform では作成しない。
+
+1. 同じプロジェクトで Vertex AI、Cloud Run、Secret Manager、Artifact Registry
+   の API を有効化する。東京リージョンで利用できる Gemini モデルを選ぶ。
+2. Webhook と Runtime に別々の実行サービスアカウントを作る。
+   Webhook には対象 Runtime の `aiplatform.reasoningEngines.get` と
+   `aiplatform.reasoningEngines.query`、Runtime には Gemini の推論と
+   Sessions・イベント操作の権限（例 `roles/aiplatform.user`）を付与する。
+   カスタム実行 ID の利用に必要なサービスエージェントの設定も
+   [公式手順](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/set-up)で確認する。
+3. Secret Manager に次の値を登録し、対応する実行 ID にだけ各シークレットの
+   `roles/secretmanager.secretAccessor` を付与する。最新版を起動時に読む。
+
+   | ID | シークレット名 | 値 |
+   | --- | --- | --- |
+   | Webhook | agent-line-channel-secret | LINE チャネルシークレット |
+   | Webhook | agent-line-access-token | LINE チャネルアクセストークン |
+   | Webhook | agent-line-allowed-user-ids | 許可する userId のカンマ区切り |
+   | Runtime | agent-mcp-access-token | backend の OAuth アクセストークン |
+
+4. 既存のデプロイ ID は backend の更新権限だけでは不足する。
+   両実行 ID への `roles/iam.serviceAccountUser`、Runtime の一覧・作成・更新・取得と
+   オペレーション参照、Cloud Run の作成・更新・公開用 IAM 設定権限を追加する。
+   公開用の `run.services.setIamPolicy` は `roles/run.developer` に含まれない。
+   可能な範囲で付与先を対象リソースに限定する。
+5. GitHub Actions の既存 Secrets（`GCP_PROJECT_ID`、
+   `GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_DEPLOY_SERVICE_ACCOUNT`）に加え、
+   以下を Repository variables に登録する。
+
+   | 変数 | 値 |
+   | --- | --- |
+   | AGENT_WEBHOOK_SA | Webhook 実行 ID のメールアドレス |
+   | AGENT_RUNTIME_SA | Runtime 実行 ID のメールアドレス |
+   | AGENT_MCP_URL | 信頼できる backend の HTTPS URL（末尾 /mcp） |
+   | AGENT_GEMINI_MODEL | 使用する Gemini モデル ID |
+
+### デプロイと疎通確認
+
+1. main にマージ後、Actions の Deploy agent を main で手動実行する。
+   テスト、イメージの push、Runtime のソースデプロイ、Cloud Run の反映の順で進む。
+   同じリージョンの表示名 ontology-knowledge はこの用途専用とする。
+   一致がなければ作成し、1 件なら更新し、複数なら停止する。
+   Runtime 更新後に Cloud Run が失敗しても Runtime は自動で戻らない。
+   復旧時は修正または revert を main に反映して再実行する。
+2. LINE Developers に Cloud Run の URL 末尾に `/api/v1/line/webhook` を
+   付けて登録する。公開 HTTP 入口では LINE 署名と許可リストを検証する。
+3. 接続確認後、許可ユーザーから検索、続けて「その中の最初の本は？」、
+   「リセット」を送る。別ユーザーと履歴が混ざらないことも確認する。
+   MCP トークン期限切れ時は Secret の新しいバージョンを作り、再デプロイする。
+
+### セッションと長期記憶
+
+- Webhook はチャネルシークレットを鍵に HMAC で LINE userId を仮名化する。
+  チャネルシークレットの変更で以前の会話は引き継げなくなる。
+- [Sessions](https://docs.cloud.google.com/gemini/platform/scale/sessions/manage-with-api)
+  に会話とツール結果が保存される。TTL は作成から24時間で、発言ごとに延長しない。
+  「リセット」は本人のセッションを削除し、次回の質問で作り直す。
+- [Memory Bank](https://docs.cloud.google.com/gemini/platform/scale/memory-bank/use-with-adk)
+  は未使用。導入時は本人の同意を得た回答形式や興味などに絞り、
+  ユーザーごとに検索範囲を制限する。記憶の確認・削除手段を用意し、
+  ノート本文や検索結果の長期保存は避ける。ナレッジは毎回 MCP から検索する。
+- Webhook は最小0台、最大1台で、アクセスが途絶えると0台まで縮退できる。
+  応答後も返信処理を続けるため、起動中は CPU を常時割り当て、停止までの待機時間も課金される。
+  0台からの起動時は応答に時間がかかる。イベント重複判定とユーザーごとの排他はプロセス内のみ。
+  再起動・リビジョン切り替え時の重複や返信消失、40 秒の待機打ち切り後に
+  Runtime 側で処理が続く可能性がある。拡張時は永続キューと共有の重複判定を導入する。

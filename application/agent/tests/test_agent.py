@@ -111,6 +111,9 @@ def test_history() -> None:
             assert await assistant.answer("u", "one") == "1"
             assert await assistant.answer("u", "two") == "3"
             assert await assistant.answer("v", "one") == "1"
+            assert "リセット" in await assistant.answer("u", "リセット")
+            assert await assistant.answer("u", "three") == "1"
+            assert await assistant.answer("v", "two") == "3"
 
     asyncio.run(run())
 
@@ -123,7 +126,8 @@ def test_app_and_read_only_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LINE_CHANNEL_SECRET", "test")
     monkeypatch.setenv("LINE_CHANNEL_ACCESS_TOKEN", "token")
     monkeypatch.setenv("LINE_ALLOWED_USER_IDS", "u")
-    from main import create_app, root_agent
+    from agents.knowledge.agent import root_agent
+    from main import create_app
 
     names = [
         "search_graph",
@@ -153,3 +157,58 @@ def test_app_and_read_only_tools(monkeypatch: pytest.MonkeyPatch) -> None:
             ).status_code
             == 200
         )
+
+
+def test_remote_assistant(monkeypatch: pytest.MonkeyPatch) -> None:
+    from main import create_assistant
+
+    name = "projects/123/locations/asia-northeast1/reasoningEngines/456"
+    monkeypatch.setenv("AGENT_ENGINE_NAME", name)
+    monkeypatch.setenv("MCP_URL", "https://example.org/mcp")
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+
+    async def run() -> None:
+        with patch("agentplatform.Client") as client:
+            get = client.return_value.agent_engines.get
+            query = AsyncMock(return_value={"answer": "回答"})
+            get.return_value.async_query = query
+            async with create_assistant("secret") as assistant:
+                get.assert_called_once_with(name=name)
+                for user in ["alice", "alice", "bob"]:
+                    assert await assistant.answer(user, "質問") == "回答"
+                ids = [call.kwargs["user_id"] for call in query.await_args_list]
+                assert ids[0] == ids[1] != ids[2]
+                assert ids[0].startswith("line-") and "alice" not in ids[0]
+                query.return_value = {"answer": ""}
+                with pytest.raises(RuntimeError):
+                    await assistant.answer("alice", "質問")
+
+    asyncio.run(run())
+
+
+def test_managed_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    from google.adk.sessions import VertexAiSessionService
+
+    monkeypatch.setenv("RUNTIME_PROJECT", "test")
+    monkeypatch.setenv("RUNTIME_LOCATION", "asia-northeast1")
+    monkeypatch.setenv("GOOGLE_CLOUD_AGENT_ENGINE_ID", "123")
+    monkeypatch.setenv("MCP_URL", "http://localhost/mcp")
+    from runtime import app
+
+    async def run() -> None:
+        sessions = app.assistant.runner.session_service
+        with patch.object(VertexAiSessionService, "create_session") as create:
+            await sessions.create_session(
+                app_name="knowledge", user_id="line-abc", session_id="line-abc"
+            )
+            create.assert_awaited_once_with(
+                app_name="knowledge",
+                user_id="line-abc",
+                session_id="line-abc",
+                ttl="86400s",
+            )
+        with patch.object(app.assistant, "answer", return_value="回答") as answer:
+            assert await app.async_query("line-abc", "質問") == {"answer": "回答"}
+            answer.assert_awaited_once_with("line-abc", "質問")
+
+    asyncio.run(run())

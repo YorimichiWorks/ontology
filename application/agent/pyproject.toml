@@ -9,6 +9,7 @@ dependencies = [
     "line-bot-sdk>=3.17,<4",
     "python-dotenv>=1",
     "cachetools>=5",
+    "google-cloud-aiplatform[agent-engines]>=1.165.1,<2",
 ]
 
 [dependency-groups]

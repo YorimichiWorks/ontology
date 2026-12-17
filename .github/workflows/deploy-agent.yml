@@ -1,0 +1,74 @@
+name: Deploy agent
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-agent
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: application/agent
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      REGION: asia-northeast1
+      RUNTIME_SA: ${{ vars.AGENT_RUNTIME_SA }}
+      WEBHOOK_SA: ${{ vars.AGENT_WEBHOOK_SA }}
+      MCP_URL: ${{ vars.AGENT_MCP_URL }}
+      GEMINI_MODEL: ${{ vars.AGENT_GEMINI_MODEL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.6'
+      - name: Check configuration and test
+        run: |
+          : "${PROJECT_ID:?}" "${RUNTIME_SA:?}" "${WEBHOOK_SA:?}" "${MCP_URL:?}" "${GEMINI_MODEL:?}"
+          test "$RUNTIME_SA" != "$WEBHOOK_SA"
+          uv sync --locked --python 3.12
+          .venv/bin/ruff check .
+          .venv/bin/ruff format --check .
+          .venv/bin/pytest
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Build webhook
+        run: |
+          registry="${REGION}-docker.pkg.dev"
+          image="${registry}/${PROJECT_ID}/ontology/agent-webhook:${GITHUB_SHA}"
+          gcloud auth configure-docker "$registry" --quiet
+          docker build -t "$image" .
+          docker push "$image"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+          echo "IMAGE=$digest" >> "$GITHUB_ENV"
+      - name: Deploy Agent Runtime
+        id: runtime
+        run: |
+          uv export --locked --no-dev --no-hashes --no-emit-project -o src/requirements.txt >/dev/null
+          cd src
+          ../.venv/bin/python ../deploy.py
+      - name: Deploy LINE webhook
+        env:
+          ENGINE: ${{ steps.runtime.outputs.name }}
+        run: |
+          gcloud run deploy ontology-agent-webhook \
+            --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
+            --service-account "$WEBHOOK_SA" --allow-unauthenticated \
+            --min 0 --max 1 --no-cpu-throttling \
+            --set-env-vars "AGENT_ENGINE_NAME=${ENGINE:?}" \
+            --set-secrets "LINE_CHANNEL_SECRET=agent-line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=agent-line-access-token:latest,LINE_ALLOWED_USER_IDS=agent-line-allowed-user-ids:latest" \
+            --quiet
