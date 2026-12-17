@@ -4,13 +4,14 @@
 
 ## 対象
 
-`application/backend`、`application/frontend`、`infra` を扱う。
+`application/agent`、`application/backend`、`application/frontend`、`infra` を扱う。
 
 ## 目次
 
 | 内容 | 参照先 |
 | --- | --- |
 | 手動の ZAP 受動分析 | [security-zap.md](security/security-zap.md) |
+| LINE エージェントの設定と起動 | [overview.md](application/agent/overview.md) |
 | backend の全体像 | [overview.md](application/backend/overview.md) |
 | backend のデータモデル、入力の上限 | [data-model.md](application/backend/data-model.md) |
 | backend の検索 | [search.md](application/backend/search.md) |

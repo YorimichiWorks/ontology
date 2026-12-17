@@ -1,11 +1,12 @@
 # ontology
 
-オントロジー関連アプリケーションのプロジェクトです。バックエンド（Python）とフロントエンド（TypeScript / React）があります。
+オントロジー関連アプリケーションのプロジェクトです。バックエンド、LINE エージェント（Python）、フロントエンド（TypeScript / React）があります。
 
 ## ディレクトリ構成
 
 ```
 application/
+├── agent/                   # Google ADK + LINE（docs/application/agent/overview.md）
 ├── frontend/                # React SPA（構成は docs/application/frontend/overview.md）
 │   ├── mise.toml
 │   ├── src/                 # app / features / api / auth / config / shared
