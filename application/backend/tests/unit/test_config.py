@@ -68,5 +68,11 @@ def test_line_requires_both_secret_and_token():
 def test_line_is_enabled_when_fully_configured():
     from core.container import build_reply_to_mention
 
-    settings = Settings(_env_file=None, line_channel_secret="s", line_channel_access_token="t")
+    settings = Settings(
+        _env_file=None,
+        line_channel_secret="s",
+        line_channel_access_token="t",
+        neo4j_uri="neo4j://localhost:7687",
+        neo4j_password="p",
+    )
     assert build_reply_to_mention(settings) is not None
