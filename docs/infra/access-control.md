@@ -19,7 +19,7 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | サービスアカウント | 使う主体 | 対象 | ロール |
 | --- | --- | --- | --- |
 | `ontology-backend` | Cloud Run | Firestore の `ontology-auth` | `datastore.user` |
-| | | backend が使う4つのシークレット | `secretmanager.secretAccessor` |
+| | | backend が使う6つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクトの Document AI | `documentai.apiUser` |
 | | | 認識結果の JSON 用バケット | `storage.objectCreator` |
 | `ontology-frontend` | Cloud Run | なし | なし(GCP の API を呼ばない) |
@@ -67,6 +67,8 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | `ontology-auth-signing-key` | 署名鍵 | backend |
 | `ontology-auth-storage-key` | 保存データの暗号鍵 | backend |
 | `ontology-neo4j-password` | Neo4j のパスワード | backend、バックアップ、復元 |
+| `ontology-line-channel-secret` | LINE のチャネルシークレット | backend |
+| `ontology-line-channel-access-token` | LINE のチャネルアクセストークン | backend |
 
 - 値は Terraform の外で登録し、state に残さない。
 - Cloud Run は `latest` の版を参照する。値を更新したら、新しいリビジョンを
