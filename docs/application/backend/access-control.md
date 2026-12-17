@@ -43,7 +43,7 @@
 | `POST /api/v1/transcriptions` | 6 MiB | `TRANSCRIPTION_MAX_BODY_BYTES` |
 | `POST /api/v1/transcripts/format` | 16 MiB | `TRANSCRIPT_FORMAT_MAX_BODY_BYTES` |
 | `/api/v1/notes/`、`/api/v1/sources/` 以下の更新 | 256 KiB | `KNOWLEDGE_MAX_BODY_BYTES` |
-| それ以外(OAuth など) | 64 KiB | `HTTP_MAX_BODY_BYTES` |
+| それ以外(OAuth、LINE の Webhook など) | 64 KiB | `HTTP_MAX_BODY_BYTES` |
 
 超える場合は 413 を返す。MCP は長い文字列を受け取るため大きくしている。
 小さくしすぎると、[入力の上限](data-model.md#入力の上限)内のリクエストも拒否される。
@@ -65,6 +65,11 @@ ID トークンで認証する([transcription.md](transcription.md))。
   文字起こしと検査の REST は、どちらの場合も 401 を返す。
   ノート・資料・タグの REST([knowledge-rest.md](knowledge-rest.md))は、`/me` と同じく 403 と 401 を区別する。
 - CORS は `GET`、`POST`、`PATCH`、`DELETE` を許可する。
+
+## LINE の Webhook
+
+`POST /api/v1/line/webhook` は、Google の ID トークンではなく、LINE の署名で認証する
+([line-webhook.md](line-webhook.md))。
 
 ## 設定手順
 

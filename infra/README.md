@@ -128,6 +128,32 @@ read -rs VALUE && printf '%s' "$VALUE" |
 データの投入は、リポジトリの `README.md` を参照する。
 既存の環境に追加する場合は、シークレットの登録と `terraform apply` を済ませてからデプロイする。
 
+## LINE の Webhook の設定
+
+LINE の Developers コンソールで作成済みの Messaging API のチャネルを使う。
+仕様は [line-webhook.md](../docs/application/backend/line-webhook.md) を参照する。
+
+1. 次のシークレットを登録する。`terraform apply` で作成された後に登録する。
+
+```bash
+# チャネルシークレット(入力は表示されない)
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add ontology-line-channel-secret --data-file=-
+
+# チャネルアクセストークン(長期)
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add ontology-line-channel-access-token --data-file=-
+```
+
+2. 新しいリビジョンをデプロイする。Cloud Run は `latest` の版を参照するため、
+   値の登録前にデプロイすると起動に失敗する。既存の環境では、`terraform apply`
+   とシークレットの登録を済ませてからデプロイする。
+3. Developers コンソールの Messaging API 設定で、Webhook URL に
+   `<backend の URL>/api/v1/line/webhook` を設定し、「Webhookの利用」を有効にする。
+   「検証」で成功することを確認する。
+4. 応答メッセージとあいさつメッセージの自動応答は無効にする(LINE 公式アカウントの設定)。
+5. ボットをグループに招待し、メンションして返信を確認する。
+
 ## Neo4j のバックアップと復元
 
 | ワークフロー | 実行 | 内容 |
