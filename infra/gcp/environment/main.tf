@@ -14,6 +14,7 @@ locals {
     "iamcredentials.googleapis.com",
     "sts.googleapis.com",
     "storage.googleapis.com",
+    "cloudtasks.googleapis.com",
     "documentai.googleapis.com",
     # agent の Agent Runtime と Gemini。
     "aiplatform.googleapis.com",

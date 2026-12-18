@@ -61,8 +61,10 @@ jobs:
         env:
           ENGINE: ${{ steps.runtime.outputs.name }}
         run: |
+          url=$(gcloud run services describe ontology-agent --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')
+          queue="projects/${PROJECT_ID}/locations/${REGION}/queues/ontology-line"
           gcloud run services update ontology-agent \
             --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
-            --set-env-vars "AGENT_ENGINE_NAME=${ENGINE:?}" \
+            --set-env-vars "AGENT_ENGINE_NAME=${ENGINE:?},LINE_QUEUE=${queue},LINE_WORKER_URL=${url:?},LINE_BUCKET=${PROJECT_ID}-ontology-line-delivery" \
             --set-secrets "LINE_CHANNEL_SECRET=agent-line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=agent-line-access-token:latest,LINE_ALLOWED_USER_IDS=agent-line-allowed-user-ids:latest,LINE_ALLOWED_GROUP_IDS=agent-line-allowed-group-ids:latest" \
             --quiet

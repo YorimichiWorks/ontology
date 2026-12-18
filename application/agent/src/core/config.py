@@ -44,6 +44,10 @@ class Settings(BaseSettings):
 
     # 設定すると Webhook は Agent Runtime を呼ぶ。
     agent_engine_name: str | None = None
+    line_queue: str | None = None
+    line_worker_url: str | None = None
+    line_bucket: str | None = None
+    k_service: str | None = None
     runtime_project: str | None = None
     runtime_location: str | None = None
     google_cloud_agent_engine_id: str | None = None

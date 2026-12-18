@@ -11,6 +11,8 @@ dependencies = [
     "pydantic-settings>=2",
     "cachetools>=5",
     "google-cloud-aiplatform[agent-engines]>=1.165.1,<2",
+    "google-cloud-tasks>=2.26.0",
+    "google-cloud-storage>=3.18.2",
 ]
 
 [dependency-groups]

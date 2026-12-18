@@ -2,12 +2,15 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from google.cloud import storage
 
 from core.config import get_settings
 from domain.chat.ports.assistant import Assistant
 from domain.chat.use_cases.reply import Reply
 from infrastructure.line_messenger import LineMessenger
+from infrastructure.line_tasks import LineTasks
 from presentation.webhook import webhook
+from presentation.worker import worker
 
 
 @asynccontextmanager
@@ -54,9 +57,17 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with create_assistant(secret) as assistant:
-            app.include_router(
-                webhook(secret, allowed, Reply(assistant, messenger), groups)
-            )
+            reply = Reply(assistant, messenger)
+            queue = None
+            if settings.k_service or settings.line_queue:
+                queue = LineTasks(
+                    settings.require("line_queue"),
+                    settings.require("line_worker_url"),
+                    secret,
+                )
+                bucket = storage.Client().bucket(settings.require("line_bucket"))
+                app.include_router(worker(secret, bucket, reply))
+            app.include_router(webhook(secret, allowed, reply, groups, queue))
             yield
 
     return FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

@@ -1,11 +1,15 @@
 import asyncio
 import base64
+import hashlib
 import hmac
 import json
+from time import time
 
 from cachetools import TTLCache
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from google.api_core.exceptions import GoogleAPIError
 
+from domain.chat.ports.delivery import Job, Queue
 from domain.chat.use_cases.reply import Reply
 
 
@@ -49,7 +53,11 @@ def group_question(message: dict) -> str:
 
 
 def webhook(
-    secret: str, allowed: set[str], reply: Reply, groups: set[str] | None = None
+    secret: str,
+    allowed: set[str],
+    reply: Reply,
+    groups: set[str] | None = None,
+    queue: Queue | None = None,
 ) -> APIRouter:
     router = APIRouter()
     seen = TTLCache(maxsize=10000, ttl=86400)
@@ -59,6 +67,7 @@ def webhook(
 
     @router.post("/api/v1/line/webhook")
     async def receive(request: Request, tasks: BackgroundTasks) -> dict:
+        deadline = time() + 55
         body = bytearray()
         async for chunk in request.stream():
             if len(body) + len(chunk) > 1024 * 1024:
@@ -75,6 +84,7 @@ def webhook(
             raise HTTPException(400) from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("events"), list):
             raise HTTPException(400)
+        jobs = {}
         messages = []
         for event in payload["events"]:
             if (
@@ -109,8 +119,23 @@ def webhook(
                 user = f"group_{group}_{user}"
             elif source.get("type") != "user":
                 continue
+            if queue is not None:
+                digest = hashlib.sha256(key.encode()).hexdigest()
+                end = deadline
+                timestamp = event.get("timestamp")
+                if isinstance(timestamp, int) and event.get("deliveryContext", {}).get(
+                    "isRedelivery"
+                ):
+                    end = min(end, timestamp / 1000 + 1200)
+                jobs.setdefault(digest, Job(digest, user, text.strip(), token, end))
+                continue
             seen[key] = True
             messages.append((user, text.strip(), token))
+        if queue is not None:
+            try:
+                await asyncio.gather(*(queue.enqueue(job) for job in jobs.values()))
+            except (GoogleAPIError, TimeoutError):
+                raise HTTPException(503) from None
         if messages:
             tasks.add_task(process, messages)
         return {}
