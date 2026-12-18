@@ -2,7 +2,7 @@ import asyncio
 import base64
 import hmac
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -85,22 +85,49 @@ def test_line_limit() -> None:
         assert request.messages[0].text == "😀" * 2499 + "…"
 
 
-def test_remote_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_static_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MCP_URL", "https://example.org/mcp")
-    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
-    with pytest.raises(RuntimeError):
-        mcp_connection()
-    monkeypatch.setenv("MCP_ACCESS_TOKEN", "  ")
-    get_settings.cache_clear()
-    with pytest.raises(RuntimeError):
-        mcp_connection()
     monkeypatch.setenv("MCP_ACCESS_TOKEN", "abc")
-    get_settings.cache_clear()
-    assert mcp_connection()[1] == {"Authorization": "Bearer abc"}
+    assert mcp_connection()[1]() == {"Authorization": "Bearer abc"}
     monkeypatch.setenv("MCP_URL", "http://example.org/mcp")
     get_settings.cache_clear()
     with pytest.raises(ValueError):
         mcp_connection()
+
+
+def test_local_without_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_URL", "http://127.0.0.1:8000/mcp")
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    assert mcp_connection()[1]() == {}
+
+
+@pytest.mark.parametrize("token", [None, "  "])
+def test_remote_uses_id_token(
+    monkeypatch: pytest.MonkeyPatch, token: str | None
+) -> None:
+    monkeypatch.setenv("MCP_URL", "https://example.org/mcp")
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    if token:
+        monkeypatch.setenv("MCP_ACCESS_TOKEN", token)
+    credentials = MagicMock(valid=False, token=None)
+
+    def refresh(request) -> None:
+        credentials.token = f"token-{credentials.refresh.call_count}"
+        credentials.valid = True
+
+    credentials.refresh.side_effect = refresh
+    with patch(
+        "google.oauth2.id_token.fetch_id_token_credentials",
+        return_value=credentials,
+    ) as fetch:
+        _, headers = mcp_connection()
+        fetch.assert_not_called()
+        assert headers() == {"Authorization": "Bearer token-1"}
+        assert headers() == {"Authorization": "Bearer token-1"}
+        credentials.valid = False
+        assert headers() == {"Authorization": "Bearer token-2"}
+    fetch.assert_called_once()
+    assert fetch.call_args.args == ("https://example.org",)
 
 
 class FakeModel(BaseLlm):
@@ -157,7 +184,8 @@ def test_app_and_read_only_tools(monkeypatch: pytest.MonkeyPatch) -> None:
                 for name in names
             ]
         )
-        tools = asyncio.run(root_agent.tools[0].get_tools())
+        context = MagicMock()
+        tools = asyncio.run(root_agent.tools[0].get_tools(context))
         assert [tool.name for tool in tools] == names[:4]
     with TestClient(create_app()) as client:
         body = b'{"events":[]}'

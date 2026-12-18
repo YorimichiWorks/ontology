@@ -9,6 +9,20 @@
   許可する。既定は ChatGPT のリダイレクト先である。
 - OAuth の登録情報とトークンは、暗号化して Firestore に保存する。
 
+## サービスアカウントからの MCP 呼び出し
+
+agent はブラウザで OAuth できないため、Google の ID トークンでも `/mcp` を呼べる。
+
+- `AUTH_SERVICE_ACCOUNT_EMAILS`(JSON の配列)にあるサービスアカウントだけを通す。
+  未設定なら OAuth だけを受け付ける。本番は Terraform が agent の
+  `ontology-agent-runtime` を指定する。
+- `aud` が `AUTH_BASE_URL` と一致することを検証する。署名、有効期限、`iss` は
+  `google-auth` が確認し、`email_verified` が `true` であることも確認する。
+- 使えるツールは `search_graph`、`list_tags`、`list_notes`、`list_sources` だけである。
+  `AUTH_ALLOWED_EMAILS` にも含まれる場合も、読み取りに限る。
+- ID トークンは REST では使えない。REST は `aud` に frontend の
+  クライアント ID を要求する。
+
 ## 起動の条件
 
 | `GOOGLE_CLIENT_ID` | `HOST` | 結果 |

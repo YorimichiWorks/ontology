@@ -41,6 +41,8 @@ class Settings(BaseSettings):
         "https://chatgpt.com/connector/oauth/*",
         "https://chatgpt.com/connector_platform_oauth_redirect",
     ]
+    # MCP を読み取り専用で呼べるサービスアカウント(agent)。ID トークンで認証する
+    auth_service_account_emails: list[str] = []
     auth_rate_limit_per_minute: PositiveInt = 20
     auth_register_limit_per_minute: PositiveInt = 30  # 全接続元の合計
     auth_signing_key: SecretStr | None = None

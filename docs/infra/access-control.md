@@ -30,7 +30,7 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
 | | | `ontology-backend`、`ontology-frontend` サービスアカウント | `iam.serviceAccountUser` |
 | `ontology-agent` | Cloud Run | agent の LINE の3つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクトの Agent Runtime | `ontologyAgentCaller`(取得と呼び出しだけ) |
-| `ontology-agent-runtime` | Agent Runtime | agent の残りの3つのシークレット | `secretmanager.secretAccessor` |
+| `ontology-agent-runtime` | Agent Runtime | agent の残りの2つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクト | `aiplatform.user`、`aiplatform.sessionUser` |
 | `ontology-deploy` | `Deploy agent` | プロジェクト | `aiplatform.user` |
 | | | Cloud Run の `ontology-agent` | `run.developer` |
@@ -49,6 +49,10 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
   読み出したり消したりできない。
 
 ## GitHub Actions の認証
+
+`ontology-agent-runtime` は、ID トークンで backend の MCP を読み取り専用で呼ぶ
+([backend の認証](../application/backend/access-control.md#サービスアカウントからの-mcp-呼び出し))。
+backend は公開されているため、呼び出しに IAM ロールは付けない。
 
 サービスアカウントの鍵は発行せず、Workload Identity 連携を使う。
 
@@ -81,7 +85,6 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
 | `agent-line-channel-secret` | agent 用の LINE のチャネルシークレット | agent |
 | `agent-line-access-token` | agent 用の LINE のチャネルアクセストークン | agent |
 | `agent-line-allowed-user-ids` | 許可する LINE の userId | agent |
-| `agent-mcp-access-token` | backend の OAuth アクセストークン | Agent Runtime |
 | `agent-mcp-url` | backend の MCP の URL(Terraform が登録) | Agent Runtime |
 | `agent-gemini-config` | Gemini の設定(Terraform が登録) | Agent Runtime |
 

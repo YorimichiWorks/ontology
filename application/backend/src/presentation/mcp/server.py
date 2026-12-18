@@ -113,6 +113,7 @@ def create_mcp_server(
     container: Container,
     auth: AuthProvider | None = None,
     allowed_emails: list[str] | None = None,
+    service_account_emails: list[str] | None = None,
 ) -> FastMCP:
     descriptions_path = Path(__file__).with_name("tool_descriptions.yaml")
     descriptions = yaml.safe_load(descriptions_path.read_text(encoding="utf-8"))
@@ -120,7 +121,8 @@ def create_mcp_server(
     # 認可の拒否も記録するため、ログの記録を認可より外側に置く。
     middleware = [ToolLoggingMiddleware()]
     if auth is not None:
-        middleware.append(AuthMiddleware(auth=allow_emails(allowed_emails or [])))
+        check = allow_emails(allowed_emails or [], service_account_emails or [])
+        middleware.append(AuthMiddleware(auth=check))
     # 想定外の例外の内容は返さない。ToolError のメッセージはそのまま返る。
     mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware, mask_error_details=True)
 

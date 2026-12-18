@@ -33,7 +33,7 @@ class LocatedGemini(Gemini):
 
 def create_agent() -> Agent:
     gemini = get_settings().gemini_config
-    url, headers = mcp_connection()
+    url, header_provider = mcp_connection()
     planner = None
     if gemini.thinking_level:
         thinking = types.ThinkingConfig(thinking_level=gemini.thinking_level)
@@ -52,9 +52,8 @@ def create_agent() -> Agent:
         planner=planner,
         tools=[
             McpToolset(
-                connection_params=StreamableHTTPConnectionParams(
-                    url=url, headers=headers
-                ),
+                connection_params=StreamableHTTPConnectionParams(url=url),
+                header_provider=header_provider,
                 tool_filter=["search_graph", "list_tags", "list_notes", "list_sources"],
             )
         ],

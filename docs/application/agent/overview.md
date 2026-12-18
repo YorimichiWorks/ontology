@@ -62,12 +62,15 @@ LINE のチャネルごとに Webhook URL は一つ。
 
 ## 認証と運用
 
-- MCP は Streamable HTTP で接続する。リモートでは `MCP_URL` に HTTPS URL、
-  `MCP_ACCESS_TOKEN` に [backend の OAuth](../backend/access-control.md) が
-  発行した有効なアクセストークンを設定する。期限切れ時は差し替えて再起動する。
-  Google のサービスアカウントの ID トークンによる接続や自動更新は未対応。
+- MCP は Streamable HTTP で接続する。リモートでは `MCP_URL` に HTTPS URL を設定する。
+  認証には、実行中のサービスアカウントの ID トークン(`aud` は `MCP_URL` のオリジン)を
+  使い、期限が近づくと自動で取り直す。backend は
+  [許可したサービスアカウント](../backend/access-control.md#サービスアカウントからの-mcp-呼び出し)
+  だけを受け付ける。
+- `MCP_ACCESS_TOKEN` を設定すると、ID トークンの代わりにその値を使う。
+  手元の agent から、OAuth で発行したトークンで接続する場合に使う。
 - ADK に公開するツールは search_graph、list_tags、list_notes、list_sources のみ。
-  この制限はクライアント側に適用される。トークン自体は秘密として管理する。
+  サービスアカウントでの接続では、backend も読み取りのツールだけを許可する。
 - 署名不正は 401。グループ、許可外、テキスト以外、重複イベントは処理せず 200。
   受信後に FastAPI のバックグラウンド処理で回答を生成し、40 秒で打ち切る。
   生成失敗時は再試行を促す。LINE への送信失敗時の自動再送は行わない。
@@ -108,7 +111,6 @@ GitHub Actions は backend と共通の Secrets（`GCP_PROJECT_ID`、
    許可リストを検証する。
 3. 接続確認後、許可ユーザーから検索、続けて「その中の最初の本は？」、
    「リセット」を送る。別ユーザーと履歴が混ざらないことも確認する。
-   MCP トークン期限切れ時は Secret の新しいバージョンを作り、再デプロイする。
    Gemini の設定を変えた場合は、`terraform apply` の後に再デプロイする。
 
 ### セッションと長期記憶

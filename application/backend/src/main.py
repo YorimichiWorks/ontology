@@ -80,6 +80,7 @@ def main() -> None:
         container,
         auth=auth,
         allowed_emails=settings.auth_allowed_emails,
+        service_account_emails=settings.auth_service_account_emails,
     )
     # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
     authenticator = build_id_token_authenticator(settings)
