@@ -123,7 +123,7 @@ resource "google_cloud_run_v2_service" "webhook" {
   template {
     service_account = google_service_account.webhook.email
 
-    # 会話の重複判定と排他はプロセス内のため、1台に限る。
+    # 会話の排他はプロセス内のため、1台に限る。
     scaling {
       min_instance_count = 0
       max_instance_count = 1
@@ -137,7 +137,7 @@ resource "google_cloud_run_v2_service" "webhook" {
           cpu    = "1"
           memory = "512Mi"
         }
-        # 応答を返した後に返信を処理するため、CPU を常に割り当てる。
+        # 旧リビジョンへのロールバック時もバックグラウンド処理を維持する。
         cpu_idle          = false
         startup_cpu_boost = true
       }

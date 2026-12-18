@@ -7,6 +7,9 @@ from linebot.v3.messaging import (
     ReplyMessageRequest,
     TextMessage,
 )
+from linebot.v3.messaging.exceptions import ApiException
+
+from domain.chat.ports.messenger import ReplyRejected
 
 
 class LineMessenger:
@@ -14,7 +17,12 @@ class LineMessenger:
         self.config = Configuration(access_token=access_token)
 
     async def reply(self, token: str, text: str) -> None:
-        await asyncio.to_thread(self._send, token, text)
+        try:
+            await asyncio.to_thread(self._send, token, text)
+        except ApiException as exc:
+            if exc.status in (400, 401, 403, 404, 413):
+                raise ReplyRejected from None
+            raise
 
     def _send(self, token: str, text: str) -> None:
         # LINE の上限は UTF-16 で 5000 単位。
