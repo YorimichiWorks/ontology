@@ -46,10 +46,14 @@ export function loadSession(storage: Storage = sessionStorage): AuthSession | nu
   }
   try {
     const session = JSON.parse(raw) as AuthSession
-    return isExpired(session) ? null : session
+    if (Number.isFinite(session?.expiresAt) && !isExpired(session)) {
+      return session
+    }
   } catch {
-    return null
+    // 読み取れない保存データも期限切れと同様に破棄する。
   }
+  clearSession(storage)
+  return null
 }
 
 export function saveSession(session: AuthSession, storage: Storage = sessionStorage): void {
