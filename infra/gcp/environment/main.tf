@@ -15,6 +15,8 @@ locals {
     "sts.googleapis.com",
     "storage.googleapis.com",
     "documentai.googleapis.com",
+    # agent の Agent Runtime と Gemini。
+    "aiplatform.googleapis.com",
     # frontend の Google Drive への保存(ブラウザから呼ぶ)。
     "drive.googleapis.com",
     "picker.googleapis.com",
@@ -189,6 +191,18 @@ module "deploy" {
   artifact_repository_id       = google_artifact_registry_repository.app.repository_id
   cloud_run_service_name       = module.backend.name
   runtime_service_account_name = google_service_account.backend.name
+
+  depends_on = [google_project_service.required]
+}
+
+module "agent" {
+  source = "../modules/agent"
+
+  project_id                   = var.project_id
+  region                       = var.region
+  deploy_service_account_email = module.deploy.service_account_email
+  mcp_url                      = "${local.backend_url}/mcp"
+  gemini_config                = var.agent_gemini_config
 
   depends_on = [google_project_service.required]
 }

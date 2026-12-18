@@ -175,3 +175,39 @@ variable "frontend_service" {
     error_message = "timeout_seconds は1〜3600の整数を指定してください。"
   }
 }
+
+variable "agent_gemini_config" {
+  description = "agent の Gemini の設定。thinking_level は Gemini 3 以降のモデルで指定する"
+  type = object({
+    model          = optional(string, "gemini-2.5-flash")
+    location       = optional(string)
+    temperature    = optional(number)
+    thinking_level = optional(string)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = (
+      var.agent_gemini_config.temperature == null ? true :
+      var.agent_gemini_config.temperature >= 0 && var.agent_gemini_config.temperature <= 2
+    )
+    error_message = "temperature は0〜2で指定してください。"
+  }
+
+  validation {
+    condition = (
+      var.agent_gemini_config.thinking_level == null ? true :
+      contains(["minimal", "low", "medium", "high"], var.agent_gemini_config.thinking_level)
+    )
+    error_message = "thinking_level は minimal、low、medium、high のいずれかです。"
+  }
+
+  validation {
+    condition = (
+      var.agent_gemini_config.location == null ? true :
+      can(regex("^[a-z0-9-]+$", var.agent_gemini_config.location))
+    )
+    error_message = "location は global や us-central1 の形式で指定してください。"
+  }
+}

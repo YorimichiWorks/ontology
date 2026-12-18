@@ -12,6 +12,8 @@ MCP クライアントは Google の ID トークンを付けないため、IAM 
 frontend も同じ設定にする。ブラウザが画面を直接取得するため IAM 認証は使えない。
 配信するのは公開済みのビルド成果物だけで、秘密情報は持たない。
 
+agent の `ontology-agent` も公開する。LINE の署名と許可リストをアプリで検証する。
+
 ## サービスアカウントと権限
 
 用途ごとに分け、権限は対象のリソースに限って与える。
@@ -26,6 +28,13 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | `ontology-deploy` | `Deploy backend`、`Deploy frontend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
 | | | Cloud Run の `ontology-backend`、`ontology-frontend` | `run.developer` |
 | | | `ontology-backend`、`ontology-frontend` サービスアカウント | `iam.serviceAccountUser` |
+| `ontology-agent` | Cloud Run | agent の LINE の3つのシークレット | `secretmanager.secretAccessor` |
+| | | プロジェクトの Agent Runtime | `ontologyAgentCaller`(取得と呼び出しだけ) |
+| `ontology-agent-runtime` | Agent Runtime | agent の残りの3つのシークレット | `secretmanager.secretAccessor` |
+| | | プロジェクト | `aiplatform.user`、`aiplatform.sessionUser` |
+| `ontology-deploy` | `Deploy agent` | プロジェクト | `aiplatform.user` |
+| | | Cloud Run の `ontology-agent` | `run.developer` |
+| | | agent の2つのサービスアカウント | `iam.serviceAccountUser` |
 | `ontology-backup` | `Backup Neo4j` | バックアップ用バケット | `storage.objectCreator` |
 | | | Neo4j のパスワード | `secretmanager.secretAccessor` |
 | `ontology-restore` | `Restore Neo4j` | バックアップ用バケット | `storage.objectCreator`、`storage.objectViewer` |
@@ -69,8 +78,14 @@ frontend も同じ設定にする。ブラウザが画面を直接取得する�
 | `ontology-neo4j-password` | Neo4j のパスワード | backend、バックアップ、復元 |
 | `ontology-line-channel-secret` | LINE のチャネルシークレット | backend |
 | `ontology-line-channel-access-token` | LINE のチャネルアクセストークン | backend |
+| `agent-line-channel-secret` | agent 用の LINE のチャネルシークレット | agent |
+| `agent-line-access-token` | agent 用の LINE のチャネルアクセストークン | agent |
+| `agent-line-allowed-user-ids` | 許可する LINE の userId | agent |
+| `agent-mcp-access-token` | backend の OAuth アクセストークン | Agent Runtime |
+| `agent-mcp-url` | backend の MCP の URL(Terraform が登録) | Agent Runtime |
+| `agent-gemini-config` | Gemini の設定(Terraform が登録) | Agent Runtime |
 
-- 値は Terraform の外で登録し、state に残さない。
+- 機密値は Terraform の外で登録し、state に残さない。
 - Cloud Run は `latest` の版を参照する。値を更新したら、新しいリビジョンを
   デプロイする。
 - `NEO4J_URI` は秘密情報として扱う範囲が場所で異なる。Cloud Run では
