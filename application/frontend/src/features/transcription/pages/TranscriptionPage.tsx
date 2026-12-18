@@ -1,5 +1,5 @@
 import { Download, Play, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useContext, useState } from 'react'
 import { useApiClient } from '@/api'
 import { PageHeader } from '@/shared/ui'
 import { Button } from '@/shared/ui/button'
@@ -7,14 +7,15 @@ import { ImageDropzone } from '../components/ImageDropzone'
 import { ImageList } from '../components/ImageList'
 import { useTranscription } from '../hooks/use-transcription'
 import { estimateCost } from '../lib/estimate-cost'
-import { createIndexedDbResultStore } from '../lib/result-store'
+import { TranscriptionPersistenceContext } from '../lib/persistence-context'
 import type { TranscriptFormat } from '../types'
 
 const MAX_SHOWN_REJECTIONS = 10
 
 export function TranscriptionPage() {
   const client = useApiClient()
-  const store = useMemo(() => createIndexedDbResultStore(), [])
+  const persistence = useContext(TranscriptionPersistenceContext)
+  const store = persistence?.resultStore ?? null
   const t = useTranscription({ client, store })
   const [format, setFormat] = useState<TranscriptFormat>('text')
   const total = t.items.length
@@ -53,6 +54,38 @@ export function TranscriptionPage() {
         description="本のスクリーンショットを文字起こしし、ページ順に連結したテキストとして保存します。"
       />
 
+      <section className="space-y-2 text-sm" aria-label="ブラウザ保存">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={!!store}
+            disabled={
+              t.running || t.restoring || !persistence || (!store && !globalThis.crypto?.subtle)
+            }
+            onChange={(event) => persistence?.setPersistence(event.target.checked)}
+          />
+          文字起こし結果をこのブラウザに一時保存する
+        </label>
+        <p className="text-muted-foreground">
+          保存は最長1時間です。オフにするかログアウトすると削除します。共用端末ではオフのままご利用ください。オフでもサーバーには認識結果と整形済み本文が保存されます。
+        </p>
+        {store && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={t.running || t.restoring}
+            onClick={() => void t.clearStored()}
+          >
+            <Trash2 /> ブラウザに保存した結果を削除
+          </Button>
+        )}
+        {persistence?.cleanupFailed && (
+          <p role="alert">
+            保存結果を削除できませんでした。古いタブを閉じ、必要に応じてサイトデータを削除してください。
+          </p>
+        )}
+      </section>
       <ImageDropzone onFiles={(files) => void t.addFiles(files)} />
 
       {t.rejected.length > 0 && (
@@ -73,6 +106,7 @@ export function TranscriptionPage() {
         </div>
       )}
 
+      {t.restoring && <p role="status">保存済みの結果を確認しています。</p>}
       {t.running && (
         <p role="status" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
           処理中はタブやブラウザを閉じないでください。閉じると、処理中の分が失われます。
@@ -80,7 +114,7 @@ export function TranscriptionPage() {
       )}
       {t.storageFailed && (
         <p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">
-          ブラウザへの保存に失敗しました。このまま続けられますが、リロードすると結果が失われます。
+          ブラウザへの保存、復元、または削除に失敗しました。必要に応じてサイトデータを削除してください。
         </p>
       )}
 
@@ -97,7 +131,11 @@ export function TranscriptionPage() {
                   <Square /> 中止
                 </Button>
               ) : (
-                <Button type="button" disabled={t.counts.waiting === 0} onClick={onStart}>
+                <Button
+                  type="button"
+                  disabled={t.restoring || t.counts.waiting === 0}
+                  onClick={onStart}
+                >
                   <Play /> 文字起こしを開始
                 </Button>
               )}
@@ -148,19 +186,10 @@ export function TranscriptionPage() {
               type="button"
               variant="ghost"
               size="sm"
-              disabled={t.running}
+              disabled={t.running || t.restoring}
               onClick={t.clearList}
             >
               <Trash2 /> 一覧をクリア
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={t.running}
-              onClick={() => void t.clearStored()}
-            >
-              <Trash2 /> ブラウザに保存した結果を削除
             </Button>
           </div>
         </section>

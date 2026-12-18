@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { ApiError } from '@/api'
 import { useTranscription } from '@/features/transcription/hooks/use-transcription'
-import { fileId } from '@/features/transcription/lib/accept-files'
+import { contentKey } from '@/features/transcription/lib/accept-files'
 import { deferred, fakeClient, imageFile, memoryStore } from './helpers'
 
 const noWait = { sleep: async () => {} }
@@ -80,7 +80,7 @@ describe('useTranscription', () => {
 
   it('保存済みの画像は再利用し、未処理の画像だけを送る', async () => {
     const stored = imageFile('p1.png')
-    const store = memoryStore({ [fileId(stored)]: '保存済みの本文' })
+    const store = memoryStore({ [await contentKey(stored)]: '保存済みの本文' })
     const { result, postForm } = setup(echo, store)
 
     await act(() => result.current.addFiles([stored, imageFile('p2.png')]))
@@ -384,7 +384,17 @@ describe('useTranscription', () => {
 
     expect(postForm).toHaveBeenCalledTimes(3)
     expect(
-      await store.getMany(['p0.png', 'p1.png', 'p2.png'].map((n) => fileId(imageFile(n)))),
+      await store.getMany(
+        await Promise.all(['p0.png', 'p1.png', 'p2.png'].map((n) => contentKey(imageFile(n)))),
+      ),
     ).toHaveProperty('size', 3)
   })
+})
+
+it('同名・同サイズ・同日時でも内容が違えばキャッシュを使わない', async () => {
+  const file = (text: string) => new File([text], 'a.png', { type: 'image/png', lastModified: 1 })
+  const store = memoryStore({ [await contentKey(file('A'))]: '前の本文' })
+  const { result } = setup(echo, store)
+  await act(() => result.current.addFiles([file('B')]))
+  expect(result.current.items[0]).toMatchObject({ status: 'waiting' })
 })
