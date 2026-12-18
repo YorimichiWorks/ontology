@@ -8,13 +8,11 @@ from core.container import (
     build_format_transcript,
     build_inspect_graph,
     build_neo4j_driver,
-    build_reply_to_mention,
     build_transcribe_image,
 )
 from core.logging_config import configure_logging
 from presentation.http.inspection import register_inspection_route
 from presentation.http.knowledge import register_knowledge_routes
-from presentation.http.line_webhook import register_line_webhook_route
 from presentation.http.me import register_me_route
 from presentation.http.paths import (
     NOTES_PATH,
@@ -95,14 +93,6 @@ def main() -> None:
     register_inspection_route(
         server, authenticator, build_inspect_graph(build_neo4j_driver(settings), settings)
     )
-    # LINE の Webhook は Google の ID トークンではなく、LINE の署名で認証する。
-    reply_to_mention = build_reply_to_mention(settings)
-    if reply_to_mention is not None:
-        register_line_webhook_route(
-            server,
-            settings.line_channel_secret.get_secret_value().encode(),
-            reply_to_mention,
-        )
     server.run(
         transport="http",
         host=settings.host,

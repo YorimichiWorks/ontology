@@ -129,32 +129,6 @@ read -rs VALUE && printf '%s' "$VALUE" |
 データの投入は、リポジトリの `README.md` を参照する。
 既存の環境に追加する場合は、シークレットの登録と `terraform apply` を済ませてからデプロイする。
 
-## LINE の Webhook の設定
-
-LINE の Developers コンソールで作成済みの Messaging API のチャネルを使う。
-仕様は [line-webhook.md](../docs/application/backend/line-webhook.md) を参照する。
-
-1. 次のシークレットを登録する。`terraform apply` で作成された後に登録する。
-
-```bash
-# チャネルシークレット(入力は表示されない)
-read -rs VALUE && printf '%s' "$VALUE" |
-  gcloud secrets versions add ontology-line-channel-secret --data-file=-
-
-# チャネルアクセストークン(長期)
-read -rs VALUE && printf '%s' "$VALUE" |
-  gcloud secrets versions add ontology-line-channel-access-token --data-file=-
-```
-
-2. 新しいリビジョンをデプロイする。Cloud Run は `latest` の版を参照するため、
-   値の登録前にデプロイすると起動に失敗する。既存の環境では、`terraform apply`
-   とシークレットの登録を済ませてからデプロイする。
-3. Developers コンソールの Messaging API 設定で、Webhook URL に
-   `<backend の URL>/api/v1/line/webhook` を設定し、「Webhookの利用」を有効にする。
-   「検証」で成功することを確認する。
-4. 応答メッセージとあいさつメッセージの自動応答は無効にする(LINE 公式アカウントの設定)。
-5. ボットをグループに招待し、メンションして返信を確認する。
-
 ## agent の設定
 
 [agent](../docs/application/agent/overview.md) 用のリソースは
@@ -183,10 +157,15 @@ read -rs VALUE && printf '%s' "$VALUE" |
 
 3. agent が backend の MCP を呼べるように、`Deploy backend` でサービスアカウントの
    認証に対応した版を反映しておく。
+   グループを利用する場合は GitHub Actions の Variables に `LINE_ALLOWED_GROUP_IDS`
+   (許可する groupId のカンマ区切り) を登録する。変更後は再デプロイする。
 4. `Deploy agent` を実行する。それまで `ontology-agent` は初期イメージのままになる。
 5. LINE Developers の Webhook URL に
    `<terraform output -raw agent_url>/api/v1/line/webhook` を設定する。
-   backend の Webhook とは別のチャネルを使う。
+   Webhook の利用とグループ参加を有効にし、Bot を招待してメンションを試す。
+
+既存の backend から移行する場合は、同じチャネルの認証情報を agent 用シークレットに登録し、
+agent をデプロイして URL を切り替えてから旧 Webhook と backend の LINE 権限を外す。
 
 ## Neo4j のバックアップと復元
 

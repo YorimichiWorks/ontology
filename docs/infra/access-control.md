@@ -80,8 +80,8 @@ backend は公開されているため、呼び出しに IAM ロールは付け�
 | `ontology-auth-signing-key` | 署名鍵 | backend |
 | `ontology-auth-storage-key` | 保存データの暗号鍵 | backend |
 | `ontology-neo4j-password` | Neo4j のパスワード | backend、バックアップ、復元 |
-| `ontology-line-channel-secret` | LINE のチャネルシークレット | backend |
-| `ontology-line-channel-access-token` | LINE のチャネルアクセストークン | backend |
+| `ontology-line-channel-secret` | LINE のチャネルシークレット | 移行用に保管（サービスからの参照なし） |
+| `ontology-line-channel-access-token` | LINE のチャネルアクセストークン | 移行用に保管（サービスからの参照なし） |
 | `agent-line-channel-secret` | agent 用の LINE のチャネルシークレット | agent |
 | `agent-line-access-token` | agent 用の LINE のチャネルアクセストークン | agent |
 | `agent-line-allowed-user-ids` | 許可する LINE の userId | agent |
