@@ -179,14 +179,12 @@ read -rs VALUE && printf '%s' "$VALUE" |
 # 許可する LINE の userId(カンマ区切り)
 read -rs VALUE && printf '%s' "$VALUE" |
   gcloud secrets versions add agent-line-allowed-user-ids --data-file=-
-
-# backend の OAuth アクセストークン
-read -rs VALUE && printf '%s' "$VALUE" |
-  gcloud secrets versions add agent-mcp-access-token --data-file=-
 ```
 
-3. `Deploy agent` を実行する。それまで `ontology-agent` は初期イメージのままになる。
-4. LINE Developers の Webhook URL に
+3. agent が backend の MCP を呼べるように、`Deploy backend` でサービスアカウントの
+   認証に対応した版を反映しておく。
+4. `Deploy agent` を実行する。それまで `ontology-agent` は初期イメージのままになる。
+5. LINE Developers の Webhook URL に
    `<terraform output -raw agent_url>/api/v1/line/webhook` を設定する。
    backend の Webhook とは別のチャネルを使う。
 

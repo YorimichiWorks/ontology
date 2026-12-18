@@ -1,4 +1,5 @@
 from cryptography.fernet import Fernet
+from fastmcp.server.auth import AuthProvider, MultiAuth
 from fastmcp.server.auth.providers.google import GoogleProvider
 from key_value.aio.stores.firestore import (
     FirestoreStore,
@@ -10,6 +11,7 @@ from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from core.config import Settings
 from infrastructure.google_id_token_verifier import GoogleIdTokenVerifier
 from presentation.http.auth import IdTokenAuthenticator
+from presentation.mcp.service_token_verifier import ServiceAccountTokenVerifier
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -24,7 +26,7 @@ def build_firestore_store(database: str) -> FirestoreStore:
     )
 
 
-def build_auth(settings: Settings) -> GoogleProvider | None:
+def build_auth(settings: Settings) -> AuthProvider | None:
     """OAuth の設定を組み立てる。認証なしはローカル起動の場合だけ許可する。"""
     if settings.google_client_id is None:
         if settings.host not in _LOOPBACK_HOSTS:
@@ -48,7 +50,7 @@ def build_auth(settings: Settings) -> GoogleProvider | None:
         build_firestore_store(settings.firestore_database),
         fernet=Fernet(settings.auth_storage_key.get_secret_value()),
     )
-    return GoogleProvider(
+    provider = GoogleProvider(
         client_id=settings.google_client_id,
         client_secret=settings.google_client_secret.get_secret_value(),
         base_url=settings.auth_base_url,
@@ -57,6 +59,15 @@ def build_auth(settings: Settings) -> GoogleProvider | None:
         client_storage=storage,
         allowed_client_redirect_uris=settings.auth_allowed_redirect_uris,
     )
+    if not settings.auth_service_account_emails:
+        return provider
+    # agent はブラウザで OAuth できないため、この backend 向けの ID トークンも受け付ける。
+    service_accounts = ServiceAccountTokenVerifier(
+        GoogleIdTokenVerifier(settings.auth_base_url.rstrip("/")),
+        settings.auth_service_account_emails,
+        provider.required_scopes,
+    )
+    return MultiAuth(server=provider, verifiers=[service_accounts])
 
 
 def build_id_token_authenticator(settings: Settings) -> IdTokenAuthenticator:

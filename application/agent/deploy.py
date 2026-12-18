@@ -19,6 +19,7 @@ def runtime_config() -> dict:
             "agents/knowledge/agent.py",
             "core/config.py",
             "infrastructure/adk_assistant.py",
+            "infrastructure/id_token_provider.py",
         ],
         "entrypoint_module": "runtime",
         "entrypoint_object": "app",
@@ -32,10 +33,6 @@ def runtime_config() -> dict:
             "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
             "GEMINI_CONFIG": {"secret": "agent-gemini-config", "version": "latest"},
             "MCP_URL": {"secret": "agent-mcp-url", "version": "latest"},
-            "MCP_ACCESS_TOKEN": {
-                "secret": "agent-mcp-access-token",
-                "version": "latest",
-            },
         },
         "class_methods": [
             {

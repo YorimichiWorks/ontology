@@ -7,7 +7,6 @@ locals {
   ]
   # Agent Runtime が環境変数として読むシークレット
   runtime_secrets = [
-    "agent-mcp-access-token",
     "agent-mcp-url",
     "agent-gemini-config",
   ]

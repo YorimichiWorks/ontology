@@ -139,11 +139,13 @@ module "backend" {
     GOOGLE_CLIENT_ID    = var.google_client_id
     AUTH_BASE_URL       = local.backend_url
     AUTH_ALLOWED_EMAILS = jsonencode(var.allowed_emails)
-    FIRESTORE_DATABASE  = module.auth.firestore_database_name
-    NEO4J_URI           = var.neo4j_uri
-    NEO4J_USERNAME      = var.neo4j_username
-    NEO4J_DATABASE      = var.neo4j_database
-    GRAPH_SEARCH_HOPS   = tostring(var.graph_search_hops)
+    # agent は、サービスアカウントの ID トークンで MCP を読み取り専用で呼ぶ。
+    AUTH_SERVICE_ACCOUNT_EMAILS = jsonencode([module.agent.runtime_service_account_email])
+    FIRESTORE_DATABASE          = module.auth.firestore_database_name
+    NEO4J_URI                   = var.neo4j_uri
+    NEO4J_USERNAME              = var.neo4j_username
+    NEO4J_DATABASE              = var.neo4j_database
+    GRAPH_SEARCH_HOPS           = tostring(var.graph_search_hops)
 
     # 画像の文字起こし。frontend の ID トークンの aud は、frontend に埋め込む
     # クライアント ID(VITE_GOOGLE_CLIENT_ID)と同じ値にする。

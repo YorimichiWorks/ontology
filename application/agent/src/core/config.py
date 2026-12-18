@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -5,6 +6,8 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from infrastructure.id_token_provider import IdTokenProvider
 
 # GOOGLE_API_KEY などは Google の SDK が os.environ から読むため、
 # Settings の env_file ではなく load_dotenv で読み込む。
@@ -58,7 +61,8 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def mcp_connection() -> tuple[str, dict[str, str]]:
+def mcp_connection() -> tuple[str, Callable[..., dict[str, str]]]:
+    """MCP の URL と、呼び出しのたびに認証ヘッダーを返す関数を返す。"""
     settings = get_settings()
     url = settings.mcp_url.strip()
     parsed = urlsplit(url)
@@ -67,9 +71,13 @@ def mcp_connection() -> tuple[str, dict[str, str]]:
         parsed.scheme == "https" or (local and parsed.scheme == "http")
     ):
         raise ValueError("MCP_URL requires HTTPS outside localhost")
-    if local:
-        secret = settings.mcp_access_token
-        token = secret.get_secret_value().strip() if secret else ""
+    secret = settings.mcp_access_token
+    token = secret.get_secret_value().strip() if secret else ""
+    if token:
+        headers = {"Authorization": f"Bearer {token}"}
+    elif local:
+        headers = {}
     else:
-        token = settings.require("mcp_access_token")
-    return url, {"Authorization": f"Bearer {token}"} if token else {}
+        # backend は自身の URL を aud にした ID トークンを受け付ける。
+        return url, IdTokenProvider(f"{parsed.scheme}://{parsed.netloc}")
+    return url, lambda context=None: headers
