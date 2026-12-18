@@ -30,8 +30,8 @@ def runtime_config() -> dict:
             "RUNTIME_PROJECT": env["PROJECT_ID"],
             "RUNTIME_LOCATION": env["REGION"],
             "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
-            "GEMINI_MODEL": env["GEMINI_MODEL"],
-            "MCP_URL": env["MCP_URL"],
+            "GEMINI_CONFIG": {"secret": "agent-gemini-config", "version": "latest"},
+            "MCP_URL": {"secret": "agent-mcp-url", "version": "latest"},
             "MCP_ACCESS_TOKEN": {
                 "secret": "agent-mcp-access-token",
                 "version": "latest",
@@ -56,8 +56,6 @@ def runtime_config() -> dict:
 
 def main() -> None:
     config = runtime_config()
-    if not os.environ["MCP_URL"].startswith("https://"):
-        raise ValueError("MCP_URL must use HTTPS")
     engines = agentplatform.Client(
         project=os.environ["PROJECT_ID"], location=os.environ["REGION"]
     ).agent_engines

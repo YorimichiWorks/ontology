@@ -4,7 +4,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import Session, VertexAiSessionService
 
 from agents.knowledge.agent import root_agent
-from core.config import required
+from core.config import get_settings
 from infrastructure.adk_assistant import AdkAssistant
 
 
@@ -15,10 +15,11 @@ class ManagedSessions(VertexAiSessionService):
 
 class KnowledgeRuntime:
     def __init__(self) -> None:
+        settings = get_settings()
         sessions = ManagedSessions(
-            project=required("RUNTIME_PROJECT"),
-            location=required("RUNTIME_LOCATION"),
-            agent_engine_id=required("GOOGLE_CLOUD_AGENT_ENGINE_ID"),
+            project=settings.require("runtime_project"),
+            location=settings.require("runtime_location"),
+            agent_engine_id=settings.require("google_cloud_agent_engine_id"),
         )
         self.assistant = AdkAssistant(
             Runner(

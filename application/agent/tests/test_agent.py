@@ -13,12 +13,19 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
+from pydantic_settings import SettingsError
 
-from core.config import mcp_connection
+from core.config import get_settings, mcp_connection
 from domain.chat.use_cases.reply import Reply
 from infrastructure.adk_assistant import AdkAssistant
 from infrastructure.line_messenger import LineMessenger
 from presentation.webhook import webhook
+
+
+@pytest.fixture(autouse=True)
+def clear_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEMINI_CONFIG", raising=False)
+    get_settings.cache_clear()
 
 
 def test_webhook() -> None:
@@ -83,9 +90,15 @@ def test_remote_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
     with pytest.raises(RuntimeError):
         mcp_connection()
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "  ")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError):
+        mcp_connection()
     monkeypatch.setenv("MCP_ACCESS_TOKEN", "abc")
+    get_settings.cache_clear()
     assert mcp_connection()[1] == {"Authorization": "Bearer abc"}
     monkeypatch.setenv("MCP_URL", "http://example.org/mcp")
+    get_settings.cache_clear()
     with pytest.raises(ValueError):
         mcp_connection()
 
@@ -212,3 +225,85 @@ def test_managed_session(monkeypatch: pytest.MonkeyPatch) -> None:
             answer.assert_awaited_once_with("line-abc", "質問")
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "not json",
+        '{"temperature": 3}',
+        '{"thinking_level": "max"}',
+        '{"thinkinglevel": "low"}',
+        '{"model": " "}',
+        '{"location": ""}',
+    ],
+)
+def test_invalid_gemini_config(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("GEMINI_CONFIG", value)
+    with pytest.raises((ValueError, SettingsError)):
+        get_settings()
+
+
+@pytest.mark.parametrize(
+    ("value", "model", "temperature", "level"),
+    [
+        (None, "gemini-2.5-flash", None, None),
+        (
+            '{"model": "gemini-test", "temperature": 0.2, "thinking_level": "low"}',
+            "gemini-test",
+            0.2,
+            types.ThinkingLevel.LOW,
+        ),
+    ],
+)
+def test_gemini_request(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str | None,
+    model: str,
+    temperature: float | None,
+    level: types.ThinkingLevel | None,
+) -> None:
+    monkeypatch.setenv("MCP_URL", "http://127.0.0.1:8000/mcp")
+    if value:
+        monkeypatch.setenv("GEMINI_CONFIG", value)
+    from agents.knowledge.agent import create_agent
+
+    agent = create_agent()
+    assert agent.model == model
+    requests = []
+
+    class RecordingModel(FakeModel):
+        async def generate_content_async(self, llm_request, stream=False):
+            requests.append(llm_request)
+            async for response in super().generate_content_async(llm_request):
+                yield response
+
+    async def run() -> None:
+        async with Runner(
+            app_name="knowledge",
+            agent=agent.clone(
+                update={"model": RecordingModel(model="fake"), "tools": []}
+            ),
+            session_service=InMemorySessionService(),
+            auto_create_session=True,
+        ) as runner:
+            await AdkAssistant(runner).answer("u", "one")
+
+    asyncio.run(run())
+    config = requests[0].config
+    assert config.temperature == temperature
+    thinking = config.thinking_config
+    assert (thinking.thinking_level if thinking else None) == level
+
+
+def test_gemini_location(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_URL", "http://127.0.0.1:8000/mcp")
+    monkeypatch.setenv("GEMINI_CONFIG", '{"model": "m", "location": "global"}')
+    from agents.knowledge.agent import create_agent
+
+    model = create_agent().model
+    assert model.model == "m"
+    with patch("agents.knowledge.agent.Client") as client:
+        assert model.api_client is client.return_value
+    assert client.call_args.kwargs["vertexai"] is True
+    assert client.call_args.kwargs["location"] == "global"
