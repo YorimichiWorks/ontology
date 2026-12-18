@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     line_channel_access_token: SecretStr | None = None
     # カンマ区切りの LINE userId
     line_allowed_user_ids: SecretStr | None = None
-    line_allowed_group_ids: str = ""
+    # カンマ区切りの LINE groupId。未設定なら個別トークのみ受け付ける。
+    line_allowed_group_ids: SecretStr | None = None
 
     # 設定すると Webhook は Agent Runtime を呼ぶ。
     agent_engine_name: str | None = None
