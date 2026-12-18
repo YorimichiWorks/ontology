@@ -1,8 +1,11 @@
+import { contentKey } from '@/features/transcription/lib/accept-files'
 import 'fake-indexeddb/auto'
+import { AuthProvider, useAuth } from '@/app/providers/AuthProvider'
+import { createMockAuthClient, saveSession, loadSession } from '@/auth'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiClientContext } from '@/api'
-import { TranscriptionPage } from '@/features/transcription'
+import { TranscriptionPage, createIndexedDbResultStore } from '@/features/transcription'
 import { fakeClient, imageFile } from './helpers'
 
 const createObjectURL = vi.fn(() => 'blob:fake')
@@ -16,9 +19,17 @@ beforeEach(() => {
 })
 
 function renderPage(client = fakeClient()) {
+  saveSession({
+    idToken: 'test',
+    name: 'Test',
+    email: 'test@example.com',
+    expiresAt: Date.now() / 1000 + 3600,
+  })
   render(
     <ApiClientContext.Provider value={client}>
-      <TranscriptionPage />
+      <AuthProvider authClient={createMockAuthClient()} verifySession={async () => {}}>
+        <TranscriptionPage />
+      </AuthProvider>
     </ApiClientContext.Provider>,
   )
   return client
@@ -186,4 +197,49 @@ describe('文字起こしの画面', () => {
 
     expect(screen.queryByRole('list', { name: '画像の一覧' })).not.toBeInTheDocument()
   })
+})
+
+it('初期状態では保存せず、オンにしてからオフに戻すと保存領域を破棄する', async () => {
+  renderPage()
+  const checkbox = screen.getByRole('checkbox', { name: /一時保存/ })
+  expect(checkbox).not.toBeChecked()
+  await userEvent.click(checkbox)
+  expect(checkbox).toBeChecked()
+  expect(screen.getByRole('button', { name: /保存した結果を削除/ })).toBeEnabled()
+  await userEvent.click(checkbox)
+  expect(checkbox).not.toBeChecked()
+})
+
+function Logout() {
+  const { signOut } = useAuth()
+  return <button onClick={signOut}>ログアウト</button>
+}
+
+it('再読み込みで本文を復元でき、ログアウトで保存済みの本文が消える', async () => {
+  const expiresAt = Date.now() / 1000 + 3600
+  const scope = crypto.randomUUID()
+  saveSession({
+    idToken: 'test',
+    name: 'Test',
+    email: 'test@example.com',
+    expiresAt,
+    transcriptionScope: scope,
+  })
+  const store = createIndexedDbResultStore(scope, expiresAt * 1000)
+  const image = imageFile('page.png')
+  await store.put(await contentKey(image), '本文')
+  render(
+    <ApiClientContext.Provider value={fakeClient()}>
+      <AuthProvider authClient={createMockAuthClient()} verifySession={async () => {}}>
+        <TranscriptionPage />
+        <Logout />
+      </AuthProvider>
+    </ApiClientContext.Provider>,
+  )
+  await upload([image])
+  expect(await screen.findByText(/完了 1、失敗 0/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+  expect(loadSession()).toBeNull()
+  const key = await contentKey(image)
+  await waitFor(async () => expect((await store.getMany([key])).size).toBe(0))
 })

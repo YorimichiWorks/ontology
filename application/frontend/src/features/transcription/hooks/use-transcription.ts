@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '@/api'
 import type { HttpClient } from '@/api'
 import { formatTranscript, transcribeImage } from '../api/transcription-api'
-import { acceptFiles, fileId } from '../lib/accept-files'
+import { acceptFiles, contentKey, fileId } from '../lib/accept-files'
 import { chooseDestination } from '../lib/download'
 import { CONCURRENCY } from '../lib/limits'
 import { runPool } from '../lib/run-pool'
@@ -13,7 +13,7 @@ import type { ImageItem, RejectedFile, TranscriptFormat } from '../types'
 
 export interface UseTranscriptionOptions {
   client: HttpClient
-  store: ResultStore
+  store: ResultStore | null
   /** テストで待ち時間を差し替える。 */
   retry?: RetryOptions
 }
@@ -36,11 +36,13 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
   const [items, setItems] = useState<ImageItem[]>([])
   const [rejected, setRejected] = useState<RejectedFile[]>([])
   const [running, setRunning] = useState(false)
+  const [restoring, setRestoring] = useState(0)
   const [saving, setSaving] = useState(false)
   const [storageFailed, setStorageFailed] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   // 並列の処理から最新の一覧を読むために、参照も持つ。
+  const cacheKeys = useRef(new WeakMap<File, string>())
   const itemsRef = useRef(items)
   const stopRef = useRef(false)
   const runningRef = useRef(false)
@@ -72,12 +74,21 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
       }))
       commit([...itemsRef.current, ...added])
 
-      // 保存済みの結果があれば、再処理せずに再利用する。
+      if (!store) return
+      // 最大 1000 枚を一度にメモリに展開しない。
+      setRestoring((count) => count + 1)
+      const keys = new Map<File, string>()
       try {
-        const stored = await store.getMany(added.map((item) => item.id))
+        await runPool(added, CONCURRENCY, async ({ file }) => {
+          const key = await contentKey(file)
+          keys.set(file, key)
+          cacheKeys.current.set(file, key)
+        })
+        const stored = await store.getMany([...new Set(keys.values())])
         commit(
           itemsRef.current.map((item) => {
-            const text = stored.get(item.id)
+            const key = keys.get(item.file)
+            const text = key && stored.get(key)
             return text !== undefined && item.status === 'waiting'
               ? { ...item, status: 'done', text }
               : item
@@ -85,6 +96,8 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
         )
       } catch {
         setStorageFailed(true)
+      } finally {
+        setRestoring((count) => count - 1)
       }
     },
     [commit, store],
@@ -130,13 +143,16 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
           })
           patch(id, { status: 'done', text })
           try {
-            await store.put(id, text)
+            if (store) {
+              const key = cacheKeys.current.get(item.file) ?? (await contentKey(item.file))
+              await store.put(key, text)
+            }
           } catch {
             setStorageFailed(true)
           }
         } catch (error) {
           if (error instanceof ApiError && error.status === 401) {
-            // ログインし直すまで続けられない。残りは処理せず、結果は保存済みのものが残る。
+            // ログインし直すまで続けられない。残りは処理しない。
             stopRef.current = true
             patch(id, { status: 'waiting' })
             return
@@ -172,7 +188,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
 
   const clearStored = useCallback(async () => {
     try {
-      await store.clear()
+      await store?.clear()
     } catch {
       setStorageFailed(true)
     }
@@ -219,7 +235,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
     [client],
   )
 
-  // 画面を離れたら、新しい画像を送らない。処理中の分は完了を待ち、結果は保存される。
+  // 画面を離れたら、新しい画像を送らない。処理中の分は完了を待ち、保存が有効なら結果を保存する。
   useEffect(
     () => () => {
       stopRef.current = true
@@ -251,6 +267,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
   return {
     items,
     rejected,
+    restoring: restoring > 0,
     running,
     saving,
     storageFailed,

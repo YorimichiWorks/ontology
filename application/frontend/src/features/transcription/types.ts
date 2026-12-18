@@ -2,7 +2,7 @@ export type ItemStatus = 'waiting' | 'processing' | 'done' | 'failed'
 
 /** 一覧の 1 枚。順序は一覧の並びで決まる。 */
 export interface ImageItem {
-  /** 「ファイル名、サイズ、更新日時」から作る。保存済みの結果のキーにも使う。 */
+  /** 「ファイル名、サイズ、更新日時」から作る。一覧内の重複判定専用。 */
   id: string
   file: File
   status: ItemStatus

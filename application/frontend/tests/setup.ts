@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto'
 import '@testing-library/jest-dom/vitest'
 import { MotionGlobalConfig } from 'motion'
 
@@ -16,3 +17,5 @@ afterEach(() => {
   localStorage.clear()
   document.documentElement.classList.remove('dark')
 })
+
+Object.defineProperty(globalThis.crypto, 'subtle', { value: webcrypto.subtle, configurable: true })

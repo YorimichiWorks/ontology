@@ -1,6 +1,12 @@
 import { ACCEPTED_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from './limits'
 import type { RejectedFile } from '../types'
 
+/** 本文の再利用には、一覧用の ID ではなく画像の内容を使う。 */
+export async function contentKey(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function fileId(file: File): string {
   return `${file.name}|${file.size}|${file.lastModified}`
 }

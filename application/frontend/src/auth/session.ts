@@ -1,4 +1,6 @@
 export interface AuthSession {
+  /** 保存を有効にしたログインだけに割り当てるランダムな識別子。 */
+  transcriptionScope?: string
   /** backend に Bearer で渡す ID トークン(JWT)。検証は backend が行う。 */
   idToken: string
   email: string

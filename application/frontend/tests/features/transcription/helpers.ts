@@ -6,7 +6,9 @@ export function imageFile(
   options: { type?: string; size?: number; modified?: number } = {},
 ) {
   const { type = 'image/png', size = 10, modified = 1 } = options
-  const file = new File([new Uint8Array(size)], name, { type, lastModified: modified })
+  const bytes = new Uint8Array(size)
+  bytes.set(new TextEncoder().encode(name).subarray(0, size))
+  const file = new File([bytes], name, { type, lastModified: modified })
   return file
 }
 
