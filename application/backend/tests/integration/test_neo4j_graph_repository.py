@@ -250,6 +250,32 @@ def test_delete_tag(driver):
         delete_tag.execute("使用中", force=True)
 
 
+@pytest.mark.parametrize("missing", ["source", "related_note"])
+def test_add_note_rolls_back_when_target_disappears(driver, missing):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    source_id = CreateSource(editor).execute("本", "book", None, "要約")
+    related_id = CreateNote(editor).execute("関連", "主張", "本文")
+    # 事前確認後に対象の一部が消えた状態で、保存処理を直接呼ぶ。
+    note = Note(
+        id="note-new",
+        title="新規",
+        kind="主張",
+        body="本文",
+        references=(
+            Reference(source_id, "第1章"),
+            Reference("missing" if missing == "source" else source_id, "第2章"),
+        ),
+        tags=("新規タグ",),
+        related_notes=(related_id, "missing") if missing == "related_note" else (related_id,),
+    )
+
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.add_note(note)
+
+    assert editor.find_note_id(note.title) is None
+    assert _counts(driver) == (2, 0)
+
+
 def test_update_note_replaces_only_specified_links(driver):
     executor = Neo4jExecutor(driver, "neo4j")
     editor = Neo4jEditRepository(executor)
