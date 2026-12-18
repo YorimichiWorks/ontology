@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn>=0.34",
     "line-bot-sdk>=3.17,<4",
     "python-dotenv>=1",
+    "pydantic-settings>=2",
     "cachetools>=5",
     "google-cloud-aiplatform[agent-engines]>=1.165.1,<2",
 ]

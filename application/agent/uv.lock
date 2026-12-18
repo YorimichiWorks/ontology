@@ -1233,6 +1233,7 @@ dependencies = [
     { name = "google-adk" },
     { name = "google-cloud-aiplatform", extra = ["agent-engines"] },
     { name = "line-bot-sdk" },
+    { name = "pydantic-settings" },
     { name = "python-dotenv" },
     { name = "uvicorn" },
 ]
@@ -1250,6 +1251,7 @@ requires-dist = [
     { name = "google-adk", specifier = ">=1.25,<2" },
     { name = "google-cloud-aiplatform", extras = ["agent-engines"], specifier = ">=1.165.1,<2" },
     { name = "line-bot-sdk", specifier = ">=3.17,<4" },
+    { name = "pydantic-settings", specifier = ">=2" },
     { name = "python-dotenv", specifier = ">=1" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]

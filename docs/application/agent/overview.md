@@ -10,7 +10,7 @@
 1. [backend の手順](../../../README.md) に沿って Neo4j と backend を起動する。
    ローカルでは `http://127.0.0.1:8000/mcp` を使う。
 2. 以下を実行し、`.env` の `GOOGLE_API_KEY` に Gemini API キーを設定する。
-   モデルの変更には `GEMINI_MODEL` を使う。
+   モデルの変更には `GEMINI_CONFIG` を使う（[Gemini の設定](#gemini-の設定)）。
 
    ```sh
    cd application/agent
@@ -29,6 +29,36 @@
 LINE のチャネルごとに Webhook URL は一つ。
 [既存のメンション検索](../backend/line-webhook.md) と併用する場合は別チャネルを使う。
 同じチャネルの URL を切り替えると、既存のグループメンションに応答しなくなる。
+
+## 設定の読み込み
+
+設定は `core/config.py` の `Settings`（pydantic-settings）が環境変数から読む。
+ローカルでは `.env` の値も使う。本番では Secret Manager の値を、デプロイ設定で
+環境変数として渡す。アプリは Secret Manager を直接呼ばない。
+
+### Gemini の設定
+
+`GEMINI_CONFIG` に次の形式の JSON を指定する。
+
+```json
+{"model": "<モデル ID>", "location": "global", "temperature": 1.0, "thinking_level": "low"}
+```
+
+| キー | 値 | 省略時 |
+| --- | --- | --- |
+| model | 使用する Gemini モデル ID | gemini-2.5-flash |
+| location | global、us-central1 など | Agent Runtime のリージョン(ローカルは API キーの接続) |
+| temperature | 0〜2 | モデルの既定値 |
+| thinking_level | minimal、low、medium、high | モデルの既定値 |
+
+`location` を指定すると、そのロケーションの Vertex AI でモデルを呼ぶ。
+変わるのはモデルの接続先だけで、Runtime とセッションの場所は変わらない。
+`global` では、質問と検索結果が日本国外で処理される可能性がある。
+ローカルで指定する場合は、`GOOGLE_CLOUD_PROJECT` を設定し、
+`gcloud auth application-default login` を実行する。
+
+`thinking_level` は Gemini 3 以降のモデルで指定する。2.5 系では省略する。
+対応する値はモデルごとに異なる。上記以外のキーや範囲外の値は起動時にエラーになる。
 
 ## 認証と運用
 
@@ -51,7 +81,7 @@ LINE のチャネルごとに Webhook URL は一つ。
 
 ## 本番の構成
 
-LINE → Cloud Run（ontology-agent-webhook）→ Agent Runtime（ontology-knowledge）
+LINE → Cloud Run（ontology-agent）→ Agent Runtime（ontology-knowledge）
 → Gemini と backend MCP の順に呼び出す。既存の backend の Webhook は変更しない。
 `AGENT_ENGINE_NAME` に Runtime の完全なリソース名を設定すると、Webhook は
 実行サービスアカウントの認証情報で Runtime を取得し、`async_query` を呼ぶ。
@@ -59,42 +89,11 @@ LINE → Cloud Run（ontology-agent-webhook）→ Agent Runtime（ontology-knowl
 
 ### 初回の準備
 
-既存の Terraform が用意する GitHub 連携と東京の Artifact Registry
-（ontology）を使う。以下の追加設定はこのワークフローや既存 Terraform では作成しない。
-
-1. 同じプロジェクトで Vertex AI、Cloud Run、Secret Manager、Artifact Registry
-   の API を有効化する。東京リージョンで利用できる Gemini モデルを選ぶ。
-2. Webhook と Runtime に別々の実行サービスアカウントを作る。
-   Webhook には対象 Runtime の `aiplatform.reasoningEngines.get` と
-   `aiplatform.reasoningEngines.query`、Runtime には Gemini の推論と
-   Sessions・イベント操作の権限（例 `roles/aiplatform.user`）を付与する。
-   カスタム実行 ID の利用に必要なサービスエージェントの設定も
-   [公式手順](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/set-up)で確認する。
-3. Secret Manager に次の値を登録し、対応する実行 ID にだけ各シークレットの
-   `roles/secretmanager.secretAccessor` を付与する。最新版を起動時に読む。
-
-   | ID | シークレット名 | 値 |
-   | --- | --- | --- |
-   | Webhook | agent-line-channel-secret | LINE チャネルシークレット |
-   | Webhook | agent-line-access-token | LINE チャネルアクセストークン |
-   | Webhook | agent-line-allowed-user-ids | 許可する userId のカンマ区切り |
-   | Runtime | agent-mcp-access-token | backend の OAuth アクセストークン |
-
-4. 既存のデプロイ ID は backend の更新権限だけでは不足する。
-   両実行 ID への `roles/iam.serviceAccountUser`、Runtime の一覧・作成・更新・取得と
-   オペレーション参照、Cloud Run の作成・更新・公開用 IAM 設定権限を追加する。
-   公開用の `run.services.setIamPolicy` は `roles/run.developer` に含まれない。
-   可能な範囲で付与先を対象リソースに限定する。
-5. GitHub Actions の既存 Secrets（`GCP_PROJECT_ID`、
-   `GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_DEPLOY_SERVICE_ACCOUNT`）に加え、
-   以下を Repository variables に登録する。
-
-   | 変数 | 値 |
-   | --- | --- |
-   | AGENT_WEBHOOK_SA | Webhook 実行 ID のメールアドレス |
-   | AGENT_RUNTIME_SA | Runtime 実行 ID のメールアドレス |
-   | AGENT_MCP_URL | 信頼できる backend の HTTPS URL（末尾 /mcp） |
-   | AGENT_GEMINI_MODEL | 使用する Gemini モデル ID |
+agent の API、サービスアカウント、権限、シークレット、Cloud Run は
+[infra](../../../infra/README.md#agent-の設定) の Terraform で作る。
+手順（適用と、手動で登録するシークレット）もそちらを参照する。
+GitHub Actions は backend と共通の Secrets（`GCP_PROJECT_ID`、
+`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_DEPLOY_SERVICE_ACCOUNT`）を使う。
 
 ### デプロイと疎通確認
 
@@ -104,11 +103,13 @@ LINE → Cloud Run（ontology-agent-webhook）→ Agent Runtime（ontology-knowl
    一致がなければ作成し、1 件なら更新し、複数なら停止する。
    Runtime 更新後に Cloud Run が失敗しても Runtime は自動で戻らない。
    復旧時は修正または revert を main に反映して再実行する。
-2. LINE Developers に Cloud Run の URL 末尾に `/api/v1/line/webhook` を
-   付けて登録する。公開 HTTP 入口では LINE 署名と許可リストを検証する。
+2. LINE Developers に、`terraform output -raw agent_url` の末尾に
+   `/api/v1/line/webhook` を付けて登録する。公開 HTTP 入口では LINE 署名と
+   許可リストを検証する。
 3. 接続確認後、許可ユーザーから検索、続けて「その中の最初の本は？」、
    「リセット」を送る。別ユーザーと履歴が混ざらないことも確認する。
    MCP トークン期限切れ時は Secret の新しいバージョンを作り、再デプロイする。
+   Gemini の設定を変えた場合は、`terraform apply` の後に再デプロイする。
 
 ### セッションと長期記憶
 

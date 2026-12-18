@@ -1,10 +1,9 @@
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from core.config import required
+from core.config import get_settings
 from domain.chat.ports.assistant import Assistant
 from domain.chat.use_cases.reply import Reply
 from infrastructure.line_messenger import LineMessenger
@@ -13,12 +12,13 @@ from presentation.webhook import webhook
 
 @asynccontextmanager
 async def create_assistant(secret: str) -> AsyncIterator[Assistant]:
-    if os.getenv("AGENT_ENGINE_NAME"):
+    settings = get_settings()
+    if settings.agent_engine_name:
         import agentplatform
 
         from infrastructure.runtime_assistant import RuntimeAssistant
 
-        name = required("AGENT_ENGINE_NAME")
+        name = settings.require("agent_engine_name")
         _, project, _, location, _, _ = name.split("/")
         client = agentplatform.Client(project=project, location=location)
         yield RuntimeAssistant(client.agent_engines.get(name=name), secret)
@@ -40,13 +40,13 @@ async def create_assistant(secret: str) -> AsyncIterator[Assistant]:
 
 
 def create_app() -> FastAPI:
-    allowed = {
-        v.strip() for v in required("LINE_ALLOWED_USER_IDS").split(",") if v.strip()
-    }
+    settings = get_settings()
+    user_ids = settings.require("line_allowed_user_ids").split(",")
+    allowed = {v.strip() for v in user_ids if v.strip()}
     if not allowed:
         raise ValueError("Empty LINE allowlist")
-    secret = required("LINE_CHANNEL_SECRET")
-    messenger = LineMessenger(required("LINE_CHANNEL_ACCESS_TOKEN"))
+    secret = settings.require("line_channel_secret")
+    messenger = LineMessenger(settings.require("line_channel_access_token"))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
