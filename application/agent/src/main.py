@@ -2,9 +2,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from google.cloud import storage
 
 from core.config import get_settings
+from core.delivery import build_delivery
 from domain.chat.ports.assistant import Assistant
 from domain.chat.use_cases.reply import Reply
 from infrastructure.line_messenger import LineMessenger
@@ -65,8 +65,8 @@ def create_app() -> FastAPI:
                     settings.require("line_worker_url"),
                     secret,
                 )
-                bucket = storage.Client().bucket(settings.require("line_bucket"))
-                app.include_router(worker(secret, bucket, reply))
+                delivery = build_delivery(settings.require("line_bucket"), reply)
+                app.include_router(worker(secret, delivery))
             app.include_router(webhook(secret, allowed, reply, groups, queue))
             yield
 

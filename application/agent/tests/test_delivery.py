@@ -15,11 +15,12 @@ from google.api_core.exceptions import (
 )
 from linebot.v3.messaging.exceptions import ApiException
 
+from core.delivery import build_delivery
 from domain.chat.ports.delivery import Job
-from domain.chat.use_cases.delivery import deliver
+from domain.chat.use_cases.deliver import Deliver
 from domain.chat.use_cases.reply import Reply
 from infrastructure.line_messenger import LineMessenger
-from infrastructure.line_tasks import LineTasks
+from infrastructure.line_tasks import LineTasks, signature
 from presentation.webhook import webhook
 from presentation.worker import worker
 
@@ -53,7 +54,10 @@ def test_queue_and_retry():
     blob.upload_from_string.side_effect = save
     app = FastAPI()
     app.include_router(webhook("secret", {"u"}, reply, queue=queue))
-    app.include_router(worker("secret", bucket, reply))
+    with patch("core.delivery.storage.Client") as client_factory:
+        client_factory.return_value.bucket.return_value = bucket
+        delivery = build_delivery("test-bucket", reply)
+    app.include_router(worker("secret", delivery))
     event = {
         "type": "message",
         "source": {"type": "user", "userId": "u"},
@@ -103,17 +107,18 @@ def test_queue_and_retry():
 
 def test_lease_and_deadline():
     record, reply = AsyncMock(), AsyncMock()
+    delivery = Deliver(lambda key: record, reply)
     reply.send.return_value = "success"
     job = Job("id", "u", "q", "t", time() + 55)
     record.read.return_value = {"status": "generating", "lease": time() + 40}
-    assert not asyncio.run(deliver(job, record, reply))
+    assert not asyncio.run(delivery.execute(job))
     record.write.assert_not_awaited()
     record.read.return_value = {"status": "ready", "answer": "saved"}
-    assert asyncio.run(deliver(Job("id", "u", "q", "t", 0), record, reply))
+    assert asyncio.run(delivery.execute(Job("id", "u", "q", "t", 0)))
     record.write.assert_awaited_once_with({"status": "failed"})
     reply.send.assert_not_awaited()
     record.read.return_value = {"status": "sending", "lease": 0, "answer": "saved"}
-    assert asyncio.run(deliver(job, record, reply))
+    assert asyncio.run(delivery.execute(job))
     reply.generate.assert_not_awaited()
     reply.send.assert_awaited_once_with("t", "saved")
 
@@ -124,5 +129,36 @@ def test_used_token_stops_retry():
     job = Job("id", "u", "q", "t", time() + 55)
     messenger = LineMessenger("access")
     with patch.object(messenger, "_send", side_effect=ApiException(status=400)):
-        assert asyncio.run(deliver(job, record, Reply(AsyncMock(), messenger)))
+        delivery = Deliver(lambda key: record, Reply(AsyncMock(), messenger))
+        assert asyncio.run(delivery.execute(job))
     record.write.assert_awaited_with({"status": "failed"})
+
+
+def test_worker_uses_injected_delivery():
+
+    delivery = AsyncMock(spec=Deliver)
+    delivery.execute.side_effect = [False, True]
+    app = FastAPI()
+    app.include_router(worker("secret", delivery))
+    job = Job("id", "u", "q", "t", 123)
+    body = json.dumps(vars(job)).encode()
+    headers = {"x-task-signature": signature("secret", body)}
+    with TestClient(app) as client:
+        for status in (503, 200):
+            response = client.post(
+                "/internal/line-reply", content=body, headers=headers
+            )
+            assert response.status_code == status
+            delivery.execute.assert_awaited_with(job)
+
+
+def test_record_created_per_execution():
+    first, second = AsyncMock(), AsyncMock()
+    first.read.return_value = {"status": "generating", "lease": time() + 40}
+    second.read.return_value = {"status": "success"}
+    factory = MagicMock(side_effect=[first, second])
+    delivery = Deliver(factory, AsyncMock())
+    job = Job("id", "u", "q", "t", time() + 55)
+    assert not asyncio.run(delivery.execute(job))
+    assert asyncio.run(delivery.execute(job))
+    assert [call.args for call in factory.call_args_list] == [("id",), ("id",)]
