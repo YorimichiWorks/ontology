@@ -39,10 +39,13 @@ describe('session storage', () => {
     expect(loadSession()).toEqual(saved)
   })
 
-  it('期限切れのセッションは復元しない', () => {
+  it('期限切れのセッションだけを削除する', () => {
+    sessionStorage.setItem('other', 'keep')
     saveSession(session(Date.now() / 1000 - 1))
 
     expect(loadSession()).toBeNull()
+    expect(sessionStorage.getItem('ontology.auth.session')).toBeNull()
+    expect(sessionStorage.getItem('other')).toBe('keep')
   })
 
   it('破棄後は復元できない', () => {
@@ -52,10 +55,11 @@ describe('session storage', () => {
     expect(loadSession()).toBeNull()
   })
 
-  it('壊れた値は null として扱う', () => {
-    sessionStorage.setItem('ontology.auth.session', '{broken')
+  it.each(['{broken', '{}', 'null'])('復元できない保存データを削除する (%s)', (raw) => {
+    sessionStorage.setItem('ontology.auth.session', raw)
 
     expect(loadSession()).toBeNull()
+    expect(sessionStorage.getItem('ontology.auth.session')).toBeNull()
   })
 })
 
