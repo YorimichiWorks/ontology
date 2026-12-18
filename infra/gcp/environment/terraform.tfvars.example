@@ -29,3 +29,11 @@ backup_retention_days = 30
 # frontend_service = {
 #   max_instance_count = 1
 # }
+
+# agent の Gemini の設定(任意)
+# agent_gemini_config = {
+#   model          = "gemini-2.5-flash"
+#   location       = "global" # 省略すると Agent Runtime のリージョン
+#   temperature    = 1.0
+#   thinking_level = "low" # Gemini 3 以降のモデルのみ
+# }

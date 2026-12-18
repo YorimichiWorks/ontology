@@ -10,6 +10,7 @@ GCP のインフラを Terraform で管理する。環境は1つ(dev/prd の分�
 | `gcp/modules/cloud_run/` | Cloud Run サービス(backend と frontend で共用) |
 | `gcp/modules/auth/` | OAuth 用の Firestore、Secret Manager、権限 |
 | `gcp/modules/document_ai/` | 文字起こし用の Document AI の OCR プロセッサと呼び出し権限、応答の JSON の保存先バケット(`<PROJECT_ID>-document-ai`) |
+| `gcp/modules/agent/` | agent の Cloud Run、サービスアカウント、Secret Manager、権限 |
 | `gcp/modules/backup/` | Neo4j のバックアップ用バケット、サービスアカウント、権限 |
 | `gcp/modules/deploy/` | デプロイ用サービスアカウント、Workload Identity 連携 |
 
@@ -153,6 +154,41 @@ read -rs VALUE && printf '%s' "$VALUE" |
    「検証」で成功することを確認する。
 4. 応答メッセージとあいさつメッセージの自動応答は無効にする(LINE 公式アカウントの設定)。
 5. ボットをグループに招待し、メンションして返信を確認する。
+
+## agent の設定
+
+[agent](../docs/application/agent/overview.md) 用のリソースは
+`gcp/modules/agent/` で作る。Agent Runtime(`ontology-knowledge`)の本体だけは、
+`Deploy agent` が作成・更新する。
+
+1. 必要なら `terraform.tfvars` の `agent_gemini_config` を指定し、
+   `terraform apply` する。項目名を誤るとエラーにならず無視されるため、
+   `terraform plan` で反映を確認する。`agent-mcp-url` と `agent-gemini-config` は
+   値も登録される。
+2. 残りのシークレットを登録する(入力は表示されない)。
+
+```bash
+# LINE のチャネルシークレット
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add agent-line-channel-secret --data-file=-
+
+# LINE のチャネルアクセストークン
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add agent-line-access-token --data-file=-
+
+# 許可する LINE の userId(カンマ区切り)
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add agent-line-allowed-user-ids --data-file=-
+
+# backend の OAuth アクセストークン
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add agent-mcp-access-token --data-file=-
+```
+
+3. `Deploy agent` を実行する。それまで `ontology-agent` は初期イメージのままになる。
+4. LINE Developers の Webhook URL に
+   `<terraform output -raw agent_url>/api/v1/line/webhook` を設定する。
+   backend の Webhook とは別のチャネルを使う。
 
 ## Neo4j のバックアップと復元
 

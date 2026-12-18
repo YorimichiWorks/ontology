@@ -12,12 +12,15 @@ flowchart LR
 
     subgraph GitHub[GitHub Actions]
         Deploy[Deploy backend<br>Deploy frontend]
+        DeployAgent[Deploy agent]
         Backup[Backup Neo4j<br>Restore Neo4j]
     end
 
     subgraph GCP[GCP プロジェクト]
         Run[Cloud Run<br>ontology-backend]
         FE[Cloud Run<br>ontology-frontend]
+        Agent[Cloud Run<br>ontology-agent]
+        Runtime[Agent Runtime<br>ontology-knowledge]
         AR[(Artifact Registry)]
         FS[(Firestore<br>ontology-auth)]
         SM[(Secret Manager)]
@@ -32,6 +35,16 @@ flowchart LR
     Neo4j[(Neo4j Aura)]
 
     Client -->|HTTPS| Run
+    LINE[LINE] -->|Webhook| Agent
+    Agent -->|呼び出し| Runtime
+    Runtime -->|MCP| Run
+    Agent -->|シークレットの参照| SM
+    Runtime -->|シークレットの参照| SM
+    DeployAgent -->|イメージの push| AR
+    DeployAgent -->|リビジョンの更新| Agent
+    DeployAgent -->|作成と更新| Runtime
+    AR -->|イメージの取得| Agent
+    DeployAgent -.->|OIDC| WIF
     Browser -->|画面の取得| FE
     Browser -->|REST| Run
     Run -->|利用者の認証| OAuth
@@ -67,7 +80,9 @@ GCP のリソースは Terraform で管理する。環境は1つで、dev と pr
 | --- | --- |
 | Cloud Run(backend) | backend の MCP サーバーと REST API を実行する |
 | Cloud Run(frontend) | frontend の静的ファイルを nginx で配信する |
-| Artifact Registry | backend と frontend のイメージを保存する |
+| Cloud Run(agent) | LINE の Webhook を受け、Agent Runtime を呼び出す。0〜1台で、CPU を常に割り当てる |
+| Agent Runtime | Gemini と backend の MCP を使って回答する。本体は `Deploy agent` が作る |
+| Artifact Registry | backend、frontend、agent のイメージを保存する |
 | Firestore | OAuth の登録情報とトークンを保存する |
 | Document AI | 画像の文字起こし(OCR プロセッサ。`us` ロケーション)を行う |
 | Secret Manager | パスワードと鍵を保持する |

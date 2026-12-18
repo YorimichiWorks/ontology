@@ -42,3 +42,8 @@ output "document_ai_archive_bucket" {
   description = "Document AI の JSON の保存先バケット"
   value       = module.document_ai.archive_bucket_name
 }
+
+output "agent_url" {
+  description = "agent の URL。LINE の Webhook URL に使う"
+  value       = module.agent.url
+}
