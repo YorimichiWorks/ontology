@@ -60,9 +60,10 @@ jobs:
       - name: Deploy Cloud Run
         env:
           ENGINE: ${{ steps.runtime.outputs.name }}
+          LINE_ALLOWED_GROUP_IDS: ${{ vars.LINE_ALLOWED_GROUP_IDS }}
         run: |
           gcloud run services update ontology-agent \
             --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
-            --set-env-vars "AGENT_ENGINE_NAME=${ENGINE:?}" \
+            --set-env-vars "^@^AGENT_ENGINE_NAME=${ENGINE:?}@LINE_ALLOWED_GROUP_IDS=$LINE_ALLOWED_GROUP_IDS" \
             --set-secrets "LINE_CHANNEL_SECRET=agent-line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=agent-line-access-token:latest,LINE_ALLOWED_USER_IDS=agent-line-allowed-user-ids:latest" \
             --quiet

@@ -22,7 +22,6 @@ from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
-from domain.line_bot.use_cases.reply_to_mention import ReplyToMention
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from infrastructure.bm25_node_search import Bm25NodeSearch
@@ -30,7 +29,6 @@ from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.gcs_recognition_archive import GcsRecognitionArchive
 from infrastructure.gcs_transcript_archive import GcsTranscriptArchive
-from infrastructure.line_message_replier import LineMessageReplier
 from infrastructure.neo4j_store.neo4j_detail_repository import Neo4jDetailRepository
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
@@ -38,7 +36,6 @@ from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportReposi
 from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
 from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
-from infrastructure.node_knowledge_finder import NodeKnowledgeFinder
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
@@ -124,26 +121,6 @@ def build_transcribe_image(settings: Settings) -> TranscribeImage:
             max_concurrency=settings.document_ai_max_concurrency,
         ),
         archive,
-    )
-
-
-def build_reply_to_mention(settings: Settings) -> ReplyToMention | None:
-    """LINE の設定がなければ None を返す。片方だけ欠けている場合は起動しない。"""
-    required = {
-        "LINE_CHANNEL_SECRET": settings.line_channel_secret,
-        "LINE_CHANNEL_ACCESS_TOKEN": settings.line_channel_access_token,
-    }
-    missing = [name for name, value in required.items() if not value]
-    if len(missing) == len(required):
-        return None
-    if missing:
-        raise ValueError(f"Missing LINE settings: {', '.join(missing)}")
-    search = Neo4jSearchRepository(
-        Neo4jExecutor(build_neo4j_driver(settings), settings.neo4j_database)
-    )
-    return ReplyToMention(
-        LineMessageReplier(settings.line_channel_access_token.get_secret_value()),
-        NodeKnowledgeFinder(Bm25NodeSearch(search)),
     )
 
 

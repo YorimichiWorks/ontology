@@ -89,7 +89,7 @@ resource "google_secret_manager_secret_iam_member" "neo4j_password" {
   member    = "serviceAccount:${google_service_account.backend.email}"
 }
 
-# LINE の Messaging API のチャネルシークレットとアクセストークン。
+# 移行時に既存の LINE シークレットを破棄しない。backend には渡さない。
 # 値は state に残さないよう、Terraform の外で登録する(README.md 参照)。
 locals {
   line_secrets = {
@@ -108,14 +108,6 @@ resource "google_secret_manager_secret" "line" {
   }
 
   depends_on = [google_project_service.required]
-}
-
-resource "google_secret_manager_secret_iam_member" "line" {
-  for_each = google_secret_manager_secret.line
-
-  secret_id = each.value.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.backend.email}"
 }
 
 module "backend" {
@@ -160,7 +152,6 @@ module "backend" {
   secret_env = merge(
     module.auth.secret_env,
     { NEO4J_PASSWORD = google_secret_manager_secret.neo4j_password.secret_id },
-    { for env_name, secret in google_secret_manager_secret.line : env_name => secret.secret_id },
   )
 
   # MCP クライアントは ID トークンを付けないため IAM 認証は使わない。
@@ -172,7 +163,6 @@ module "backend" {
   depends_on = [
     google_project_service.required,
     google_secret_manager_secret_iam_member.neo4j_password,
-    google_secret_manager_secret_iam_member.line,
   ]
 }
 

@@ -50,29 +50,3 @@ def test_archive_is_built_only_with_bucket(bucket, archives):
 
     assert (build_transcribe_image(settings)._archive is not None) is archives
     assert (build_format_transcript(settings)._archive is not None) is archives
-
-
-def test_line_is_disabled_when_not_configured():
-    from core.container import build_reply_to_mention
-
-    assert build_reply_to_mention(Settings(_env_file=None)) is None
-
-
-def test_line_requires_both_secret_and_token():
-    from core.container import build_reply_to_mention
-
-    with pytest.raises(ValueError, match="LINE_CHANNEL_ACCESS_TOKEN"):
-        build_reply_to_mention(Settings(_env_file=None, line_channel_secret="s"))
-
-
-def test_line_is_enabled_when_fully_configured():
-    from core.container import build_reply_to_mention
-
-    settings = Settings(
-        _env_file=None,
-        line_channel_secret="s",
-        line_channel_access_token="t",
-        neo4j_uri="neo4j://localhost:7687",
-        neo4j_password="p",
-    )
-    assert build_reply_to_mention(settings) is not None

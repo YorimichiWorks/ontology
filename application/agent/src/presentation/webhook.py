@@ -9,7 +9,48 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from domain.chat.use_cases.reply import Reply
 
 
-def webhook(secret: str, allowed: set[str], reply: Reply) -> APIRouter:
+def group_question(message: dict) -> str:
+    mention = message.get("mention")
+    if not isinstance(mention, dict):
+        return ""
+    entries = mention.get("mentionees")
+    if not isinstance(entries, list):
+        return ""
+
+    # LINE の位置と長さは UTF-16 コードユニット単位。
+    spans = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("isSelf") is not True:
+            continue
+        start, length = entry.get("index"), entry.get("length")
+        if (
+            type(start) is not int
+            or type(length) is not int
+            or start < 0
+            or length <= 0
+        ):
+            return ""
+        spans.append((2 * start, 2 * (start + length)))
+    if not spans:
+        return ""
+    try:
+        raw = message["text"].encode("utf-16-le")
+        parts = []
+        cursor = 0
+        for start, end in sorted(spans):
+            if start < cursor or end > len(raw):
+                return ""
+            parts.append(raw[cursor:start].decode("utf-16-le"))
+            cursor = end
+        parts.append(raw[cursor:].decode("utf-16-le"))
+    except UnicodeError:
+        return ""
+    return "".join(parts).strip()
+
+
+def webhook(
+    secret: str, allowed: set[str], reply: Reply, groups: set[str] | None = None
+) -> APIRouter:
     router = APIRouter()
     seen = TTLCache(maxsize=10000, ttl=86400)
 
@@ -45,7 +86,7 @@ def webhook(secret: str, allowed: set[str], reply: Reply) -> APIRouter:
             source, message = event.get("source"), event.get("message")
             if not isinstance(source, dict) or not isinstance(message, dict):
                 continue
-            if source.get("type") != "user" or message.get("type") != "text":
+            if message.get("type") != "text":
                 continue
             user, text = source.get("userId"), message.get("text")
             token, key = (
@@ -56,9 +97,20 @@ def webhook(secret: str, allowed: set[str], reply: Reply) -> APIRouter:
                 isinstance(v, str) and v.strip() for v in (user, text, token, key)
             ):
                 continue
-            if user in allowed and key not in seen:
-                seen[key] = True
-                messages.append((user, text.strip(), token))
+            if user not in allowed or key in seen:
+                continue
+            if source.get("type") == "group":
+                group = source.get("groupId")
+                if not groups or not isinstance(group, str) or group not in groups:
+                    continue
+                text = group_question(message)
+                if not text:
+                    continue
+                user = f"group_{group}_{user}"
+            elif source.get("type") != "user":
+                continue
+            seen[key] = True
+            messages.append((user, text.strip(), token))
         if messages:
             tasks.add_task(process, messages)
         return {}

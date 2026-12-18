@@ -20,7 +20,6 @@
 | backend のノート・資料・タグの REST API | [knowledge-rest.md](application/backend/knowledge-rest.md) |
 | backend のグラフの検査 | [inspection.md](application/backend/inspection.md) |
 | backend の認証と保護 | [access-control.md](application/backend/access-control.md) |
-| backend の LINE の Webhook(メンションへの固定文言の返信) | [line-webhook.md](application/backend/line-webhook.md) |
 | backend のログ | [logging.md](application/backend/logging.md) |
 | backend の投入・書き出し・復元 | [data-transfer.md](application/backend/data-transfer.md) |
 | 画像の文字起こし(Document AI)の設計 | [transcription.md](application/backend/transcription.md) |

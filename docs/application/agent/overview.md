@@ -1,6 +1,6 @@
 # LINE からナレッジグラフに質問する
 
-`application/agent` は LINE の個別トークを受け付け、Google ADK の
+`application/agent` は LINE の個別トークとグループでの Bot 宛てメンションを受け付け、Google ADK の
 `knowledge` が Gemini と backend の MCP を使って回答する。
 質問と検索結果が Gemini に送られる。許可した全員が同じグラフを検索できるため、
 グラフの内容を共有してよい人だけを登録する。
@@ -26,9 +26,11 @@
 5. LINE Developers で `https://<公開ホスト>/api/v1/line/webhook` を登録し、
    接続確認後に Webhook を有効にする。許可したユーザーの個別トークから送信する。
 
-LINE のチャネルごとに Webhook URL は一つ。
-[既存のメンション検索](../backend/line-webhook.md) と併用する場合は別チャネルを使う。
-同じチャネルの URL を切り替えると、既存のグループメンションに応答しなくなる。
+グループでは `LINE_ALLOWED_GROUP_IDS` に許可する groupId をカンマ区切りで設定する。
+未設定なら個別トークのみ受け付ける。回答は参加者全員に見えるため、共有可能なグループだけを指定する。
+送信者も許可リストに必要。Bot 宛てのメンションを除いた本文が空の場合は返信しない。
+個別トークと各グループの履歴は送信者ごとに独立し、「リセット」はその会話だけに適用する。
+LINE Developers ではグループ参加を有効にし、Webhook URL は agent に統一する。
 
 ## 設定の読み込み
 
@@ -71,7 +73,7 @@ LINE のチャネルごとに Webhook URL は一つ。
   手元の agent から、OAuth で発行したトークンで接続する場合に使う。
 - ADK に公開するツールは search_graph、list_tags、list_notes、list_sources のみ。
   サービスアカウントでの接続では、backend も読み取りのツールだけを許可する。
-- 署名不正は 401。グループ、許可外、テキスト以外、重複イベントは処理せず 200。
+- 署名不正は 401。通常のグループ投稿、許可外、テキスト以外、重複イベントは処理せず 200。
   受信後に FastAPI のバックグラウンド処理で回答を生成し、40 秒で打ち切る。
   生成失敗時は再試行を促す。LINE への送信失敗時の自動再送は行わない。
 - 1 プロセス用。LINE の会話履歴と重複判定（24 時間、最大 1 万件）はメモリ上にあり、
@@ -115,7 +117,7 @@ GitHub Actions は backend と共通の Secrets（`GCP_PROJECT_ID`、
 
 ### セッションと長期記憶
 
-- Webhook はチャネルシークレットを鍵に HMAC で LINE userId を仮名化する。
+- Webhook はチャネルシークレットを鍵に HMAC で LINE userId（グループでは groupId と userId の組）を仮名化する。
   チャネルシークレットの変更で以前の会話は引き継げなくなる。
 - [Sessions](https://docs.cloud.google.com/gemini/platform/scale/sessions/manage-with-api)
   に会話とツール結果が保存される。TTL は作成から24時間で、発言ごとに延長しない。

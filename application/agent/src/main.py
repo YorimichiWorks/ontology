@@ -43,6 +43,9 @@ def create_app() -> FastAPI:
     settings = get_settings()
     user_ids = settings.require("line_allowed_user_ids").split(",")
     allowed = {v.strip() for v in user_ids if v.strip()}
+    groups = {
+        v.strip() for v in settings.line_allowed_group_ids.split(",") if v.strip()
+    }
     if not allowed:
         raise ValueError("Empty LINE allowlist")
     secret = settings.require("line_channel_secret")
@@ -51,7 +54,9 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with create_assistant(secret) as assistant:
-            app.include_router(webhook(secret, allowed, Reply(assistant, messenger)))
+            app.include_router(
+                webhook(secret, allowed, Reply(assistant, messenger), groups)
+            )
             yield
 
     return FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

@@ -335,3 +335,55 @@ def test_gemini_location(monkeypatch: pytest.MonkeyPatch) -> None:
         assert model.api_client is client.return_value
     assert client.call_args.kwargs["vertexai"] is True
     assert client.call_args.kwargs["location"] == "global"
+
+
+def test_group_mentions() -> None:
+    assistant, messenger = AsyncMock(), AsyncMock()
+    assistant.answer.return_value = "回答"
+    app = FastAPI()
+    app.include_router(
+        webhook("secret", {"u", "v"}, Reply(assistant, messenger), {"g", "h"})
+    )
+
+    def event(key, group="g", user="u", mentions=None, text="😀 @Bot 質問"):
+        return {
+            "type": "message",
+            "source": {"type": "group", "groupId": group, "userId": user},
+            "message": {
+                "type": "text",
+                "text": text,
+                "mention": {"mentionees": mentions},
+            },
+            "replyToken": key,
+            "webhookEventId": key,
+        }
+
+    bot = {"isSelf": True, "index": 3, "length": 4}
+    events = [
+        event("ordinary"),
+        event("other", mentions=[bot | {"isSelf": False}]),
+        event("blocked", "x", mentions=[bot]),
+        event("unknown", user="x", mentions=[bot]),
+        event("empty", mentions=[bot | {"index": 0}], text="@Bot"),
+        event("bad", mentions=[bot | {"index": 1}]),
+        event("first", mentions=[bot]),
+        event("first", mentions=[bot]),
+        event("second", "h", mentions=[bot]),
+        event("third", user="v", mentions=[bot]),
+    ]
+    body = json.dumps({"events": events}).encode()
+    signature = base64.b64encode(hmac.digest(b"secret", body, "sha256")).decode()
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                "/api/v1/line/webhook",
+                content=body,
+                headers={"x-line-signature": signature},
+            ).status_code
+            == 200
+        )
+    assert assistant.answer.await_count == 3
+    for identity in ("group_g_u", "group_h_u", "group_g_v"):
+        assistant.answer.assert_any_await(identity, "😀  質問")
+    assert messenger.reply.await_count == 3
+    messenger.reply.assert_any_await("first", "回答")
