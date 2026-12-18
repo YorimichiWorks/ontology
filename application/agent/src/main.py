@@ -43,9 +43,9 @@ def create_app() -> FastAPI:
     settings = get_settings()
     user_ids = settings.require("line_allowed_user_ids").split(",")
     allowed = {v.strip() for v in user_ids if v.strip()}
-    groups = {
-        v.strip() for v in settings.line_allowed_group_ids.split(",") if v.strip()
-    }
+    group_ids = settings.line_allowed_group_ids
+    raw_groups = group_ids.get_secret_value() if group_ids else ""
+    groups = {v.strip() for v in raw_groups.split(",") if v.strip()}
     if not allowed:
         raise ValueError("Empty LINE allowlist")
     secret = settings.require("line_channel_secret")

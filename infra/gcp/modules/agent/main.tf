@@ -4,6 +4,7 @@ locals {
     "agent-line-channel-secret",
     "agent-line-access-token",
     "agent-line-allowed-user-ids",
+    "agent-line-allowed-group-ids",
   ]
   # Agent Runtime が環境変数として読むシークレット
   runtime_secrets = [

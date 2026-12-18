@@ -153,12 +153,16 @@ read -rs VALUE && printf '%s' "$VALUE" |
 # 許可する LINE の userId(カンマ区切り)
 read -rs VALUE && printf '%s' "$VALUE" |
   gcloud secrets versions add agent-line-allowed-user-ids --data-file=-
+
+# 許可する LINE の groupId(カンマ区切り。グループを使わない場合は none)
+read -rs VALUE && printf '%s' "$VALUE" |
+  gcloud secrets versions add agent-line-allowed-group-ids --data-file=-
 ```
 
 3. agent が backend の MCP を呼べるように、`Deploy backend` でサービスアカウントの
    認証に対応した版を反映しておく。
-   グループを利用する場合は GitHub Actions の Variables に `LINE_ALLOWED_GROUP_IDS`
-   (許可する groupId のカンマ区切り) を登録する。変更後は再デプロイする。
+   シークレットに版がないとデプロイに失敗するため、グループを使わない場合も
+   `agent-line-allowed-group-ids` に `none` を登録する。値を変えたら再デプロイする。
 4. `Deploy agent` を実行する。それまで `ontology-agent` は初期イメージのままになる。
 5. LINE Developers の Webhook URL に
    `<terraform output -raw agent_url>/api/v1/line/webhook` を設定する。

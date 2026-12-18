@@ -28,7 +28,7 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
 | `ontology-deploy` | `Deploy backend`、`Deploy frontend` | Artifact Registry の `ontology` | `artifactregistry.writer` |
 | | | Cloud Run の `ontology-backend`、`ontology-frontend` | `run.developer` |
 | | | `ontology-backend`、`ontology-frontend` サービスアカウント | `iam.serviceAccountUser` |
-| `ontology-agent` | Cloud Run | agent の LINE の3つのシークレット | `secretmanager.secretAccessor` |
+| `ontology-agent` | Cloud Run | agent の LINE の4つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクトの Agent Runtime | `ontologyAgentCaller`(取得と呼び出しだけ) |
 | `ontology-agent-runtime` | Agent Runtime | agent の残りの2つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクト | `aiplatform.user`、`aiplatform.sessionUser` |
@@ -85,6 +85,7 @@ backend は公開されているため、呼び出しに IAM ロールは付け�
 | `agent-line-channel-secret` | agent 用の LINE のチャネルシークレット | agent |
 | `agent-line-access-token` | agent 用の LINE のチャネルアクセストークン | agent |
 | `agent-line-allowed-user-ids` | 許可する LINE の userId | agent |
+| `agent-line-allowed-group-ids` | 許可する LINE の groupId | agent |
 | `agent-mcp-url` | backend の MCP の URL(Terraform が登録) | Agent Runtime |
 | `agent-gemini-config` | Gemini の設定(Terraform が登録) | Agent Runtime |
 
