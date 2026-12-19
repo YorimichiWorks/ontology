@@ -250,3 +250,57 @@ describe('useAutoCapture', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1')
   })
 })
+
+describe('自動ページ送り', () => {
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('保存後に一度だけ送り、上限の画像を保存したら送らずに停止する', async () => {
+    const { session, hook, tick } = setup({ maxImages: 2 })
+    session.advance = vi.fn(async () => {})
+    await act(() => hook.result.current.start())
+    await tick()
+    expect(session.advance).not.toHaveBeenCalled()
+    await tick()
+    expect(hook.result.current.images).toHaveLength(1)
+    expect(session.advance).toHaveBeenCalledTimes(1)
+    await tick(1500)
+    session.show(solid(200))
+    await tick()
+    await tick()
+    expect(hook.result.current.images).toHaveLength(2)
+    expect(hook.result.current.stopReason).toBe('limit')
+    expect(session.advance).toHaveBeenCalledTimes(1)
+    expect(session.stopped).toBe(true)
+  })
+
+  it('最終ページで変化がなくてもキーを再送しない', async () => {
+    const { session, hook, tick } = setup()
+    session.advance = vi.fn(async () => {})
+    await act(() => hook.result.current.start())
+    await tick()
+    await tick()
+    await tick(IDLE_MS)
+    expect(session.advance).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.stopReason).toBe('idle-timeout')
+  })
+
+  it('PNG の変換中に停止したらキーを送らない', async () => {
+    const { session, hook, tick } = setup()
+    session.advance = vi.fn(async () => {})
+    let finish = () => {}
+    const png = new Promise<Blob>((resolve) => {
+      finish = () => resolve(new Blob())
+    })
+    const grab = session.grab
+    session.grab = async () => ({ ...(await grab()), toPng: () => png })
+    await act(() => hook.result.current.start())
+    await tick()
+    await tick()
+    act(() => hook.result.current.stop())
+    await act(async () => finish())
+    expect(session.advance).not.toHaveBeenCalled()
+  })
+})

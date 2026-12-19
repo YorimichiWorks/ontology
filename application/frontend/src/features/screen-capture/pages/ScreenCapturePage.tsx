@@ -10,6 +10,7 @@ import { downloadBlob } from '../download'
 import { useDriveClient } from '../drive/drive-context'
 import { useAutoCapture } from '../hooks/use-auto-capture'
 import type { StopReason } from '../hooks/use-auto-capture'
+import { startTabCapture, type Arrow } from '../tab-capture'
 import { createCaptureSound } from '../sound'
 import type { CaptureSound } from '../sound'
 import { createZip, zipFileName } from '../zip'
@@ -19,6 +20,7 @@ const IDLE_SECONDS_OPTIONS = [5, 10, 15, 30, 60]
 const DEFAULT_IDLE_SECONDS = 10
 
 const stopMessages: Record<StopReason, (idleSeconds: number) => string> = {
+  limit: () => '指定した撮影枚数に達したため終了しました。',
   user: () => '停止しました。',
   'idle-timeout': (seconds) => `${seconds}秒間、画面が変わらなかったため終了しました。`,
   ended: () => '画面の共有が停止されたため終了しました。',
@@ -29,6 +31,9 @@ export function ScreenCapturePage() {
   const supported = isScreenCaptureSupported()
   const idleSelectId = useId()
   const driveClient = useDriveClient()
+  const [automatic, setAutomatic] = useState(false)
+  const [direction, setDirection] = useState<Arrow>('ArrowRight')
+  const [maxImages, setMaxImages] = useState(100)
   const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
   // 終了の文言は、記録したときの秒数で出す(終了後に選び直しても変わらないように)。
   const [recordedIdleSeconds, setRecordedIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
@@ -37,6 +42,8 @@ export function ScreenCapturePage() {
   const soundRef = useRef<CaptureSound | null>(null)
 
   const capture = useAutoCapture({
+    startSession: automatic ? (signal) => startTabCapture(direction, signal) : undefined,
+    maxImages,
     idleTimeoutMs: idleSeconds * 1000,
     onCaptured: () => {
       if (soundEnabled) soundRef.current?.capture()
@@ -85,7 +92,9 @@ export function ScreenCapturePage() {
 
   let statusMessage = ''
   if (capture.status === 'starting') {
-    statusMessage = '共有する画面を選んでください。'
+    statusMessage = automatic
+      ? '30秒以内に対象タブで拡張機能をクリックしてください。'
+      : '共有する画面を選んでください。'
   } else if (recording) {
     statusMessage = `記録中です。画面が変わって落ち着くたびに撮影します。${recordedIdleSeconds}秒間変化がなければ終了します。`
   } else if (capture.stopReason !== null) {
@@ -103,11 +112,59 @@ export function ScreenCapturePage() {
         <div className="space-y-1">
           <h2 className="font-medium">記録</h2>
           <p className="text-sm text-muted-foreground">
-            開始してウィンドウを選んだら、対象のアプリに切り替えて矢印キーでページを進めてください。
-            スライドショー(全画面)にすると、スライドだけが写ります。
+            {automatic ? (
+              '開始後、撮影したいタブで Chrome 拡張機能「Ontology 自動ページ送り」をクリックしてください。撮影ごとに矢印キーを1回送ります。拡張機能をもう一度クリックすると停止します。'
+            ) : (
+              <>
+                開始してウィンドウを選んだら、対象のアプリに切り替えて矢印キーでページを進めてください。
+                スライドショー(全画面)にすると、スライドだけが写ります。
+              </>
+            )}
           </p>
         </div>
 
+        {supported && (
+          <fieldset disabled={busy} className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={automatic}
+                onChange={(e) => setAutomatic(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              自動ページ送り（Chrome 拡張機能）
+            </label>
+            {automatic && (
+              <>
+                <label>
+                  送信キー{' '}
+                  <select
+                    className="h-9 rounded-md border bg-background px-2"
+                    value={direction}
+                    onChange={(e) => setDirection(e.target.value as Arrow)}
+                  >
+                    <option value="ArrowRight">→ 右矢印</option>
+                    <option value="ArrowLeft">← 左矢印</option>
+                  </select>
+                </label>
+                <label>
+                  最大撮影枚数{' '}
+                  <select
+                    className="h-9 rounded-md border bg-background px-2"
+                    value={maxImages}
+                    onChange={(e) => setMaxImages(Number(e.target.value))}
+                  >
+                    {[2, 5, 10, 30, 50, 100, 200, 500].map((n) => (
+                      <option key={n} value={n}>
+                        {n}枚
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </fieldset>
+        )}
         {!supported ? (
           <p role="alert" className="text-sm text-destructive">
             このブラウザでは使えません。パソコンの Chrome または Edge で開いてください。
@@ -139,7 +196,7 @@ export function ScreenCapturePage() {
               />
               撮影時に音を鳴らす
             </label>
-            {recording ? (
+            {recording || (automatic && busy) ? (
               <Button variant="destructive" onClick={capture.stop}>
                 <Square />
                 停止
@@ -158,7 +215,9 @@ export function ScreenCapturePage() {
         </p>
         {capture.error !== null && (
           <p role="alert" className="text-sm text-destructive">
-            {capture.error}
+            {automatic && capture.stopReason === null
+              ? '接続できませんでした。拡張機能のインストール、接続許可、対象タブを確認してください。'
+              : capture.error}
           </p>
         )}
         {capture.stream !== null && <CapturePreview stream={capture.stream} />}
