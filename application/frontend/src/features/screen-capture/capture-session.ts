@@ -26,6 +26,10 @@ export function isScreenCaptureSupported(): boolean {
 /** 共有する画面を利用者に選んでもらい、共有を始める。拒否されると `NotAllowedError` になる。 */
 export async function startDisplayCapture(): Promise<CaptureSession> {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+  return createCaptureSession(stream)
+}
+
+export function createCaptureSession(stream: MediaStream): CaptureSession {
   const [track] = stream.getVideoTracks()
   if (track === undefined) {
     stream.getTracks().forEach((t) => t.stop())
