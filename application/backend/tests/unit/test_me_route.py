@@ -40,6 +40,7 @@ def test_returns_email_of_allowed_user():
     response = _get("alice")
 
     assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert response.json() == {"email": "alice@example.com"}
 
 
@@ -55,6 +56,7 @@ def test_returns_401_without_valid_token(token):
     response = _get(token)
 
     assert response.status_code == 401
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["www-authenticate"] == "Bearer"
 
 
@@ -70,4 +72,5 @@ def test_allows_get_preflight_from_frontend_origin():
         )
 
     assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["access-control-allow-origin"] == _ORIGIN

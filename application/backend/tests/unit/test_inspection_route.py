@@ -67,6 +67,7 @@ def test_returns_counts_and_findings():
     response = _post(inspect_graph)
 
     assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
     body = response.json()
     assert body["counts"] == {"notes": 2, "sources": 1, "tags": 3}
     assert body["findings"] == [
@@ -88,6 +89,7 @@ def test_rejects_unauthenticated_and_unallowed_users_without_inspecting(token):
     response = _post(inspect_graph, token)
 
     assert response.status_code == 401
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["www-authenticate"] == "Bearer"
     assert inspect_graph.calls == 0
 
