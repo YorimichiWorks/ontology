@@ -67,8 +67,9 @@ agent はブラウザで OAuth できないため、Google の ID トークン�
 REST は、MCP の OAuth ではなく、frontend が取得した Google の
 ID トークンで認証する([transcription.md](transcription.md))。
 
+- REST API と MCP の HTTP 応答には共通ミドルウェアで `X-Content-Type-Options: nosniff` を付ける。
 - `FRONTEND_ORIGIN` のオリジンだけを CORS で許可する。プリフライト(OPTIONS)は
-  認証の前に、最も外側のミドルウェアが処理する。`Retry-After` は読み取れるよう公開する。
+  認証の前に CORS ミドルウェアが処理する。`Retry-After` は読み取れるよう公開する。
 - `ID_TOKEN_AUDIENCE`(frontend の Google クライアント ID)を `aud` として検証する。
   署名、有効期限、`iss` は `google-auth` が確認する。
 - `email_verified` が `true` で、メールが `AUTH_ALLOWED_EMAILS` にある利用者だけを通す。

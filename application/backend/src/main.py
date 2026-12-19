@@ -20,6 +20,7 @@ from presentation.http.paths import (
     TRANSCRIPT_FORMAT_PATH,
     TRANSCRIPTIONS_PATH,
 )
+from presentation.http.security_headers import SecurityHeadersMiddleware
 from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
@@ -28,8 +29,8 @@ from presentation.mcp.server import create_mcp_server
 
 def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middleware]:
     """HTTP のミドルウェアを、適用する順に並べて返す。"""
-    middleware = []
-    # プリフライト(OPTIONS)は認証を通らないため、最も外側で処理する。
+    middleware: list[Middleware] = [Middleware(SecurityHeadersMiddleware)]
+    # プリフライト(OPTIONS)は認証を通らないため、認証より先に処理する。
     if settings.frontend_origin:
         middleware.append(
             Middleware(
