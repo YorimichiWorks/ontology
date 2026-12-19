@@ -1,6 +1,6 @@
-from collections.abc import Sequence
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
+from domain.knowledge_graph.entities.note import NoteLinkChanges
 from domain.knowledge_graph.ports.note_targets import NoteTargetFinder
 
 KnowledgeLabel = Literal["Note", "Source"]
@@ -17,12 +17,10 @@ class KnowledgeEditor(Protocol):
 
 
 class NoteEditor(NoteTargetFinder, Protocol):
-    def update_note(
-        self, id: str, changes: dict[str, str | None], links: dict[str, Sequence[Any]]
-    ) -> None:
-        """プロパティと、links に含まれる種類のリレーションを1回で置き換える。
+    def update_note(self, id: str, changes: dict[str, str | None], links: NoteLinkChanges) -> None:
+        """プロパティと、指定された種類のリレーションを1回で置き換える。
 
-        links のキーは references / tags / related_notes。含まれない種類は変更しない。
+        None の種類は変更せず、空タプルの種類は全件削除する。
         未登録のタグは作成する。ノートが存在しなければ KnowledgeNotFoundError を送出する。
         """
         ...
