@@ -26,7 +26,7 @@ class UpdateNote:
         links = Note.build_link_changes(id, references, tags, related_notes)
         check_note_targets(
             self._editor,
-            {reference.source_id for reference in links.get("references", ())},
-            links.get("related_notes", ()),
+            {reference.source_id for reference in (links.references or ())},
+            links.related_notes or (),
         )
         self._editor.update_note(id, changes, links)

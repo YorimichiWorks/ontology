@@ -1,10 +1,10 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 from dataclasses import asdict
 from typing import Any, LiteralString
 
 from neo4j import ManagedTransaction
 
-from domain.knowledge_graph.entities.note import Note
+from domain.knowledge_graph.entities.note import Note, NoteLinkChanges
 from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.errors import (
     KnowledgeNotFoundError,
@@ -60,20 +60,20 @@ CREATE (n:Note)
 SET n = $row, n.created_at = datetime(), n.updated_at = datetime()
 """
 
-_DELETE_NOTE_LINKS = {
-    "references": """
+_DELETE_NOTE_REFERENCES = """
 MATCH (:Note {id: $id})-[r:REFERENCES]->()
 DELETE r
-""",
-    "tags": """
+"""
+
+_DELETE_NOTE_TAGS = """
 MATCH (:Note {id: $id})-[r:TAGGED]->()
 DELETE r
-""",
-    "related_notes": """
+"""
+
+_DELETE_NOTE_RELATED_NOTES = """
 MATCH (:Note {id: $id})-[r:RELATED_TO]->()
 DELETE r
-""",
-}
+"""
 
 _UPDATE_NOTE = """
 MATCH (n:Note {id: $id})
@@ -146,9 +146,7 @@ class Neo4jEditRepository:
         row = with_name(dict(changes)) if "title" in changes else changes
         self._executor.write(_change_node, query, label, id, {"changes": row})
 
-    def update_note(
-        self, id: str, changes: dict[str, str | None], links: dict[str, Sequence[Any]]
-    ) -> None:
+    def update_note(self, id: str, changes: dict[str, str | None], links: NoteLinkChanges) -> None:
         row = with_name(dict(changes)) if "title" in changes else changes
         self._executor.write(_update_note, id, row, links)
 
@@ -191,23 +189,29 @@ def _change_node(
 
 
 def _update_note(
-    tx: ManagedTransaction, id: str, changes: dict[str, Any], links: dict[str, Sequence[Any]]
+    tx: ManagedTransaction, id: str, changes: dict[str, Any], links: NoteLinkChanges
 ) -> None:
     """プロパティと、指定された種類のリレーションを1つのトランザクションで置き換える。"""
     _change_node(tx, _UPDATE_NOTE, "Note", id, {"changes": changes})
-    for name, values in links.items():
-        tx.run(_DELETE_NOTE_LINKS[name], id=id)
-        _save_note_links(tx, id, name, values)
+    _save_note_links(tx, id, links, replace=True)
 
 
-def _save_note_links(tx: ManagedTransaction, id: str, name: str, values: Sequence[Any]) -> None:
-    if name == "references":
-        rows = [{"note_id": id, **asdict(r)} for r in values]
+def _save_note_links(
+    tx: ManagedTransaction, id: str, links: NoteLinkChanges, *, replace: bool
+) -> None:
+    if links.references is not None:
+        if replace:
+            tx.run(_DELETE_NOTE_REFERENCES, id=id)
+        rows = [{"note_id": id, **asdict(r)} for r in links.references]
         _save_links(tx, SAVE_REFERENCES, rows)
-    elif name == "tags":
-        tx.run(SAVE_TAGS, rows=[{"note_id": id, "tag": t} for t in values])
-    else:
-        rows = [{"note_id": id, "related_id": r} for r in set(values)]
+    if links.tags is not None:
+        if replace:
+            tx.run(_DELETE_NOTE_TAGS, id=id)
+        tx.run(SAVE_TAGS, rows=[{"note_id": id, "tag": t} for t in links.tags])
+    if links.related_notes is not None:
+        if replace:
+            tx.run(_DELETE_NOTE_RELATED_NOTES, id=id)
+        rows = [{"note_id": id, "related_id": r} for r in set(links.related_notes)]
         _save_links(tx, SAVE_RELATED_NOTES, rows)
 
 
@@ -228,6 +232,7 @@ def _create_source(tx: ManagedTransaction, source: Source) -> None:
 
 def _create_note(tx: ManagedTransaction, note: Note) -> None:
     tx.run(_CREATE_NOTE, row=note_row(note))
-    _save_note_links(tx, note.id, "references", note.references)
-    _save_note_links(tx, note.id, "tags", note.tags)
-    _save_note_links(tx, note.id, "related_notes", note.related_notes)
+    links = NoteLinkChanges(
+        references=note.references, tags=note.tags, related_notes=note.related_notes
+    )
+    _save_note_links(tx, note.id, links, replace=False)

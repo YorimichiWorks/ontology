@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from domain.knowledge_graph.entities.knowledge_properties import (
     TITLE_AND_KIND_LIMITS,
@@ -31,6 +30,15 @@ class Reference:
     def __post_init__(self) -> None:
         check_limit("Reference source_id", self.source_id, MAX_ID_LENGTH)
         check_limit("Reference location", self.location or "", MAX_LOCATION_LENGTH)
+
+
+@dataclass(frozen=True)
+class NoteLinkChanges:
+    """種類ごとに None は変更なし、空タプルは全件削除、それ以外は全件置換。"""
+
+    references: tuple[Reference, ...] | None = None
+    tags: tuple[str, ...] | None = None
+    related_notes: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -65,21 +73,16 @@ class Note:
         references: Sequence[Reference] | None = None,
         tags: Sequence[str] | None = None,
         related_notes: Sequence[str] | None = None,
-    ) -> dict[str, tuple[Any, ...]]:
+    ) -> NoteLinkChanges:
         """指定されたリレーション項目を整えて検証し、置き換える値を返す。"""
-        changes: dict[str, tuple[Any, ...]] = {}
-        if references is not None:
-            changes["references"] = tuple(dict.fromkeys(references))
-        if tags is not None:
-            changes["tags"] = tuple(dict.fromkeys(tag.strip() for tag in tags))
-        if related_notes is not None:
-            changes["related_notes"] = tuple(dict.fromkeys(related_notes))
-        _check_links(
-            id,
-            changes.get("references", ()),
-            changes.get("tags", ()),
-            changes.get("related_notes", ()),
+        changes = NoteLinkChanges(
+            references=tuple(dict.fromkeys(references)) if references is not None else None,
+            tags=tuple(dict.fromkeys(tag.strip() for tag in tags)) if tags is not None else None,
+            related_notes=tuple(dict.fromkeys(related_notes))
+            if related_notes is not None
+            else None,
         )
+        _check_links(id, changes.references or (), changes.tags or (), changes.related_notes or ())
         return changes
 
 
