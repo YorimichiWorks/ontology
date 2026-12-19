@@ -12,13 +12,14 @@ export const CAPTURE_INTERVAL_MS = 300
 export type CaptureStatus = 'idle' | 'starting' | 'recording'
 
 /** 記録が終わった理由。`user` は停止ボタン、`ended` はブラウザ側での共有の停止。 */
-export type StopReason = 'user' | 'idle-timeout' | 'ended' | 'error'
+export type StopReason = 'user' | 'idle-timeout' | 'ended' | 'error' | 'limit'
 
 export interface AutoCaptureOptions {
   /** 最後の変化からこの時間、画面が変わらなければ終える。 */
   idleTimeoutMs: number
   intervalMs?: number
-  startSession?: () => Promise<CaptureSession>
+  maxImages?: number
+  startSession?: (signal: AbortSignal) => Promise<CaptureSession>
   startTicker?: (intervalMs: number, onTick: () => void) => StopTicker
   now?: () => number
   /** 撮ると決めたときに呼ぶ。合図が遅れないよう、PNG への変換を待たない。 */
@@ -40,7 +41,8 @@ interface TickContext {
   now: () => number
   /** この記録がまだ続いているか。 */
   isCurrent: () => boolean
-  isMounted: () => boolean
+  maxImages: number
+  onLimit: () => void
   onDetected: () => void
   onCapture: (blob: Blob, thumbnail: Thumbnail) => void
   onIdleTimeout: () => void
@@ -53,16 +55,19 @@ function createTick({
   detector,
   now,
   isCurrent,
-  isMounted,
+  maxImages,
+  onLimit,
   onDetected,
   onCapture,
   onIdleTimeout,
   onError,
 }: TickContext): () => Promise<void> {
   let busy = false
+  let count = 0
+  let resumeAt = 0
   return async () => {
     // 前回のフレームの処理(PNG への変換など)が終わるまで、次を取り出さない。
-    if (busy || !isCurrent()) return
+    if (busy || !isCurrent() || now() < resumeAt) return
     busy = true
     let frame: CaptureFrame | undefined
     try {
@@ -72,8 +77,14 @@ function createTick({
       if (observation === 'capture') {
         onDetected()
         const blob = await frame.toPng()
-        if (!isMounted()) return
+        if (!isCurrent()) return
         onCapture(blob, frame.thumbnail)
+        if (session.advance) {
+          if (++count >= maxImages) return onLimit()
+          await session.advance()
+          // ページ切り替え直後の読み込み画面を避ける。
+          resumeAt = now() + 1000
+        }
       } else if (observation === 'idle-timeout') {
         onIdleTimeout()
       }
@@ -99,6 +110,7 @@ function revokeImages(images: CapturedImage[]): void {
 export function useAutoCapture({
   idleTimeoutMs,
   intervalMs = CAPTURE_INTERVAL_MS,
+  maxImages = 100,
   startSession = startDisplayCapture,
   startTicker = startWorkerTicker,
   now = Date.now,
@@ -114,7 +126,7 @@ export function useAutoCapture({
   // タイマーから呼ぶ処理は描画を待たずに最新の値を読むため、ref にも持つ。
   const imagesRef = useRef<CapturedImage[]>([])
   const runningRef = useRef<Running | null>(null)
-  const startingRef = useRef(false)
+  const startingRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
   const nextIdRef = useRef(1)
   // 記録中に呼び出し側の設定(音のオン・オフなど)が変わっても、最新のものを呼ぶ。
@@ -131,6 +143,11 @@ export function useAutoCapture({
   }, [])
 
   const halt = useCallback((reason: StopReason) => {
+    if (startingRef.current) {
+      startingRef.current.abort()
+      startingRef.current = null
+      if (mountedRef.current) setStatus('idle')
+    }
     const running = runningRef.current
     if (running === null) return
     runningRef.current = null
@@ -145,16 +162,18 @@ export function useAutoCapture({
 
   const start = useCallback(async () => {
     if (runningRef.current !== null || startingRef.current) return
-    startingRef.current = true
+    const controller = new AbortController()
+    startingRef.current = controller
     setError(null)
     setStopReason(null)
     setStatus('starting')
 
     let session: CaptureSession
     try {
-      session = await startSession()
+      session = await startSession(controller.signal)
     } catch (e) {
-      startingRef.current = false
+      if (controller.signal.aborted) return
+      startingRef.current = null
       if (!mountedRef.current) return
       setStatus('idle')
       // 共有の選択を取り消しただけなら、エラーとして見せない。
@@ -163,14 +182,22 @@ export function useAutoCapture({
       }
       return
     }
-    startingRef.current = false
+    if (controller.signal.aborted) {
+      session.stop()
+      return
+    }
+    startingRef.current = null
     if (!mountedRef.current) {
       session.stop()
       return
     }
 
+    const firstId = nextIdRef.current
     const isCaptured = (thumbnail: Thumbnail) =>
-      imagesRef.current.some((image) => isSameFrame(image.thumbnail, thumbnail))
+      imagesRef.current.some(
+        (image) =>
+          (!session.advance || image.id >= firstId) && isSameFrame(image.thumbnail, thumbnail),
+      )
     const token = {}
     const isCurrent = () => runningRef.current?.token === token
     const tick = createTick({
@@ -178,7 +205,8 @@ export function useAutoCapture({
       detector: new AutoCaptureDetector(idleTimeoutMs, now(), isCaptured),
       now,
       isCurrent,
-      isMounted: () => mountedRef.current,
+      maxImages,
+      onLimit: () => halt('limit'),
       onDetected: () => onCapturedRef.current?.(),
       onCapture: (blob, thumbnail) => {
         const image: CapturedImage = {
@@ -206,7 +234,7 @@ export function useAutoCapture({
     })
     setStream(session.stream)
     setStatus('recording')
-  }, [halt, idleTimeoutMs, intervalMs, now, startSession, startTicker, updateImages])
+  }, [halt, maxImages, idleTimeoutMs, intervalMs, now, startSession, startTicker, updateImages])
 
   const stop = useCallback(() => halt('user'), [halt])
 

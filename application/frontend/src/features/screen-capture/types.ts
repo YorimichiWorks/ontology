@@ -18,6 +18,7 @@ export interface CaptureSession {
   /** プレビューに映す映像。テスト用の実装では持たない。 */
   stream: MediaStream | null
   grab(): Promise<CaptureFrame>
+  advance?(): Promise<void>
   stop(): void
   /** ブラウザ側で共有を止めたときに呼ばれる。 */
   onEnded(listener: () => void): void
