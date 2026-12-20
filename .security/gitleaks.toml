@@ -1,2 +1,10 @@
 [extend]
 useDefault = true
+
+# Chrome 拡張機能の ID を固定するための公開鍵（秘密情報ではない）
+[[allowlists]]
+description = "Chrome extension public key"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^application/frontend/chrome-extension/manifest\.json$''']
+regexes = ['''^\s*"key":\s*"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A[A-Za-z0-9+/]+IDAQAB",?\s*$''']
