@@ -3,19 +3,19 @@ name = "ontology-backend"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-    "pydantic-settings>=2.0",
-    "fastmcp>=4.2,<5",
+    "pydantic-settings>=2.16.4",
+    "fastmcp>=4.2.10,<5",
     "mcp>=2.3,<3",
     "py-key-value-aio[firestore]>=0.5",
     "cryptography",
     "starlette",
     "neo4j>=5.28",
-    "pyyaml>=6",
+    "pyyaml>=6.0.5",
     "structlog>=26.1.0",
     "google-auth[requests]>=2.63.1",
     "google-cloud-documentai>=3.17.0",
-    "python-multipart>=0.0.34",
-    "google-cloud-storage>=3.18.1",
+    "python-multipart>=0.0.35",
+    "google-cloud-storage>=3.18.2",
 ]
 
 [dependency-groups]
