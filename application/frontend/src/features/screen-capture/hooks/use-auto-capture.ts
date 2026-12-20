@@ -192,12 +192,13 @@ export function useAutoCapture({
       return
     }
 
-    const firstId = nextIdRef.current
+    // 自動モードは、離れた場所にある同じ見た目のページでも先へ進めるよう、直前の1枚とだけ比べる。
+    // その画像を一覧から削除しても判定が変わらないよう、一覧とは別に持つ。
+    let last: Thumbnail | null = null
     const isCaptured = (thumbnail: Thumbnail) =>
-      imagesRef.current.some(
-        (image) =>
-          (!session.advance || image.id >= firstId) && isSameFrame(image.thumbnail, thumbnail),
-      )
+      session.advance
+        ? last !== null && isSameFrame(last, thumbnail)
+        : imagesRef.current.some((image) => isSameFrame(image.thumbnail, thumbnail))
     const token = {}
     const isCurrent = () => runningRef.current?.token === token
     const tick = createTick({
@@ -215,6 +216,7 @@ export function useAutoCapture({
           url: URL.createObjectURL(blob),
           thumbnail,
         }
+        last = thumbnail
         updateImages((current) => [...current, image])
       },
       onIdleTimeout: () => halt('idle-timeout'),

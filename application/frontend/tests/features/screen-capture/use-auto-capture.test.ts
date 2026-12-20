@@ -287,6 +287,35 @@ describe('自動ページ送り', () => {
     expect(hook.result.current.stopReason).toBe('idle-timeout')
   })
 
+  it('直前でないページと同じ画面は撮って先へ進む', async () => {
+    const { session, hook, tick } = setup()
+    session.advance = vi.fn(async () => {})
+    await act(() => hook.result.current.start())
+    for (const value of [0, 100, 0, 200]) {
+      session.show(solid(value))
+      await tick(1500)
+      await tick()
+    }
+    expect(hook.result.current.images).toHaveLength(4)
+    expect(session.advance).toHaveBeenCalledTimes(4)
+  })
+
+  it('直前に撮った画像を削除しても、同じ画面のままなら撮り直さない', async () => {
+    const { session, hook, tick } = setup()
+    session.advance = vi.fn(async () => {})
+    await act(() => hook.result.current.start())
+    await tick()
+    await tick()
+    act(() => hook.result.current.remove(hook.result.current.images[0]!.id))
+    session.show(solid(100))
+    await tick(1500)
+    session.show(solid(0))
+    await tick()
+    await tick()
+    expect(hook.result.current.images).toHaveLength(0)
+    expect(session.advance).toHaveBeenCalledTimes(1)
+  })
+
   it('PNG の変換中に停止したらキーを送らない', async () => {
     const { session, hook, tick } = setup()
     session.advance = vi.fn(async () => {})
