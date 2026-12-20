@@ -92,6 +92,13 @@ Artifacts の `security-ツール名` 内の report.json を 7 日間保存す�
 既に main にある問題が例外追加自体を止める場合は修正を優先する。
 例外は個別の検出にのみ適用する。`env-files` の失敗は例外にできない。
 
+### Gitleaks の除外
+
+`.security/gitleaks.toml` では、`application/frontend/chrome-extension/manifest.json` の
+`"key"` だけからなる行を除外する。この値は拡張機能の ID を固定するための RSA 公開鍵で、
+秘密情報ではないが `generic-api-key` として検出される。`exceptions.json` の
+fingerprint はコミット SHA を含み、squash マージで変わるため、設定側で除外する。
+
 ## ローカル検証
 
 リポジトリ直下で Python 3.12、uv、Node.js/npm とワークフロー記載の版の
