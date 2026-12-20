@@ -21,6 +21,7 @@ PNG に撮り、まとめて ZIP でダウンロードするか、Google Drive �
 矢印キーでページをめくれる Web ページ(Chrome のタブ)が対象。拡張機能「Ontology 自動ページ送り」が要る。
 導入方法、権限、接続先の追加は
 [拡張機能の README](../../../application/frontend/chrome-extension/README.md) を参照する。
+デプロイ先で使うには、接続を許可した拡張機能を `scripts/build-extension.mjs` で手元に作る(手順は同じ README)。
 
 - 「自動ページ送り」をオンにし、送るキー(右矢印または左矢印)と最大撮影枚数
   (2〜500枚、既定 100枚)を選んで「開始」を押す。

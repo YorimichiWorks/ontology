@@ -11,7 +11,7 @@ const restrict = (patterns) => ({
 const forbid = (group, message) => ({ group, message })
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'public/mockServiceWorker.js'] },
+  { ignores: ['dist', 'node_modules', 'chrome-extension-deployed', 'public/mockServiceWorker.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -19,4 +19,19 @@ Chrome 118 以降のパソコン版で、矢印キーでページをめくれる
 
 拡張機能はクリックしたタブに対して `activeTab` と `tabCapture` で映像を取得し、強い操作権限を持つ `debugger` で左右の矢印だけを送ります。画像は接続したフロントエンドで処理します。組織のポリシーで導入やデバッグが制限されている場合は利用できません。
 
-既定の接続元は `http://localhost:5173` と `http://127.0.0.1:5173` です。別の環境では信頼するフロントエンドの URL（例として `https://app.example.org/*`）を `manifest.json` の `externally_connectable.matches` に、対応するオリジン（`https://app.example.org`）を `worker.js` の `origins` に追加し、拡張機能とフロントエンドを再読み込みしてください。撮影対象サイトの登録は不要です。
+既定の接続元は `http://localhost:5173` と `http://127.0.0.1:5173` です。撮影対象サイトの登録は不要です。
+
+## デプロイ先で使う
+
+デプロイ先からの接続を許可した拡張機能を、手元で作ります。デプロイ先の URL は公開しない値のため、`manifest.json` や `worker.js` に書いてコミットしないでください。
+
+1. `application/frontend` で次を実行します。URL は、ブラウザで実際に開くものを指定します（Cloud Run の URL には2つの形式があります）。
+
+   ```bash
+   node scripts/build-extension.mjs https://app.example.org
+   ```
+
+2. `chrome://extensions` で、読み込み済みの「Ontology 自動ページ送り」があれば削除し（ID が同じため）、`chrome-extension-deployed` フォルダを読み込みます。このフォルダは Git の管理外で、localhost からも引き続き使えます。
+3. デプロイ先の画面を再読み込みします。
+
+拡張機能を更新したときは、もう一度コマンドを実行してから、拡張機能を再読み込みします。
