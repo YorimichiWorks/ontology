@@ -194,6 +194,13 @@ def test_does_not_search_legacy_source_body(driver):
     assert _search_names(driver, "概要") == ["資料"]
 
 
+@pytest.mark.parametrize("name", ["Straße", "ﬁle", "Cafe\u0301", "ｶﾞｲﾄﾞ"])
+def test_finds_a_registered_name_by_itself(driver, name):
+    driver.execute_query("CREATE (:Tag {name: $name})", name=name)
+
+    assert _search_names(driver, name) == [name]
+
+
 def test_symbol_only_query_and_lucene_syntax_are_safe(driver):
     driver.execute_query("CREATE (:Tag {name: 'Python'}), (:Tag {name: 'C++'})")
 

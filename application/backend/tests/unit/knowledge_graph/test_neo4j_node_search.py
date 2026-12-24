@@ -33,6 +33,14 @@ def test_normalizes_and_removes_lucene_syntax():
     assert repository.search_nodes.call_args.kwargs["tag_query"] == ("name:(py* th* a* b*)")
 
 
+def test_keeps_characters_the_index_analyzer_does_not_fold():
+    search, repository = _search()
+
+    search.search("Straße ﬁle ｶﾞｲﾄﾞ", 20)
+
+    assert repository.search_nodes.call_args.kwargs["tag_query"] == ("name:(straße ﬁle ガイド)")
+
+
 def test_single_character_uses_prefix_match():
     search, repository = _search()
 
