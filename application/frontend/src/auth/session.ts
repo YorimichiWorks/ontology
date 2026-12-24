@@ -62,4 +62,5 @@ export function saveSession(session: AuthSession, storage: Storage = sessionStor
 
 export function clearSession(storage: Storage = sessionStorage): void {
   storage.removeItem(STORAGE_KEY)
+  storage.removeItem('ontology.revision')
 }

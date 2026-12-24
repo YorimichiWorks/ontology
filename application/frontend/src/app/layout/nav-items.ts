@@ -3,6 +3,7 @@ import {
   Camera,
   ClipboardCheck,
   FileText,
+  FilePenLine,
   House,
   Settings,
   Waypoints,
@@ -44,6 +45,12 @@ export const navItems: NavItem[] = [
     label: '文字起こし',
     description: '本の画像をテキストにする',
     icon: FileText,
+  },
+  {
+    path: '/revision',
+    label: 'テキスト校正',
+    description: 'AIで文章を整え、変更箇所を比較する',
+    icon: FilePenLine,
   },
   { path: '/settings', label: '設定', description: 'テーマなどの表示設定', icon: Settings },
 ]

@@ -11,6 +11,7 @@ from core.container import (
     build_transcribe_image,
 )
 from core.logging_config import configure_logging
+from infrastructure.gemini_reviser import GeminiReviser
 from presentation.http.inspection import register_inspection_route
 from presentation.http.knowledge import register_knowledge_routes
 from presentation.http.me import register_me_route
@@ -20,6 +21,7 @@ from presentation.http.paths import (
     TRANSCRIPT_FORMAT_PATH,
     TRANSCRIPTIONS_PATH,
 )
+from presentation.http.revision import register_revision_route
 from presentation.http.security_headers import SecurityHeadersMiddleware
 from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
@@ -84,6 +86,9 @@ def main() -> None:
     # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
     authenticator = build_id_token_authenticator(settings)
     register_me_route(server, authenticator)
+    key = settings.gemini_api_key
+    reviser = GeminiReviser(key.get_secret_value(), settings.revision_model) if key else None
+    register_revision_route(server, authenticator, reviser)
     register_knowledge_routes(server, authenticator, container)
     register_transcription_routes(
         server,

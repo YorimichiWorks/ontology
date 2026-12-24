@@ -4,6 +4,11 @@ import { knowledgeHandlers } from './knowledge-handlers'
 // 実 API が未実装の間、機能ごとのハンドラーをここに足してモックで開発する。
 // エンドポイントは docs/application/frontend/api-contract.md の取り決めに従う。
 export const handlers = [
+  http.post('*/api/v1/revisions', async ({ request }) => {
+    const { text } = (await request.json()) as { text: string }
+    await delay(300)
+    return HttpResponse.json({ text: text.replace(/(?:えーと?|あのー|えっと)、?/g, '') })
+  }),
   http.get('*/api/v1/health', () => HttpResponse.json({ status: 'ok' })),
 
   // ログインの確認。モックでは全員を許可する。

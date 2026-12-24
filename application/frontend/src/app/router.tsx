@@ -1,3 +1,4 @@
+import { RevisionPage } from '@/features/revision'
 import { createBrowserRouter } from 'react-router-dom'
 import { InspectionPage } from '@/features/inspection'
 import { KnowledgePage } from '@/features/knowledge'
@@ -27,6 +28,7 @@ export const routes = [
           { path: '/inspection', element: <InspectionPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },
           { path: '/transcription', element: <TranscriptionPage /> },
+          { path: '/revision', element: <RevisionPage /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

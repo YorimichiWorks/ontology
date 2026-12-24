@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # frontend からの REST 呼び出し。CORS で許可するオリジンと、ID トークンの aud
     frontend_origin: str | None = None
+    gemini_api_key: SecretStr | None = None
+    revision_model: str = Field("gemini-2.5-flash", pattern=r"^[a-zA-Z0-9.-]+$")
     id_token_audience: str | None = None
 
     google_client_id: str | None = None

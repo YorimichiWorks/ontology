@@ -3,6 +3,7 @@ name = "ontology-backend"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "httpx2",
     "pydantic-settings>=2.0",
     "fastmcp>=4.2,<5",
     "mcp>=2.3,<3",

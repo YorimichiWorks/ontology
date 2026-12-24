@@ -45,3 +45,19 @@ HTTP ステータスで失敗を表し、本文は次の形にする。
 | GET | `/api/v1/search?q=` | 検索。起点ノードだけを順位順に返す。`{ "results": [{ "type": "note" \| "source" \| "tag", "id", "title", "kind" }], "truncated": false }` | 同上 |
 
 機能を追加するときに、使うエンドポイントをこの表に追記する。
+
+## テキスト校正（/revision）
+
+`POST /api/v1/revisions` は他の REST API と同じ Bearer 認証を使う。
+本文 `text`（1〜8,000 文字）と修正指示 `instruction`（1〜500 文字）を
+JSON で受け、校正後の全文を `{"text":"…"}` で返す。空白だけの入力は不可。
+認証失敗は 401、入力不備は 422、キー未設定は 503、生成失敗や出力打ち切りは 502。
+
+- backend に `GEMINI_API_KEY` を設定する。モデルは `REVISION_MODEL` で変更できる
+  （既定値は `gemini-2.5-flash`）。キーをフロントエンドには渡さない。
+- frontend は `VITE_API_MODE=real` と `VITE_API_BASE_URL` を設定する。
+  mock モードでは決まった相槌をローカルで削除するだけで、指示は反映しない。
+- AI 実行時に本文と指示を Gemini に送信する。長文は分割し、全件成功後に履歴を追加する。
+  クリアはブラウザ側の通信を中止する。送信済みの生成処理や課金は取り消せない。
+- 本文、指示、履歴はタブの sessionStorage に保存し、クリアまたはログアウトで削除する。
+  保存容量を超えた場合は画面で警告する。必要な版は UTF-8 でダウンロードできる。

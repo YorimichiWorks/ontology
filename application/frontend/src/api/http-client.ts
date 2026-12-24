@@ -11,7 +11,7 @@ export interface HttpClientOptions {
 
 export interface HttpClient {
   get<T>(path: string): Promise<T>
-  post<T>(path: string, body?: unknown): Promise<T>
+  post<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T>
   /** multipart/form-data で送る。Content-Type は境界の文字列つきでブラウザが付ける。 */
   postForm<T>(path: string, form: FormData): Promise<T>
   put<T>(path: string, body?: unknown): Promise<T>
@@ -28,6 +28,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     path: string,
     body?: unknown,
     form?: FormData,
+    signal?: AbortSignal,
   ): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     const token = getToken()
@@ -48,6 +49,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       method,
       headers,
       body: payload,
+      signal,
     })
 
     if (!response.ok) {
@@ -68,7 +70,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 
   return {
     get: (path) => request('GET', path),
-    post: (path, body) => request('POST', path, body),
+    post: (path, body, signal) => request('POST', path, body, undefined, signal),
     postForm: (path, form) => request('POST', path, undefined, form),
     put: (path, body) => request('PUT', path, body),
     patch: (path, body) => request('PATCH', path, body),
