@@ -1,17 +1,27 @@
 import { createCaptureSession } from './capture-session'
+import type { TabArea } from './region'
 import type { CaptureSession } from './types'
 
 export type Arrow = 'ArrowLeft' | 'ArrowRight'
 const extensionId = 'mnnlopllicgklooflihkdmcjnjakiokb'
 
+/** 対象タブの上で範囲を選ぶ時間の上限。 */
+const SELECT_TIMEOUT_MS = 120_000
+
+type Message = 'waiting' | 'selecting' | 'cancelled' | 'sent' | { streamId: string; area?: TabArea }
+
 interface Port {
-  onMessage: { addListener(fn: (message: 'waiting' | 'sent' | { streamId: string }) => void): void }
+  onMessage: { addListener(fn: (message: Message) => void): void }
   onDisconnect: { addListener(fn: () => void): void }
   postMessage(message: string): void
   disconnect(): void
 }
 
-export function startTabCapture(key: Arrow, signal: AbortSignal): Promise<CaptureSession> {
+export function startTabCapture(
+  key: Arrow,
+  signal: AbortSignal,
+  selectRegion = false,
+): Promise<CaptureSession> {
   return new Promise((resolve, reject) => {
     const { chrome } = window as Window & {
       chrome?: { runtime?: { connect(id: string, options: { name: string }): Port } }
@@ -40,6 +50,12 @@ export function startTabCapture(key: Arrow, signal: AbortSignal): Promise<Captur
       clearTimeout(timeout)
       if (message === 'waiting') {
         timeout = window.setTimeout(stop, 30000)
+      } else if (message === 'selecting') {
+        timeout = window.setTimeout(stop, SELECT_TIMEOUT_MS)
+      } else if (message === 'cancelled') {
+        // 利用者の取り消しは、エラーとして見せない。
+        reject(new DOMException('cancelled', 'NotAllowedError'))
+        stop()
       } else if (message === 'sent') {
         acknowledge?.()
         acknowledge = undefined
@@ -61,6 +77,7 @@ export function startTabCapture(key: Arrow, signal: AbortSignal): Promise<Captur
           session.onEnded(stop)
           resolve({
             ...session,
+            area: message.area,
             stop,
             onEnded(listener) {
               ended = listener
@@ -79,5 +96,6 @@ export function startTabCapture(key: Arrow, signal: AbortSignal): Promise<Captur
         }
       }
     })
+    if (selectRegion) port.postMessage('select-region')
   })
 }

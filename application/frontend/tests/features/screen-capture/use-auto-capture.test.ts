@@ -361,6 +361,19 @@ describe('範囲を指定して撮影', () => {
     expect(hook.result.current.images).toHaveLength(1)
   })
 
+  it('対象タブの上で選んだ範囲があれば、静止画を出さずに記録を始める', async () => {
+    const { session, hook, tick } = setup({ selectRegion: true })
+    session.area = { from: { x: 0.1, y: 0.2 }, to: { x: 0.5, y: 0.8 }, width: 1000, height: 500 }
+    const grab = vi.spyOn(session, 'grab')
+
+    await act(() => hook.result.current.start())
+    expect(hook.result.current.status).toBe('recording')
+    expect(hook.result.current.still).toBeNull()
+    await tick()
+
+    expect(grab).toHaveBeenLastCalledWith(region)
+  })
+
   it('選択中に停止すると、共有を止める', async () => {
     const { session, hook } = setup({ selectRegion: true })
     await act(() => hook.result.current.start())

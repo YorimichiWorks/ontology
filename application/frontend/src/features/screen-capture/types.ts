@@ -1,4 +1,4 @@
-import type { Region } from './region'
+import type { Region, TabArea } from './region'
 
 /** 差分の比較に使う、縮小した白黒の画像。`data` は1画素1バイトの明るさ(0〜255)。 */
 export interface Thumbnail {
@@ -21,6 +21,8 @@ export interface CaptureFrame {
 export interface CaptureSession {
   /** プレビューに映す映像。テスト用の実装では持たない。 */
   stream: MediaStream | null
+  /** 対象タブの上で選んだ範囲。選んでいない場合は持たない。 */
+  area?: TabArea
   /** `region` を渡すと、その範囲を切り抜く。映像の大きさが変わっていれば失敗する。 */
   grab(region?: Region): Promise<CaptureFrame>
   advance?(): Promise<void>

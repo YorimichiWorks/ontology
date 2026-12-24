@@ -4,6 +4,14 @@ export interface Point {
   y: number
 }
 
+/** 対象タブの上で選んだ範囲。点は表示領域に対する割合で、大きさは CSS の画素。 */
+export interface TabArea {
+  from: Point
+  to: Point
+  width: number
+  height: number
+}
+
 /** 撮影する範囲(画素)。`source` は、範囲を指定したときの映像の大きさ。 */
 export interface Region {
   x: number
@@ -34,4 +42,23 @@ export function toRegion(
   const height = pixel(Math.max(a.y, b.y), sourceHeight) - y
   if (width < MIN_REGION_PIXELS || height < MIN_REGION_PIXELS) return null
   return { x, y, width, height, sourceWidth, sourceHeight }
+}
+
+/**
+ * タブの上で選んだ範囲を、映像の範囲にする。小さすぎる場合は `null`。
+ * 映像と表示領域の縦横比が違うと、映像の中央に表示領域が収まり、余白が付くものとして扱う。
+ */
+export function toTabRegion(
+  area: TabArea,
+  sourceWidth: number,
+  sourceHeight: number,
+): Region | null {
+  const scale = Math.min(sourceWidth / area.width, sourceHeight / area.height)
+  const marginX = (sourceWidth - area.width * scale) / 2
+  const marginY = (sourceHeight - area.height * scale) / 2
+  const toSource = ({ x, y }: Point): Point => ({
+    x: (marginX + x * area.width * scale) / sourceWidth,
+    y: (marginY + y * area.height * scale) / sourceHeight,
+  })
+  return toRegion(toSource(area.from), toSource(area.to), sourceWidth, sourceHeight)
 }

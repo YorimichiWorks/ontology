@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Ontology 自動ページ送り",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "118",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxHWLoBgp6J6UDuT2IhY8Y+hPVrn7NXF1FfguGCJj3Ifcq6EhZOIu2jqWPmGILjCJ0V6GG4l0IPXqHA/db2Ilse+5v6xWEUqXP8s+Sn7M5vBIdzeFOosJ+ZT6lCh60LE+yDriVql2cQsWTmC5VyaUuPX3LVFe65kaqwwEhb1I0Es6m9W5TNnT/kV2gGE5HS9nIX7++cS+VA3ugxrQbVABzm3zjEouN/i2KjUPtEKn1KNSXrsVvXIzZ+zWqO0o878YPLFQM/dGjg/TFK9HT0O8JZKeuxNNnywBkL9etm9dleGvT/96TwGZmk/rcR12OHaoX07oPp2MbL3bMGzTW5sHCQIDAQAB",
-  "permissions": ["activeTab", "tabCapture", "debugger"],
+  "permissions": ["activeTab", "tabCapture", "debugger", "scripting"],
   "action": {
     "default_title": "このタブを撮影してページを送る（もう一度押すと停止）"
   },

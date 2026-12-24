@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AutoCaptureDetector } from '../auto-capture-detector'
 import { startDisplayCapture } from '../capture-session'
 import { isSameFrame } from '../frame-diff'
-import { FrameSizeChangedError, type Region } from '../region'
+import { FrameSizeChangedError, toTabRegion, type Region } from '../region'
 import { startTicker as startWorkerTicker } from '../ticker'
 import type { StopTicker } from '../ticker'
 import type { CapturedImage, CaptureFrame, CaptureSession, Still, Thumbnail } from '../types'
@@ -267,6 +267,14 @@ export function useAutoCapture({
       }
     }
     try {
+      // 対象タブの上で範囲を選んであれば、そのまま記録を始める。
+      if (session.area) {
+        const frame = await session.grab()
+        frame.close()
+        if (!isCurrent()) return
+        const region = toTabRegion(session.area, frame.width, frame.height)
+        if (region) return record(region)
+      }
       const first = await grabStill()
       if (!isCurrent()) return
       let confirming = false
