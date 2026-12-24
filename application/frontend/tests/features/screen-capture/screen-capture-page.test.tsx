@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScreenCapturePage } from '@/features/screen-capture'
 import type * as Zip from '@/features/screen-capture/zip'
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   supported: true,
   startDisplayCapture: vi.fn(),
   startTicker: vi.fn(),
+  startTabCapture: vi.fn(),
   createZip: vi.fn(),
   downloadBlob: vi.fn(),
   sound: { capture: vi.fn(), finish: vi.fn(), close: vi.fn() },
@@ -17,6 +18,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/screen-capture/capture-session', () => ({
   isScreenCaptureSupported: () => mocks.supported,
   startDisplayCapture: mocks.startDisplayCapture,
+}))
+vi.mock('@/features/screen-capture/tab-capture', () => ({
+  startTabCapture: mocks.startTabCapture,
 }))
 vi.mock('@/features/screen-capture/sound', () => ({
   createCaptureSound: mocks.createCaptureSound,
@@ -69,6 +73,28 @@ describe('画面キャプチャのページ', () => {
         .map((img) => img.getAttribute('alt')),
     ).toEqual(['1枚目', '2枚目'])
     expect(screen.getByRole('heading', { name: '撮影した画像(2枚)' })).toBeInTheDocument()
+  })
+
+  it('範囲を指定してから記録を始める', async () => {
+    const { session, tick } = setup()
+    mocks.startTabCapture.mockResolvedValue(session)
+    const grab = vi.spyOn(session, 'grab')
+    await userEvent.click(screen.getByRole('checkbox', { name: /自動ページ送り/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: '範囲を指定して撮影' }))
+    await userEvent.click(screen.getByRole('button', { name: '開始' }))
+    const confirm = screen.getByRole('button', { name: 'この範囲で記録開始' })
+    expect(confirm).toBeDisabled()
+
+    const area = screen.getByTestId('region-area')
+    area.setPointerCapture = vi.fn()
+    area.getBoundingClientRect = () => new DOMRect(10, 20, 500, 250)
+    fireEvent.pointerDown(area, { isPrimary: true, button: 0, clientX: 410, clientY: 220 })
+    fireEvent.pointerUp(area, { isPrimary: true, clientX: 110, clientY: 70 })
+    await userEvent.click(confirm)
+    await tick()
+
+    expect(screen.getByRole('status')).toHaveTextContent('記録中です')
+    expect(grab).toHaveBeenLastCalledWith(expect.objectContaining({ x: 200, y: 100, width: 600 }))
   })
 
   it('停止すると、開始ボタンに戻り理由を表示する', async () => {
