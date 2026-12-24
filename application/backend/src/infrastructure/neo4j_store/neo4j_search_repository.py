@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 
 from neo4j import Record
 from neo4j.time import DateTime
@@ -7,22 +7,33 @@ from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.relationship import Relationship
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 
-# 資料の原文(body)は検索対象にしない。
-_LIST_SEARCH_DOCUMENTS = """
-MATCH (n)
-WHERE n.name IS :: STRING NOT NULL
-RETURN elementId(n) AS key, n.name AS name,
-       CASE
-         WHEN n:Note THEN n.body
-         WHEN n:Source THEN n.summary
-       END AS text
-"""
+_INDEX_TIMEOUT_SECONDS = 60
 
-_FIND_BY_KEYS = """
-UNWIND $keys AS key
-MATCH (n)
-WHERE elementId(n) = key
-RETURN key, labels(n) AS labels, properties(n) AS properties
+# 全文インデックスは、資料の原文(body)を含めないよう、ラベルごとに分ける。
+_FULLTEXT_INDEXES = (
+    "CREATE FULLTEXT INDEX note_search IF NOT EXISTS FOR (n:Note) ON EACH [n.name, n.body] "
+    "OPTIONS {indexConfig: {`fulltext.analyzer`: 'cjk'}}",
+    "CREATE FULLTEXT INDEX source_search IF NOT EXISTS FOR (n:Source) ON EACH [n.name, n.summary] "
+    "OPTIONS {indexConfig: {`fulltext.analyzer`: 'cjk'}}",
+    "CREATE FULLTEXT INDEX tag_search IF NOT EXISTS FOR (n:Tag) ON EACH [n.name] "
+    "OPTIONS {indexConfig: {`fulltext.analyzer`: 'cjk'}}",
+)
+_AWAIT_INDEXES = "CALL db.awaitIndexes($timeout)"
+
+_SEARCH_NODES = """
+CALL () {
+  CALL db.index.fulltext.queryNodes('note_search', $note_query) YIELD node, score
+  RETURN node, score
+  UNION
+  CALL db.index.fulltext.queryNodes('source_search', $source_query) YIELD node, score
+  RETURN node, score
+  UNION
+  CALL db.index.fulltext.queryNodes('tag_search', $tag_query) YIELD node, score
+  RETURN node, score
+}
+RETURN elementId(node) AS key, labels(node) AS labels, properties(node) AS properties
+ORDER BY score DESC, node.name, key
+LIMIT $limit
 """
 
 _FIND_NEIGHBORS = """
@@ -47,21 +58,22 @@ class Neo4jSearchRepository:
     def __init__(self, executor: Neo4jExecutor) -> None:
         self._executor = executor
 
-    def list_search_documents(self) -> dict[str, tuple[str, str]]:
-        """ノードごとの名前と、名前以外の検索対象の文章を返す。"""
-        return {
-            record["key"]: (record["name"], record["text"] or "")
-            for record in self._executor.read(_LIST_SEARCH_DOCUMENTS)
-        }
+    def ensure_search_indexes(self) -> None:
+        """全文インデックスを用意し、検索できる状態になるまで待つ。"""
+        self._executor.ensure_indexes(_FULLTEXT_INDEXES, _AWAIT_INDEXES, _INDEX_TIMEOUT_SECONDS)
 
-    def find_by_keys(self, keys: Sequence[str]) -> list[Node]:
-        if not keys:
-            return []
-        nodes = {
-            record["key"]: _to_node(record)
-            for record in self._executor.read(_FIND_BY_KEYS, keys=list(keys))
-        }
-        return [nodes[key] for key in keys if key in nodes]
+    def search_nodes(
+        self, note_query: str, source_query: str, tag_query: str, limit: int
+    ) -> list[Node]:
+        """全文インデックスで、関連度が高い順にノードを返す。同点は名前の順にする。"""
+        records = self._executor.read(
+            _SEARCH_NODES,
+            note_query=note_query,
+            source_query=source_query,
+            tag_query=tag_query,
+            limit=limit,
+        )
+        return [_to_node(record) for record in records]
 
     def find_neighbors(
         self, keys: Collection[str], excluded_keys: Collection[str], limit: int

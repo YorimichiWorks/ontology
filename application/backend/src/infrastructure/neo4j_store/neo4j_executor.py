@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, LiteralString
 
 from neo4j import Driver, ManagedTransaction, Query, Record, RoutingControl
@@ -44,6 +44,17 @@ class Neo4jExecutor:
                 return session.execute_read(work)
         except (Neo4jError, DriverError) as e:
             raise GraphUnavailableError("Failed to read from Neo4j") from e
+
+    def ensure_indexes(
+        self, definitions: Sequence[LiteralString], await_query: LiteralString, timeout: int
+    ) -> None:
+        """インデックスを作り、構築が終わるまで待つ。作成済みなら何もしない。"""
+        try:
+            for definition in definitions:
+                self._driver.execute_query(definition, database_=self._database)
+            self._driver.execute_query(await_query, {"timeout": timeout}, database_=self._database)
+        except (Neo4jError, DriverError) as e:
+            raise GraphUnavailableError("Failed to prepare Neo4j indexes") from e
 
     def write(self, work: Callable[..., None], *args: Any) -> None:
         """一意制約を用意してから、work を1つのトランザクションで実行する。"""

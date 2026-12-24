@@ -1,0 +1,56 @@
+import re
+import threading
+import unicodedata
+
+from domain.knowledge_graph.entities.node import Node
+from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
+
+# 長い本文の一致より、名前の一致を優先する。
+_NAME_BOOST = 3
+
+
+def _words(name: str) -> list[str]:
+    """NFKC で正規化し、記号と `_` で区切る。Lucene の演算子になる文字は残らない。"""
+    return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", name).casefold())
+
+
+def _term(word: str) -> str:
+    # 1文字の語と英数字の語は、前方一致で探す(cjk は連続する CJK 文字を2文字ずつに分ける)。
+    return f"{word}*" if len(word) == 1 or word.isascii() else word
+
+
+def _field_query(field: str, terms: str, boost: int = 1) -> str:
+    return f"{field}:({terms})^{boost}" if boost != 1 else f"{field}:({terms})"
+
+
+class Neo4jNodeSearch:
+    """Neo4j の全文インデックスで起点ノードを探す。"""
+
+    def __init__(self, repository: Neo4jSearchRepository) -> None:
+        self._repository = repository
+        self._lock = threading.Lock()
+        self._prepared = False
+
+    def search(self, name: str, limit: int) -> list[Node]:
+        words = _words(name)
+        if not words:
+            return []
+        self._prepare()
+
+        terms = " ".join(_term(word) for word in words)
+        name_query = _field_query("name", terms, _NAME_BOOST)
+        return self._repository.search_nodes(
+            note_query=f"{name_query} OR {_field_query('body', terms)}",
+            source_query=f"{name_query} OR {_field_query('summary', terms)}",
+            tag_query=_field_query("name", terms),
+            limit=limit,
+        )
+
+    def _prepare(self) -> None:
+        """プロセスごとに最初の検索で、インデックスを用意する。"""
+        if self._prepared:
+            return
+        with self._lock:
+            if not self._prepared:
+                self._repository.ensure_search_indexes()
+                self._prepared = True

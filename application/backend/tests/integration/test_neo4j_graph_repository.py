@@ -4,9 +4,11 @@ import os
 
 import pytest
 from neo4j import GraphDatabase
+from neo4j.time import DateTime
 
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
+from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.note import Note, Reference
 from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.entities.tag_count import TagCount
@@ -31,8 +33,8 @@ from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
-from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.file_snapshot_store import FileSnapshotStore
+from infrastructure.neo4j_node_search import Neo4jNodeSearch
 from infrastructure.neo4j_store.neo4j_detail_repository import Neo4jDetailRepository
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
@@ -85,6 +87,22 @@ def driver():
         driver.execute_query("MATCH (n) DETACH DELETE n")
 
 
+def _all_nodes(driver) -> list[Node]:
+    records = driver.execute_query(
+        "MATCH (n) RETURN elementId(n) AS key, labels(n) AS labels, properties(n) AS properties"
+    ).records
+    return [
+        Node(r["key"], tuple(r["labels"]), _timestamps_as_text(r["properties"])) for r in records
+    ]
+
+
+def _timestamps_as_text(properties):
+    return {
+        name: value.iso_format() if isinstance(value, DateTime) else value
+        for name, value in properties.items()
+    }
+
+
 def _counts(driver) -> tuple[int, int]:
     query = """
     CALL { MATCH (n) RETURN count(n) AS nodes }
@@ -106,7 +124,7 @@ def test_import_and_search(driver):
     importer.execute()
 
     assert _counts(driver) == first
-    result = SearchRelatedNodes(search, Bm25NodeSearch(search)).execute("朝食")
+    result = SearchRelatedNodes(search, Neo4jNodeSearch(search)).execute("朝食")
     names = {node.properties["name"] for node in result.nodes}
     assert names == {
         "勉強は朝食の直後に始める",
@@ -123,7 +141,9 @@ def test_import_and_search(driver):
 def test_search_ignores_case(driver):
     driver.execute_query("CREATE (:Tag {name: 'Python'})")
 
-    nodes = Bm25NodeSearch(Neo4jSearchRepository(Neo4jExecutor(driver, "neo4j"))).search("pyTH", 10)
+    nodes = Neo4jNodeSearch(Neo4jSearchRepository(Neo4jExecutor(driver, "neo4j"))).search(
+        "pyTH", 10
+    )
 
     assert [node.properties["name"] for node in nodes] == ["Python"]
 
@@ -133,13 +153,57 @@ def test_searches_summary_and_note_body(driver):
     editor = Neo4jEditRepository(executor)
     CreateSource(editor).execute("資料A", "本", summary="概要の納豆")
     CreateNote(editor).execute("ノートB", "主張", "本文の豆腐")
-    search = Bm25NodeSearch(Neo4jSearchRepository(executor))
+    search = Neo4jNodeSearch(Neo4jSearchRepository(executor))
 
     def names(keyword):
         return [node.properties["name"] for node in search.search(keyword, 10)]
 
     assert names("納豆") == ["資料A"]
     assert names("豆腐") == ["ノートB"]
+
+
+def _search_names(driver, keyword: str, limit: int = 20) -> list[str]:
+    search = Neo4jNodeSearch(Neo4jSearchRepository(Neo4jExecutor(driver, "neo4j")))
+    return [node.properties["name"] for node in search.search(keyword, limit)]
+
+
+def test_ranks_japanese_names_and_respects_limit(driver):
+    driver.execute_query(
+        "UNWIND ['朝', '朝食の記録', '朝食', '読書'] AS name CREATE (:Tag {name: name})"
+    )
+
+    assert _search_names(driver, "朝食", 1) == ["朝食"]
+    assert _search_names(driver, "玄米") == []
+    assert _search_names(driver, "朝") == ["朝", "朝食", "朝食の記録"]
+
+
+def test_name_match_ranks_before_body_match(driver):
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    CreateNote(editor).execute("読書", "主張", "朝食の後に読む。朝食は大事。")
+    CreateNote(editor).execute("朝食", "主張", "-")
+    CreateNote(editor).execute("運動", "主張", "夜に走る")
+
+    assert _search_names(driver, "朝食") == ["朝食", "読書"]
+
+
+def test_does_not_search_legacy_source_body(driver):
+    driver.execute_query("CREATE (:Source {name: '資料', body: '納豆', summary: '概要'})")
+
+    assert _search_names(driver, "納豆") == []
+    assert _search_names(driver, "概要") == ["資料"]
+
+
+def test_symbol_only_query_and_lucene_syntax_are_safe(driver):
+    driver.execute_query("CREATE (:Tag {name: 'Python'}), (:Tag {name: 'C++'})")
+
+    assert _search_names(driver, "!?") == []
+    assert _search_names(driver, 'Python AND (a:b) "x" ~*?\\') == ["Python"]
+    assert _search_names(driver, "c++") == ["C++"]
+
+
+def test_search_on_empty_graph_prepares_indexes(driver):
+    assert _search_names(driver, "朝食") == []
 
 
 def test_create_source_and_note(driver):
@@ -168,7 +232,6 @@ def test_create_source_and_note(driver):
 
 def test_edit_knowledge_preserves_neighbors(driver):
     executor = Neo4jExecutor(driver, "neo4j")
-    search = Neo4jSearchRepository(executor)
     editor = Neo4jEditRepository(executor)
     create_source = CreateSource(editor)
     source_id = create_source.execute("資料", "本", "https://example.org", "旧概要")
@@ -190,7 +253,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
 
     update_note.execute(note_id, "更新後のノート", None, None)
     update_source.execute(source_id, None, None, "", "新概要")
-    nodes = search.find_by_keys(list(search.list_search_documents()))
+    nodes = _all_nodes(driver)
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
     for properties in (note, source):
@@ -311,12 +374,10 @@ def test_update_note_replaces_only_specified_links(driver):
 
 def test_node_timestamps(driver):
     executor = Neo4jExecutor(driver, "neo4j")
-    search = Neo4jSearchRepository(executor)
     editor = Neo4jEditRepository(executor)
 
     def properties(label):
-        keys = list(search.list_search_documents())
-        nodes = search.find_by_keys(keys)
+        nodes = _all_nodes(driver)
         return next(node.properties for node in nodes if label in node.labels)
 
     note_id = CreateNote(editor).execute("ノート", "主張", "本文", tags=["タグ"])

@@ -24,11 +24,11 @@ from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
-from infrastructure.bm25_node_search import Bm25NodeSearch
 from infrastructure.document_ai_recognizer import DocumentAiRecognizer
 from infrastructure.file_snapshot_store import FileSnapshotStore
 from infrastructure.gcs_recognition_archive import GcsRecognitionArchive
 from infrastructure.gcs_transcript_archive import GcsTranscriptArchive
+from infrastructure.neo4j_node_search import Neo4jNodeSearch
 from infrastructure.neo4j_store.neo4j_detail_repository import Neo4jDetailRepository
 from infrastructure.neo4j_store.neo4j_edit_repository import Neo4jEditRepository
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
@@ -82,7 +82,7 @@ def build_container(settings: Settings) -> Container:
     reader = Neo4jDetailRepository(executor)
     return Container(
         search_related_nodes=SearchRelatedNodes(
-            search, Bm25NodeSearch(search), settings.graph_search_hops
+            search, Neo4jNodeSearch(search), settings.graph_search_hops
         ),
         create_source=CreateSource(editor),
         create_note=CreateNote(editor),
