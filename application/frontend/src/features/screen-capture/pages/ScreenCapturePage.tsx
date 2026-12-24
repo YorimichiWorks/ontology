@@ -45,7 +45,7 @@ export function ScreenCapturePage() {
   const soundRef = useRef<CaptureSound | null>(null)
 
   const capture = useAutoCapture({
-    startSession: automatic ? (signal) => startTabCapture(direction, signal) : undefined,
+    startSession: automatic ? (signal) => startTabCapture(direction, signal, cropping) : undefined,
     maxImages,
     selectRegion: automatic && cropping,
     idleTimeoutMs: idleSeconds * 1000,
@@ -98,7 +98,9 @@ export function ScreenCapturePage() {
   if (capture.status === 'starting') {
     statusMessage = automatic
       ? `30秒以内に対象タブで拡張機能をクリックしてください。${
-          cropping ? 'クリックしたら、この画面に戻って範囲を指定します。' : ''
+          cropping
+            ? 'クリックしたら、そのタブの上でドラッグして範囲を指定します。選択枠が出ない場合は、この画面に戻って指定します。'
+            : ''
         }`
       : '共有する画面を選んでください。'
   } else if (capture.status === 'selecting') {
