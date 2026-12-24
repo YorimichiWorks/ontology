@@ -1,5 +1,6 @@
 import { toGrayscale } from './frame-diff'
 import { encodePng } from './png-encoder'
+import { FrameSizeChangedError, type Region } from './region'
 import type { CaptureFrame, CaptureSession, Thumbnail } from './types'
 
 /** 差分の比較に使う縮小画像の幅。 */
@@ -39,8 +40,9 @@ export function createCaptureSession(stream: MediaStream): CaptureSession {
 
   return {
     stream,
-    async grab() {
-      return toFrame(await imageCapture.grabFrame())
+    async grab(region) {
+      const bitmap = await imageCapture.grabFrame()
+      return toFrame(region ? await crop(bitmap, region) : bitmap)
     },
     stop() {
       stream.getTracks().forEach((t) => t.stop())
@@ -51,8 +53,23 @@ export function createCaptureSession(stream: MediaStream): CaptureSession {
   }
 }
 
+/** 範囲を切り抜く。元の画像は解放する。 */
+async function crop(bitmap: ImageBitmap, region: Region): Promise<ImageBitmap> {
+  try {
+    if (bitmap.width !== region.sourceWidth || bitmap.height !== region.sourceHeight) {
+      throw new FrameSizeChangedError()
+    }
+    return await createImageBitmap(bitmap, region.x, region.y, region.width, region.height)
+  } finally {
+    bitmap.close()
+  }
+}
+
 function toFrame(bitmap: ImageBitmap): CaptureFrame {
   return {
+    // PNG への変換で Worker に移すと 0 になるため、先に控える。
+    width: bitmap.width,
+    height: bitmap.height,
     thumbnail: toThumbnail(bitmap),
     toPng: () => encodePng(bitmap),
     close: () => bitmap.close(),

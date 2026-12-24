@@ -30,6 +30,8 @@ export function createFakeSession() {
     async grab(): Promise<CaptureFrame> {
       const thumbnail = current
       return {
+        width: 1000,
+        height: 500,
         thumbnail,
         toPng: async () => new Blob([thumbnail.data[0]!.toString()], { type: 'image/png' }),
         close: () => {},

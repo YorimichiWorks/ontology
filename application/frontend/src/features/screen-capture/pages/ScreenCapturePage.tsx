@@ -6,6 +6,7 @@ import { isScreenCaptureSupported } from '../capture-session'
 import { CapturedImageList } from '../components/CapturedImageList'
 import { CapturePreview } from '../components/CapturePreview'
 import { DriveSaveSection } from '../components/DriveSaveSection'
+import { RegionSelector } from '../components/RegionSelector'
 import { downloadBlob } from '../download'
 import { useDriveClient } from '../drive/drive-context'
 import { useAutoCapture } from '../hooks/use-auto-capture'
@@ -25,6 +26,7 @@ const stopMessages: Record<StopReason, (idleSeconds: number) => string> = {
   'idle-timeout': (seconds) => `${seconds}秒間、画面が変わらなかったため終了しました。`,
   ended: () => '画面の共有が停止されたため終了しました。',
   error: () => '画面を取得できなくなったため終了しました。',
+  resized: () => '映像の大きさが変わったため終了しました。範囲を指定し直してください。',
 }
 
 export function ScreenCapturePage() {
@@ -32,6 +34,7 @@ export function ScreenCapturePage() {
   const idleSelectId = useId()
   const driveClient = useDriveClient()
   const [automatic, setAutomatic] = useState(false)
+  const [cropping, setCropping] = useState(false)
   const [direction, setDirection] = useState<Arrow>('ArrowRight')
   const [maxImages, setMaxImages] = useState(100)
   const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS)
@@ -44,6 +47,7 @@ export function ScreenCapturePage() {
   const capture = useAutoCapture({
     startSession: automatic ? (signal) => startTabCapture(direction, signal) : undefined,
     maxImages,
+    selectRegion: automatic && cropping,
     idleTimeoutMs: idleSeconds * 1000,
     onCaptured: () => {
       if (soundEnabled) soundRef.current?.capture()
@@ -93,8 +97,12 @@ export function ScreenCapturePage() {
   let statusMessage = ''
   if (capture.status === 'starting') {
     statusMessage = automatic
-      ? '30秒以内に対象タブで拡張機能をクリックしてください。'
+      ? `30秒以内に対象タブで拡張機能をクリックしてください。${
+          cropping ? 'クリックしたら、この画面に戻って範囲を指定します。' : ''
+        }`
       : '共有する画面を選んでください。'
+  } else if (capture.status === 'selecting') {
+    statusMessage = '範囲を指定して「この範囲で記録開始」を押してください。'
   } else if (recording) {
     statusMessage = `記録中です。画面が変わって落ち着くたびに撮影します。${recordedIdleSeconds}秒間変化がなければ終了します。`
   } else if (capture.stopReason !== null) {
@@ -136,6 +144,15 @@ export function ScreenCapturePage() {
             </label>
             {automatic && (
               <>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={cropping}
+                    onChange={(e) => setCropping(e.target.checked)}
+                    className="size-4 accent-primary"
+                  />
+                  範囲を指定して撮影
+                </label>
                 <label>
                   送信キー{' '}
                   <select
@@ -220,7 +237,15 @@ export function ScreenCapturePage() {
               : capture.error}
           </p>
         )}
-        {capture.stream !== null && <CapturePreview stream={capture.stream} />}
+        {capture.still !== null ? (
+          <RegionSelector
+            key={`${capture.still.width}x${capture.still.height}`}
+            still={capture.still}
+            onConfirm={capture.confirmRegion}
+          />
+        ) : (
+          capture.stream !== null && <CapturePreview stream={capture.stream} />
+        )}
       </section>
 
       <section className="space-y-4">

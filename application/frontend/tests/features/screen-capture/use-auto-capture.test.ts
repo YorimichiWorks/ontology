@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { useAutoCapture } from '@/features/screen-capture/hooks/use-auto-capture'
 import type { AutoCaptureOptions } from '@/features/screen-capture/hooks/use-auto-capture'
+import { FrameSizeChangedError, toRegion } from '@/features/screen-capture/region'
 import { createFakeSession, createFakeTicker, solid } from './helpers'
 
 const IDLE_MS = 10_000
@@ -331,5 +332,67 @@ describe('自動ページ送り', () => {
     act(() => hook.result.current.stop())
     await act(async () => finish())
     expect(session.advance).not.toHaveBeenCalled()
+  })
+})
+
+describe('範囲を指定して撮影', () => {
+  const region = toRegion({ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.8 }, 1000, 500)!
+
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('範囲を確定するまで撮らず、確定後はその範囲を取り出す', async () => {
+    const { session, ticker, hook, tick } = setup({ selectRegion: true })
+    const grab = vi.spyOn(session, 'grab')
+    await act(() => hook.result.current.start())
+    expect(hook.result.current.status).toBe('selecting')
+    expect(hook.result.current.still).toMatchObject({ width: 1000, height: 500 })
+    expect(ticker.running).toBe(false)
+
+    await act(async () => hook.result.current.confirmRegion(region))
+    expect(hook.result.current.status).toBe('recording')
+    expect(hook.result.current.still).toBeNull()
+    await tick()
+    await tick()
+
+    expect(grab).toHaveBeenLastCalledWith(region)
+    expect(hook.result.current.images).toHaveLength(1)
+  })
+
+  it('選択中に停止すると、共有を止める', async () => {
+    const { session, hook } = setup({ selectRegion: true })
+    await act(() => hook.result.current.start())
+
+    act(() => hook.result.current.stop())
+
+    expect(session.stopped).toBe(true)
+    expect(hook.result.current.status).toBe('idle')
+    expect(hook.result.current.still).toBeNull()
+  })
+
+  it('選択中に映像の大きさが変わったら、静止画を撮り直して選び直してもらう', async () => {
+    const { session, hook } = setup({ selectRegion: true })
+    await act(() => hook.result.current.start())
+    const grab = session.grab
+    session.grab = async () => ({ ...(await grab()), width: 800 })
+
+    await act(async () => hook.result.current.confirmRegion(region))
+
+    expect(hook.result.current.status).toBe('selecting')
+    expect(hook.result.current.still).toMatchObject({ width: 800 })
+  })
+
+  it('記録中に映像の大きさが変わったら終える', async () => {
+    const { session, hook, tick } = setup({ selectRegion: true })
+    await act(() => hook.result.current.start())
+    await act(async () => hook.result.current.confirmRegion(region))
+    session.grab = () => Promise.reject(new FrameSizeChangedError())
+
+    await tick()
+
+    expect(hook.result.current.stopReason).toBe('resized')
+    expect(session.stopped).toBe(true)
   })
 })

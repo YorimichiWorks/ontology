@@ -2,23 +2,29 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AutoCaptureDetector } from '../auto-capture-detector'
 import { startDisplayCapture } from '../capture-session'
 import { isSameFrame } from '../frame-diff'
+import { FrameSizeChangedError, type Region } from '../region'
 import { startTicker as startWorkerTicker } from '../ticker'
 import type { StopTicker } from '../ticker'
-import type { CapturedImage, CaptureFrame, CaptureSession, Thumbnail } from '../types'
+import type { CapturedImage, CaptureFrame, CaptureSession, Still, Thumbnail } from '../types'
 
 /** 画面を確かめる間隔。短いほど切り替えに早く気づくが、CPU を使う。 */
 export const CAPTURE_INTERVAL_MS = 300
 
-export type CaptureStatus = 'idle' | 'starting' | 'recording'
+export type CaptureStatus = 'idle' | 'starting' | 'selecting' | 'recording'
 
-/** 記録が終わった理由。`user` は停止ボタン、`ended` はブラウザ側での共有の停止。 */
-export type StopReason = 'user' | 'idle-timeout' | 'ended' | 'error' | 'limit'
+/**
+ * 記録が終わった理由。`user` は停止ボタン、`ended` はブラウザ側での共有の停止、
+ * `resized` は範囲を指定したあとに映像の大きさが変わったこと。
+ */
+export type StopReason = 'user' | 'idle-timeout' | 'ended' | 'error' | 'limit' | 'resized'
 
 export interface AutoCaptureOptions {
   /** 最後の変化からこの時間、画面が変わらなければ終える。 */
   idleTimeoutMs: number
   intervalMs?: number
   maxImages?: number
+  /** 記録を始める前に、撮影する範囲を選んでもらう。 */
+  selectRegion?: boolean
   startSession?: (signal: AbortSignal) => Promise<CaptureSession>
   startTicker?: (intervalMs: number, onTick: () => void) => StopTicker
   now?: () => number
@@ -37,6 +43,7 @@ interface Running {
 
 interface TickContext {
   session: CaptureSession
+  region?: Region
   detector: AutoCaptureDetector
   now: () => number
   /** この記録がまだ続いているか。 */
@@ -46,12 +53,13 @@ interface TickContext {
   onDetected: () => void
   onCapture: (blob: Blob, thumbnail: Thumbnail) => void
   onIdleTimeout: () => void
-  onError: () => void
+  onError: (error: unknown) => void
 }
 
 /** タイマーの合図ごとに呼ぶ、1回分の処理を作る。フレームを取り出し、判定に応じて撮るか終える。 */
 function createTick({
   session,
+  region,
   detector,
   now,
   isCurrent,
@@ -71,7 +79,7 @@ function createTick({
     busy = true
     let frame: CaptureFrame | undefined
     try {
-      frame = await session.grab()
+      frame = await session.grab(region)
       if (!isCurrent()) return
       const observation = detector.observe(frame.thumbnail, now())
       if (observation === 'capture') {
@@ -88,9 +96,9 @@ function createTick({
       } else if (observation === 'idle-timeout') {
         onIdleTimeout()
       }
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return
-      onError()
+      onError(error)
     } finally {
       frame?.close()
       busy = false
@@ -111,6 +119,7 @@ export function useAutoCapture({
   idleTimeoutMs,
   intervalMs = CAPTURE_INTERVAL_MS,
   maxImages = 100,
+  selectRegion = false,
   startSession = startDisplayCapture,
   startTicker = startWorkerTicker,
   now = Date.now,
@@ -122,6 +131,9 @@ export function useAutoCapture({
   const [error, setError] = useState<string | null>(null)
   const [images, setImages] = useState<CapturedImage[]>([])
   const [stream, setStream] = useState<MediaStream | null>(null)
+  const [still, setStill] = useState<Still | null>(null)
+  // 範囲の確定後に記録を始める処理。選択中でなければ null。
+  const confirmRef = useRef<((region: Region) => Promise<void>) | null>(null)
 
   // タイマーから呼ぶ処理は描画を待たずに最新の値を読むため、ref にも持つ。
   const imagesRef = useRef<CapturedImage[]>([])
@@ -153,8 +165,10 @@ export function useAutoCapture({
     runningRef.current = null
     running.stopTicker()
     running.session.stop()
+    confirmRef.current = null
     if (!mountedRef.current) return
     setStream(null)
+    setStill(null)
     setStatus('idle')
     setStopReason(reason)
     onStoppedRef.current?.(reason)
@@ -201,42 +215,98 @@ export function useAutoCapture({
         : imagesRef.current.some((image) => isSameFrame(image.thumbnail, thumbnail))
     const token = {}
     const isCurrent = () => runningRef.current?.token === token
-    const tick = createTick({
-      session,
-      detector: new AutoCaptureDetector(idleTimeoutMs, now(), isCaptured),
-      now,
-      isCurrent,
-      maxImages,
-      onLimit: () => halt('limit'),
-      onDetected: () => onCapturedRef.current?.(),
-      onCapture: (blob, thumbnail) => {
-        const image: CapturedImage = {
-          id: nextIdRef.current++,
-          blob,
-          url: URL.createObjectURL(blob),
-          thumbnail,
-        }
-        last = thumbnail
-        updateImages((current) => [...current, image])
-      },
-      onIdleTimeout: () => halt('idle-timeout'),
-      onError: () => {
-        setError('画面を取得できませんでした。')
-        halt('error')
-      },
-    })
+    const running: Running = { token, session, stopTicker: () => {} }
+    runningRef.current = running
 
-    runningRef.current = {
-      token,
-      session,
-      stopTicker: startTicker(intervalMs, () => void tick()),
+    const fail = (e: unknown) => {
+      if (e instanceof FrameSizeChangedError) return halt('resized')
+      setError('画面を取得できませんでした。')
+      halt('error')
     }
+    const record = (region?: Region) => {
+      const tick = createTick({
+        session,
+        region,
+        detector: new AutoCaptureDetector(idleTimeoutMs, now(), isCaptured),
+        now,
+        isCurrent,
+        maxImages,
+        onLimit: () => halt('limit'),
+        onDetected: () => onCapturedRef.current?.(),
+        onCapture: (blob, thumbnail) => {
+          const image: CapturedImage = {
+            id: nextIdRef.current++,
+            blob,
+            url: URL.createObjectURL(blob),
+            thumbnail,
+          }
+          last = thumbnail
+          updateImages((current) => [...current, image])
+        },
+        onIdleTimeout: () => halt('idle-timeout'),
+        onError: fail,
+      })
+      running.stopTicker = startTicker(intervalMs, () => void tick())
+      setStill(null)
+      setStatus('recording')
+    }
+
     session.onEnded(() => {
       if (isCurrent()) halt('ended')
     })
     setStream(session.stream)
-    setStatus('recording')
-  }, [halt, maxImages, idleTimeoutMs, intervalMs, now, startSession, startTicker, updateImages])
+    if (!selectRegion) return record()
+
+    const grabStill = async (): Promise<Still> => {
+      const frame = await session.grab()
+      try {
+        const { width, height } = frame
+        return { blob: await frame.toPng(), width, height }
+      } finally {
+        frame.close()
+      }
+    }
+    try {
+      const first = await grabStill()
+      if (!isCurrent()) return
+      let confirming = false
+      confirmRef.current = async (region) => {
+        if (confirming) return
+        confirming = true
+        try {
+          // 選んでいる間に映像の大きさが変わった場合は、静止画を撮り直して選び直してもらう。
+          const latest = await grabStill()
+          if (!isCurrent()) return
+          if (latest.width !== region.sourceWidth || latest.height !== region.sourceHeight) {
+            setStill(latest)
+            return
+          }
+          confirmRef.current = null
+          record(region)
+        } catch (e) {
+          if (isCurrent()) fail(e)
+        } finally {
+          confirming = false
+        }
+      }
+      setStill(first)
+      setStatus('selecting')
+    } catch (e) {
+      if (isCurrent()) fail(e)
+    }
+  }, [
+    halt,
+    maxImages,
+    selectRegion,
+    idleTimeoutMs,
+    intervalMs,
+    now,
+    startSession,
+    startTicker,
+    updateImages,
+  ])
+
+  const confirmRegion = useCallback((region: Region) => void confirmRef.current?.(region), [])
 
   const stop = useCallback(() => halt('user'), [halt])
 
@@ -267,5 +337,17 @@ export function useAutoCapture({
     }
   }, [halt])
 
-  return { status, stopReason, error, images, stream, start, stop, remove, clear }
+  return {
+    status,
+    stopReason,
+    error,
+    images,
+    stream,
+    still,
+    start,
+    confirmRegion,
+    stop,
+    remove,
+    clear,
+  }
 }
