@@ -229,6 +229,18 @@ def test_note_update_passes_link_diff():
     )
 
 
+@pytest.mark.parametrize("name", list(_NO_DIFF))
+def test_note_update_treats_null_link_diff_as_unchanged(name):
+    container = _container()
+
+    response = _call(container, "PATCH", "/api/v1/notes/note-1", json={"title": "新", name: None})
+
+    assert response.status_code == 200
+    container.update_note.execute.assert_called_once_with(
+        "note-1", "新", None, None, references=None, tags=None, related_notes=None, **_NO_DIFF
+    )
+
+
 def test_note_update_rejects_malformed_link_diff():
     response = _call(_container(), "PATCH", "/api/v1/notes/note-1", json={"add_tags": "睡眠"})
 

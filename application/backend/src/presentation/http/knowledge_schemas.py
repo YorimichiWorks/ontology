@@ -31,12 +31,12 @@ class NotePatch(_Body):
     references: list[ReferenceBody] | None = None
     tags: list[str] | None = None
     related_notes: list[str] | None = None
-    add_references: list[ReferenceBody] = []
-    remove_references: list[str] = []
-    add_tags: list[str] = []
-    remove_tags: list[str] = []
-    add_related_notes: list[str] = []
-    remove_related_notes: list[str] = []
+    add_references: list[ReferenceBody] | None = None
+    remove_references: list[str] | None = None
+    add_tags: list[str] | None = None
+    remove_tags: list[str] | None = None
+    add_related_notes: list[str] | None = None
+    remove_related_notes: list[str] | None = None
 
     def reference_values(self) -> list[Reference] | None:
         if self.references is None:
@@ -44,7 +44,11 @@ class NotePatch(_Body):
         return [Reference(item.source_id, item.location) for item in self.references]
 
     def add_reference_values(self) -> list[Reference]:
-        return [Reference(item.source_id, item.location) for item in self.add_references]
+        return [Reference(item.source_id, item.location) for item in self.add_references or []]
+
+    def diff_values(self, name: str) -> list[str]:
+        """差分項目 (remove_* と add_tags など) の null を空リストにそろえる。"""
+        return getattr(self, name) or []
 
 
 class SourcePatch(_Body):
