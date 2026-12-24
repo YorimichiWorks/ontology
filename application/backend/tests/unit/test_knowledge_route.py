@@ -145,6 +145,16 @@ def test_missing_note_is_404():
     assert response.json() == {"message": "Note が見つかりません"}
 
 
+_NO_DIFF = {
+    "add_references": [],
+    "remove_references": [],
+    "add_tags": [],
+    "remove_tags": [],
+    "add_related_notes": [],
+    "remove_related_notes": [],
+}
+
+
 def test_updates_note_and_returns_latest():
     container = _container()
 
@@ -170,6 +180,7 @@ def test_updates_note_and_returns_latest():
         references=[Reference("source-1", "p.1")],
         tags=["睡眠"],
         related_notes=[],
+        **_NO_DIFF,
     )
 
 
@@ -179,8 +190,50 @@ def test_note_update_leaves_unspecified_links_untouched():
     _call(container, "PATCH", "/api/v1/notes/note-1", json={"body": "本文"})
 
     container.update_note.execute.assert_called_once_with(
-        "note-1", None, None, "本文", references=None, tags=None, related_notes=None
+        "note-1", None, None, "本文", references=None, tags=None, related_notes=None, **_NO_DIFF
     )
+
+
+def test_note_update_passes_link_diff():
+    container = _container()
+
+    response = _call(
+        container,
+        "PATCH",
+        "/api/v1/notes/note-1",
+        json={
+            "add_references": [{"source_id": "source-2", "location": "p.2"}],
+            "remove_references": ["source-1"],
+            "add_tags": ["睡眠"],
+            "remove_tags": ["旧"],
+            "add_related_notes": ["note-2"],
+            "remove_related_notes": ["note-3"],
+        },
+    )
+
+    assert response.status_code == 200
+    container.update_note.execute.assert_called_once_with(
+        "note-1",
+        None,
+        None,
+        None,
+        references=None,
+        tags=None,
+        related_notes=None,
+        add_references=[Reference("source-2", "p.2")],
+        remove_references=["source-1"],
+        add_tags=["睡眠"],
+        remove_tags=["旧"],
+        add_related_notes=["note-2"],
+        remove_related_notes=["note-3"],
+    )
+
+
+def test_note_update_rejects_malformed_link_diff():
+    response = _call(_container(), "PATCH", "/api/v1/notes/note-1", json={"add_tags": "睡眠"})
+
+    assert response.status_code == 422
+    assert "add_tags" in response.json()["message"]
 
 
 def test_updates_source():

@@ -171,6 +171,12 @@ def register_knowledge_routes(
             references=patch.reference_values(),
             tags=patch.tags,
             related_notes=patch.related_notes,
+            add_references=patch.add_reference_values(),
+            remove_references=patch.remove_references,
+            add_tags=patch.add_tags,
+            remove_tags=patch.remove_tags,
+            add_related_notes=patch.add_related_notes,
+            remove_related_notes=patch.remove_related_notes,
         )
         return await get_note(request)
 

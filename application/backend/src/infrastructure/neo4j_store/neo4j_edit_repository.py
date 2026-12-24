@@ -7,10 +7,12 @@ from neo4j import ManagedTransaction
 from domain.knowledge_graph.entities.note import Note, NoteLinkChanges
 from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.errors import (
+    InvalidKnowledgeError,
     KnowledgeNotFoundError,
     SourceReferencedError,
     TagReferencedError,
 )
+from domain.knowledge_graph.limits import MAX_REFERENCES, MAX_RELATED_NOTES, MAX_TAGS
 from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
 from infrastructure.neo4j_store.knowledge_writes import (
     SAVE_REFERENCES,
@@ -73,6 +75,62 @@ DELETE r
 _DELETE_NOTE_RELATED_NOTES = """
 MATCH (:Note {id: $id})-[r:RELATED_TO]->()
 DELETE r
+"""
+
+_REMOVE_REFERENCES = """
+MATCH (:Note {id: $id})-[r:REFERENCES]->(s:Source)
+WHERE s.id IN $source_ids
+DELETE r
+"""
+
+_REMOVE_TAGS = """
+MATCH (:Note {id: $id})-[r:TAGGED]->(t:Tag)
+WHERE t.name IN $names
+DELETE r
+"""
+
+_REMOVE_RELATED_NOTES = """
+MATCH (:Note {id: $id})-[r:RELATED_TO]->(m:Note)
+WHERE m.id IN $related_ids
+DELETE r
+"""
+
+# 同じ (source_id, location) の参照がすでにあれば作らない。location の未指定と空は同じとみなす。
+# 参照先が見つかった行数を返し、削除済みの資料を検出する。
+_ADD_REFERENCES = """
+UNWIND $rows AS row
+MATCH (n:Note {id: row.note_id}), (s:Source {id: row.source_id})
+WITH n, s, row, EXISTS {
+  MATCH (n)-[r:REFERENCES]->(s)
+  WHERE coalesce(r.location, '') = coalesce(row.location, '')
+} AS present
+FOREACH (_ IN CASE WHEN present THEN [] ELSE [1] END |
+  CREATE (n)-[r:REFERENCES]->(s)
+  SET r.location = row.location
+)
+RETURN count(*) AS matched
+"""
+
+_ADD_RELATED_NOTES = """
+UNWIND $rows AS row
+MATCH (n:Note {id: row.note_id}), (m:Note {id: row.related_id})
+MERGE (n)-[:RELATED_TO]->(m)
+RETURN count(*) AS matched
+"""
+
+_COUNT_REFERENCES = """
+MATCH (:Note {id: $id})-[r:REFERENCES]->()
+RETURN count(r) AS total
+"""
+
+_COUNT_TAGS = """
+MATCH (:Note {id: $id})-[r:TAGGED]->()
+RETURN count(r) AS total
+"""
+
+_COUNT_RELATED_NOTES = """
+MATCH (:Note {id: $id})-[r:RELATED_TO]->()
+RETURN count(r) AS total
 """
 
 _UPDATE_NOTE = """
@@ -194,6 +252,7 @@ def _update_note(
     """プロパティと、指定された種類のリレーションを1つのトランザクションで置き換える。"""
     _change_node(tx, _UPDATE_NOTE, "Note", id, {"changes": changes})
     _save_note_links(tx, id, links, replace=True)
+    _apply_link_diff(tx, id, links)
 
 
 def _save_note_links(
@@ -213,6 +272,43 @@ def _save_note_links(
             tx.run(_DELETE_NOTE_RELATED_NOTES, id=id)
         rows = [{"note_id": id, "related_id": r} for r in set(links.related_notes)]
         _save_links(tx, SAVE_RELATED_NOTES, rows)
+
+
+def _apply_link_diff(tx: ManagedTransaction, id: str, links: NoteLinkChanges) -> None:
+    """差分を適用し、反映後の件数が上限を超える場合は例外でロールバックする。"""
+    if links.remove_reference_source_ids:
+        tx.run(_REMOVE_REFERENCES, id=id, source_ids=list(links.remove_reference_source_ids))
+    if links.remove_tags:
+        tx.run(_REMOVE_TAGS, id=id, names=list(links.remove_tags))
+    if links.remove_related_notes:
+        tx.run(_REMOVE_RELATED_NOTES, id=id, related_ids=list(links.remove_related_notes))
+    if links.add_references:
+        rows = [{"note_id": id, **asdict(r)} for r in links.add_references]
+        _check_matched(tx, _ADD_REFERENCES, rows)
+        _check_total(tx, _COUNT_REFERENCES, id, "references", MAX_REFERENCES)
+    if links.add_tags:
+        tx.run(SAVE_TAGS, rows=[{"note_id": id, "tag": t} for t in links.add_tags])
+        _check_total(tx, _COUNT_TAGS, id, "tags", MAX_TAGS)
+    if links.add_related_notes:
+        rows = [{"note_id": id, "related_id": r} for r in links.add_related_notes]
+        _check_matched(tx, _ADD_RELATED_NOTES, rows)
+        _check_total(tx, _COUNT_RELATED_NOTES, id, "related_notes", MAX_RELATED_NOTES)
+
+
+def _check_matched(
+    tx: ManagedTransaction, query: LiteralString, rows: list[dict[str, Any]]
+) -> None:
+    record = tx.run(query, rows=rows).single()
+    if record is None or record["matched"] != len(rows):
+        raise KnowledgeNotFoundError("参照先のノートまたは資料が見つかりません")
+
+
+def _check_total(
+    tx: ManagedTransaction, query: LiteralString, id: str, name: str, limit: int
+) -> None:
+    record = tx.run(query, id=id).single()
+    if record is not None and record["total"] > limit:
+        raise InvalidKnowledgeError(f"Note {name} exceeds the limit of {limit}")
 
 
 def _save_links(tx: ManagedTransaction, query: LiteralString, rows: list[dict[str, Any]]) -> None:

@@ -21,6 +21,8 @@ class NoteEditor(NoteTargetFinder, Protocol):
         """プロパティと、指定された種類のリレーションを1回で置き換える。
 
         None の種類は変更せず、空タプルの種類は全件削除する。
+        add_* と remove_* は差分として適用し、追加済みの追加と未付与の削除は何もしない。
+        差分の反映後に件数の上限を超える場合は InvalidKnowledgeError を送出し、何も変更しない。
         未登録のタグは作成する。ノートが存在しなければ KnowledgeNotFoundError を送出する。
         """
         ...

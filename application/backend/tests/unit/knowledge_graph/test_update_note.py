@@ -79,3 +79,75 @@ def test_build_link_changes_distinguishes_empty_from_omitted():
     assert Note.build_link_changes("note-1", references=[], tags=[]) == NoteLinkChanges(
         references=(), tags=(), related_notes=None
     )
+
+
+def test_applies_link_diff_without_replacing():
+    editor = InMemoryNoteEditor()
+
+    UpdateNote(editor).execute(
+        "note-1",
+        add_references=[Reference("source-1", "第1章"), Reference("source-1", "第1章")],
+        remove_references=["source-2", "source-2"],
+        add_tags=[" 睡眠 ", "睡眠"],
+        remove_tags=[" 旧 "],
+        add_related_notes=["note-2"],
+        remove_related_notes=["note-9"],
+    )
+
+    assert editor.calls == [
+        (
+            "note-1",
+            {},
+            NoteLinkChanges(
+                add_references=(Reference("source-1", "第1章"),),
+                remove_reference_source_ids=("source-2",),
+                add_tags=("睡眠",),
+                remove_tags=("旧",),
+                add_related_notes=("note-2",),
+                remove_related_notes=("note-9",),
+            ),
+        )
+    ]
+    # 差分指定では、置換の指定(全件削除を含む)になっていない。
+    assert editor.calls[0][2].references is None
+    assert editor.calls[0][2].tags is None
+    assert editor.calls[0][2].related_notes is None
+
+
+def test_remove_does_not_require_registered_targets():
+    editor = InMemoryNoteEditor()
+
+    UpdateNote(editor).execute(
+        "note-1", remove_references=["source-9"], remove_related_notes=["note-9"]
+    )
+
+    assert len(editor.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"add_references": [Reference("source-9")]}, "Unknown source: source-9"),
+        ({"add_related_notes": ["note-9"]}, "Unknown note: note-9"),
+        ({"add_related_notes": ["note-1"]}, "cannot relate to itself"),
+        ({"add_tags": ["  "]}, "tag must not be blank"),
+        ({"remove_tags": ["  "]}, "tag must not be blank"),
+        ({"add_tags": [str(i) for i in range(21)]}, "limit of 20"),
+        ({"tags": ["a"], "add_tags": ["b"]}, "cannot be combined"),
+        ({"references": [], "remove_references": ["source-1"]}, "cannot be combined"),
+        ({"related_notes": ["note-2"], "remove_related_notes": ["note-2"]}, "cannot be combined"),
+        ({"add_tags": ["a"], "remove_tags": [" a "]}, "both added and removed"),
+        (
+            {"add_references": [Reference("source-1")], "remove_references": ["source-1"]},
+            "both added and removed",
+        ),
+        ({"add_related_notes": ["note-2"], "remove_related_notes": ["note-2"]}, "both added"),
+    ],
+)
+def test_rejects_invalid_link_diff_without_updating(arguments, message):
+    editor = InMemoryNoteEditor()
+
+    with pytest.raises(InvalidKnowledgeError, match=message):
+        UpdateNote(editor).execute("note-1", title="新題", **arguments)
+
+    assert editor.calls == []

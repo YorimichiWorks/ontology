@@ -298,6 +298,16 @@ def test_delete_tag_returns_domain_errors(error):
     assert str(error) in result.content[0].text
 
 
+_NO_DIFF = {
+    "add_references": [],
+    "remove_references": [],
+    "add_tags": [],
+    "remove_tags": [],
+    "add_related_notes": [],
+    "remove_related_notes": [],
+}
+
+
 def test_update_note_passes_optional_links():
     use_case = MagicMock()
 
@@ -322,7 +332,58 @@ def test_update_note_passes_optional_links():
         references=[Reference("source-1", "第1章")],
         tags=[],
         related_notes=["note-2"],
+        **_NO_DIFF,
     )
+
+
+def test_update_note_passes_link_diff():
+    use_case = MagicMock()
+
+    result = _call(
+        use_case,
+        {
+            "id": "target",
+            "add_references": [{"source_id": "source-1", "location": "第1章"}],
+            "remove_references": ["source-2"],
+            "add_tags": ["睡眠"],
+            "remove_tags": ["旧"],
+            "add_related_notes": ["note-2"],
+            "remove_related_notes": ["note-3"],
+        },
+        "update_note",
+        "update_note",
+    )
+
+    assert not result.is_error
+    use_case.execute.assert_called_once_with(
+        "target",
+        None,
+        None,
+        None,
+        references=None,
+        tags=None,
+        related_notes=None,
+        add_references=[Reference("source-1", "第1章")],
+        remove_references=["source-2"],
+        add_tags=["睡眠"],
+        remove_tags=["旧"],
+        add_related_notes=["note-2"],
+        remove_related_notes=["note-3"],
+    )
+
+
+def test_update_note_rejects_too_many_added_tags():
+    use_case = MagicMock()
+
+    result = _call(
+        use_case,
+        {"id": "target", "add_tags": [str(i) for i in range(21)]},
+        "update_note",
+        "update_note",
+    )
+
+    assert result.is_error
+    use_case.execute.assert_not_called()
 
 
 def test_update_note_leaves_omitted_links_unchanged():
@@ -331,7 +392,14 @@ def test_update_note_leaves_omitted_links_unchanged():
     _call(use_case, {"id": "target", "title": "新しい名前"}, "update_note", "update_note")
 
     use_case.execute.assert_called_once_with(
-        "target", "新しい名前", None, None, references=None, tags=None, related_notes=None
+        "target",
+        "新しい名前",
+        None,
+        None,
+        references=None,
+        tags=None,
+        related_notes=None,
+        **_NO_DIFF,
     )
 
 

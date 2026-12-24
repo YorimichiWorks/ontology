@@ -40,6 +40,9 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 - 本文は JSON。省略した項目と `null` の項目は変更しない。未知の項目と、文字列でない値は 422 とする。
 - ノートは `title`、`kind`、`body`、`references`(`source_id`、`location`)、`tags`、`related_notes` を指定できる。
   `references`、`tags`、`related_notes` は、指定した種類の一覧全体で置き換える。
+  一部だけ変更する場合は、差分の `add_references`、`remove_references`(`source_id` の一覧)、
+  `add_tags`、`remove_tags`、`add_related_notes`、`remove_related_notes` を指定する。
+  仕様は[追加・更新・削除](editing.md)を参照する。
 - 資料は `title`、`kind`、`url`、`summary` を指定できる。`url` と `summary` は空文字列で削除する。
 - 検証と書き込みは、MCP の `update_note`、`update_source` と同じユースケースが行う。
   更新日時(`updated_at`)の比較による競合の検出はしない。後から送った更新が勝つ。
