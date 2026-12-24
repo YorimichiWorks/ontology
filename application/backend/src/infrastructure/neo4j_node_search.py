@@ -9,9 +9,19 @@ from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchReposi
 _NAME_BOOST = 3
 
 
+# 全角・半角形の範囲。索引側の CJKWidthFilter が変換する文字がここにある。
+_WIDTH_FORMS = re.compile("[\uff00-\uffef]+")
+
+
 def _words(name: str) -> list[str]:
-    """NFKC で正規化し、記号と `_` で区切る。Lucene の演算子になる文字は残らない。"""
-    return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", name).casefold())
+    """索引側の cjk アナライザと同じ範囲で正規化し、記号と `_` で区切る。
+
+    アナライザは全角・半角の統一と小文字化だけを行う。検索語に NFKC や casefold を
+    全面的に適用すると、`Straße` や `ﬁ` のように索引に残る文字と一致しなくなる。
+    Lucene の演算子になる文字は残らない。
+    """
+    widened = _WIDTH_FORMS.sub(lambda m: unicodedata.normalize("NFKC", m.group()), name)
+    return re.findall(r"[^\W_]+", widened.lower())
 
 
 def _term(word: str) -> str:
