@@ -5,6 +5,7 @@ import { PageHeader } from '@/shared/ui'
 import { Button } from '@/shared/ui/button'
 import { ImageDropzone } from '../components/ImageDropzone'
 import { ImageList } from '../components/ImageList'
+import { Screenshot } from '../components/Screenshot'
 import { useTranscription } from '../hooks/use-transcription'
 import { estimateCost } from '../lib/estimate-cost'
 import { TranscriptionPersistenceContext } from '../lib/persistence-context'
@@ -86,6 +87,7 @@ export function TranscriptionPage() {
           </p>
         )}
       </section>
+      <Screenshot addFiles={t.addFiles} count={total} disabled={t.running || t.restoring} />
       <ImageDropzone onFiles={(files) => void t.addFiles(files)} />
 
       {t.rejected.length > 0 && (
