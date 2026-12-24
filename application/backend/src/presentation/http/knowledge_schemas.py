@@ -20,7 +20,10 @@ class ReferenceBody(_Body):
 
 
 class NotePatch(_Body):
-    """省略または null の項目は変更しない。リレーションは指定した種類ごと置き換える。"""
+    """省略または null の項目は変更しない。
+
+    リレーションは、一覧を指定した種類は置き換え、add_* と remove_* は差分として適用する。
+    """
 
     title: str | None = None
     kind: str | None = None
@@ -28,11 +31,20 @@ class NotePatch(_Body):
     references: list[ReferenceBody] | None = None
     tags: list[str] | None = None
     related_notes: list[str] | None = None
+    add_references: list[ReferenceBody] = []
+    remove_references: list[str] = []
+    add_tags: list[str] = []
+    remove_tags: list[str] = []
+    add_related_notes: list[str] = []
+    remove_related_notes: list[str] = []
 
     def reference_values(self) -> list[Reference] | None:
         if self.references is None:
             return None
         return [Reference(item.source_id, item.location) for item in self.references]
+
+    def add_reference_values(self) -> list[Reference]:
+        return [Reference(item.source_id, item.location) for item in self.add_references]
 
 
 class SourcePatch(_Body):

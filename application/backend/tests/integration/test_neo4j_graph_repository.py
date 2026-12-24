@@ -9,13 +9,14 @@ from neo4j.time import DateTime
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.node import Node
-from domain.knowledge_graph.entities.note import Note, Reference
+from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, Reference
 from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
     GraphNotEmptyError,
     GraphUnavailableError,
+    InvalidKnowledgeError,
     InvalidSnapshotError,
     KnowledgeNotFoundError,
     SourceReferencedError,
@@ -377,6 +378,93 @@ def test_update_note_replaces_only_specified_links(driver):
     ]
     with pytest.raises(KnowledgeNotFoundError):
         UpdateNote(editor).execute("note-missing", tags=["x"])
+
+
+def _links(driver, note_id):
+    records, _, _ = driver.execute_query(
+        "MATCH (n:Note {id: $id})-[r]->(m) "
+        "RETURN type(r) AS type, coalesce(m.id, m.name) AS target, r.location AS location "
+        "ORDER BY type, target, location",
+        id=note_id,
+    )
+    return [(r["type"], r["target"], r["location"]) for r in records]
+
+
+def test_update_note_applies_link_diff(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    create_source = CreateSource(editor)
+    first_id = create_source.execute("資料1", "本")
+    second_id = create_source.execute("資料2", "本")
+    create_note = CreateNote(editor)
+    keep_id = create_note.execute("残す関連", "主張", "本文")
+    drop_id = create_note.execute("外す関連", "主張", "本文")
+    note_id = create_note.execute(
+        "対象",
+        "主張",
+        "本文",
+        references=[
+            Reference(first_id, "第1章"),
+            Reference(first_id, "第2章"),
+            Reference(second_id),
+        ],
+        tags=["残す", "外す"],
+        related_notes=[keep_id, drop_id],
+    )
+    update = UpdateNote(editor)
+
+    update.execute(
+        note_id,
+        add_references=[Reference(first_id, "第1章"), Reference(first_id, "第3章")],
+        remove_references=[second_id],
+        add_tags=["残す", "新"],
+        remove_tags=["外す", "付いていない"],
+        add_related_notes=[keep_id],
+        remove_related_notes=[drop_id, "note-unknown"],
+    )
+    update.execute(note_id, add_references=[Reference(first_id, "第1章")])
+
+    assert _links(driver, note_id) == [
+        ("REFERENCES", first_id, "第1章"),
+        ("REFERENCES", first_id, "第2章"),
+        ("REFERENCES", first_id, "第3章"),
+        ("RELATED_TO", keep_id, None),
+        ("TAGGED", "新", None),
+        ("TAGGED", "残す", None),
+    ]
+
+    update.execute(note_id, remove_references=[first_id])
+
+    assert [link for link in _links(driver, note_id) if link[0] == "REFERENCES"] == []
+
+
+def test_update_note_diff_rolls_back_when_limit_is_exceeded(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    note_id = CreateNote(editor).execute("対象", "主張", "本文", tags=[f"t{i}" for i in range(20)])
+    before = _links(driver, note_id)
+
+    with pytest.raises(InvalidKnowledgeError, match="limit of 20"):
+        UpdateNote(editor).execute(note_id, title="変更", remove_tags=["t0"], add_tags=["a", "b"])
+
+    assert _links(driver, note_id) == before
+    assert _all_nodes_named(driver, "変更") == 0
+
+
+def test_update_note_diff_rolls_back_when_target_is_missing(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    note_id = CreateNote(editor).execute("対象", "主張", "本文", tags=["残す"])
+    # ユースケースの事前確認をすり抜けて、保存時に参照先がなくなった場合を再現する。
+    links = NoteLinkChanges(remove_tags=("残す",), add_related_notes=("note-gone",))
+
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.update_note(note_id, {}, links)
+
+    assert _links(driver, note_id) == [("TAGGED", "残す", None)]
+
+
+def _all_nodes_named(driver, name) -> int:
+    return driver.execute_query("MATCH (n {name: $name}) RETURN count(n) AS c", name=name).records[
+        0
+    ]["c"]
 
 
 def test_node_timestamps(driver):

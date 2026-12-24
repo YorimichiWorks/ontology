@@ -198,6 +198,14 @@ def create_mcp_server(
         references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)] | None = None,
         tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
         related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
+        add_references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)]
+        | None = None,
+        remove_references: Annotated[list[_Id], Field(max_length=MAX_REFERENCES)] | None = None,
+        add_tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
+        remove_tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
+        add_related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
+        remove_related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)]
+        | None = None,
     ) -> dict[str, str]:
         with _tool_errors():
             container.update_note.execute(
@@ -212,6 +220,12 @@ def create_mcp_server(
                 ),
                 tags=tags,
                 related_notes=related_notes,
+                add_references=[Reference(i.source_id, i.location) for i in add_references or []],
+                remove_references=remove_references or [],
+                add_tags=add_tags or [],
+                remove_tags=remove_tags or [],
+                add_related_notes=add_related_notes or [],
+                remove_related_notes=remove_related_notes or [],
             )
         return {"id": id, "status": "updated"}
 

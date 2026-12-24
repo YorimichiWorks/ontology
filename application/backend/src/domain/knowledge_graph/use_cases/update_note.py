@@ -19,14 +19,35 @@ class UpdateNote:
         references: Sequence[Reference] | None = None,
         tags: Sequence[str] | None = None,
         related_notes: Sequence[str] | None = None,
+        *,
+        add_references: Sequence[Reference] = (),
+        remove_references: Sequence[str] = (),
+        add_tags: Sequence[str] = (),
+        remove_tags: Sequence[str] = (),
+        add_related_notes: Sequence[str] = (),
+        remove_related_notes: Sequence[str] = (),
     ) -> None:
-        """指定した項目だけを更新する。リレーションは指定した種類ごとに置き換える。"""
+        """指定した項目だけを更新する。
+
+        リレーションは、一覧を渡した種類は置き換え、add_* と remove_* は差分として適用する。
+        """
         check_knowledge_id(id)
         changes = Note.build_update_changes(title, kind, body)
-        links = Note.build_link_changes(id, references, tags, related_notes)
+        links = Note.build_link_changes(
+            id,
+            references,
+            tags,
+            related_notes,
+            add_references=add_references,
+            remove_references=remove_references,
+            add_tags=add_tags,
+            remove_tags=remove_tags,
+            add_related_notes=add_related_notes,
+            remove_related_notes=remove_related_notes,
+        )
         check_note_targets(
             self._editor,
-            {reference.source_id for reference in (links.references or ())},
-            links.related_notes or (),
+            {r.source_id for r in (*(links.references or ()), *links.add_references)},
+            {*(links.related_notes or ()), *links.add_related_notes},
         )
         self._editor.update_note(id, changes, links)
