@@ -4,7 +4,7 @@ search_graph: |-
   対象は資料(Source)、ノート(Note)、タグ(Tag)。name には検索語を指定し、
   資料の名前と概要(summary)、ノートの名前と本文(body)、タグの名前を検索する。
   truncated が true の場合は件数の上限で打ち切られている。
-  結果の id はグラフ内部の ID。資料とノートを指定するツールには properties.id を渡す。
+  結果の id はグラフ内部の ID。
 
 list_tags: |-
   すべてのタグ名と、付いているノートの件数を、件数の多い順に返す。
@@ -20,61 +20,3 @@ list_sources: |-
 
   kind は完全一致で絞り込む。
   返った件数が limit と同じ場合は、offset を増やすと続きを取得できる。
-
-add_source: |-
-  資料(Source)を1件追加し、採番した id を返す。
-
-  kind は資料の種類(例: 本、Web記事)。
-  summary は資料の概要(任意)。
-  同じタイトルの資料がある場合は追加せず、既存の id をエラーで知らせる。
-
-add_note: |-
-  ノート(Note)を1件追加し、採番した id を返す。
-
-  kind はノートの種類(例: 自分の考え、主張)。
-  body には自分の意見や考えを書く。
-  references の source_id と related_notes には、登録済みの資料・ノートの
-  properties.id を指定する。存在しない id があるとノートは追加されない。
-  tags はタグ名で指定し、未登録のタグは作成する。
-  タグは list_tags で確認して既存のものを使う。
-  同じタイトルのノートがある場合は追加せず、既存の id をエラーで知らせる。
-
-update_note: |-
-  ノート(Note)の properties.id を指定し、指定した項目を更新する。
-
-  リレーション(references / tags / related_notes)を一部だけ変更するときは、
-  差分指定の add_* と remove_* を使う。残りの項目は変更しない。
-  - add_references / add_tags / add_related_notes: 追加する。すでにあるものは何もしない。
-  - remove_references(source_id の一覧) / remove_tags / remove_related_notes: 外す。
-    付いていないものは何もしない。remove_references は、その資料への参照を
-    location に関係なくすべて外す。
-  - 差分の反映後の件数が上限を超えると、何も更新しない。
-
-  references / tags / related_notes は、渡した一覧で全件を置き換える。
-  現在の一覧をすべて把握していて、一覧全体を書き直すときだけ使う。
-  省略した項目は変更しない。空リストを指定すると、その項目をすべて削除する。
-  同じ種類で、置き換えと差分(例: tags と add_tags)は併用できない。
-  同じ項目を add と remove の両方に指定することもできない。
-
-  references の source_id と related_notes には、登録済みの資料・ノートの
-  properties.id を指定する。存在しない id があると何も更新しない。
-  tags はタグ名で指定し、未登録のタグは作成する。
-  タグは list_tags で確認して既存のものを使う。
-
-update_source: |-
-  資料(Source)の properties.id を指定し、指定した項目を更新する。
-
-  URL や概要(summary)を削除する場合は空文字列を指定する。
-
-delete_note: |-
-  ノート(Note)の properties.id を指定し、接続するリレーションとともに削除する。
-
-delete_source: |-
-  資料(Source)の properties.id を指定し、接続するリレーションとともに削除する。
-
-  ノートから参照されている資料を削除する場合は force=true を指定する。
-
-delete_tag: |-
-  タグ(Tag)の名前を指定して削除する。名前は list_tags で確認する。
-
-  ノートに付いているタグを削除する場合は force=true を指定する。ノート自体は残る。
