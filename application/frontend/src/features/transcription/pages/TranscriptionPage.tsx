@@ -18,6 +18,7 @@ export function TranscriptionPage() {
   const store = persistence?.resultStore ?? null
   const t = useTranscription({ client, store })
   const [format, setFormat] = useState<TranscriptFormat>('text')
+  const converting = t.converting !== null
   const total = t.items.length
   const finished = t.counts.done + t.counts.failed
 
@@ -51,7 +52,7 @@ export function TranscriptionPage() {
     <div className="space-y-6">
       <PageHeader
         title="文字起こし"
-        description="本のスクリーンショットを文字起こしし、ページ順に連結したテキストとして保存します。"
+        description="本のスクリーンショットや PDF を文字起こしし、ページ順に連結したテキストとして保存します。"
       />
 
       <section className="space-y-2 text-sm" aria-label="ブラウザ保存">
@@ -60,7 +61,11 @@ export function TranscriptionPage() {
             type="checkbox"
             checked={!!store}
             disabled={
-              t.running || t.restoring || !persistence || (!store && !globalThis.crypto?.subtle)
+              t.running ||
+              t.restoring ||
+              converting ||
+              !persistence ||
+              (!store && !globalThis.crypto?.subtle)
             }
             onChange={(event) => persistence?.setPersistence(event.target.checked)}
           />
@@ -86,7 +91,19 @@ export function TranscriptionPage() {
           </p>
         )}
       </section>
-      <ImageDropzone onFiles={(files) => void t.addFiles(files)} />
+      <ImageDropzone disabled={converting} onFiles={(files) => void t.addFiles(files)} />
+
+      {t.converting !== null && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+          <p role="status" className="min-w-0 break-all">
+            PDF を画像に変換しています: {t.converting.name}({t.converting.page} /{' '}
+            {t.converting.pageCount} ページ)
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={t.cancelConversion}>
+            <Square /> 変換をやめる
+          </Button>
+        </div>
+      )}
 
       {t.rejected.length > 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
@@ -133,7 +150,7 @@ export function TranscriptionPage() {
               ) : (
                 <Button
                   type="button"
-                  disabled={t.restoring || t.counts.waiting === 0}
+                  disabled={t.restoring || converting || t.counts.waiting === 0}
                   onClick={onStart}
                 >
                   <Play /> 文字起こしを開始
@@ -142,7 +159,7 @@ export function TranscriptionPage() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={t.running || t.counts.failed === 0}
+                disabled={t.running || converting || t.counts.failed === 0}
                 onClick={onRetry}
               >
                 <RotateCcw /> 失敗した画像を再試行
@@ -162,7 +179,7 @@ export function TranscriptionPage() {
               <Button
                 type="button"
                 variant="secondary"
-                disabled={t.running || t.saving || t.counts.done === 0}
+                disabled={t.running || converting || t.saving || t.counts.done === 0}
                 onClick={() => void onSave()}
               >
                 <Download /> ファイルを保存
@@ -186,7 +203,7 @@ export function TranscriptionPage() {
               type="button"
               variant="ghost"
               size="sm"
-              disabled={t.running || t.restoring}
+              disabled={t.running || t.restoring || converting}
               onClick={t.clearList}
             >
               <Trash2 /> 一覧をクリア

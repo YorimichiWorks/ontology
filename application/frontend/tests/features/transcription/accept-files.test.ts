@@ -15,10 +15,21 @@ describe('acceptFiles', () => {
     expect(rejected).toEqual([])
   })
 
-  it('HEIC、PDF、種類が不明なファイルは理由つきで除外する', () => {
+  it('PDF は画像と別の上限で受け付ける', () => {
+    const pdf = imageFile('b.pdf', { type: 'application/pdf', size: 5 * 1024 * 1024 + 1 })
+    const huge = imageFile('huge.pdf', { type: 'application/pdf' })
+    Object.defineProperty(huge, 'size', { value: 500 * 1024 * 1024 + 1 })
+
+    const { accepted, rejected } = acceptFiles([pdf, huge], new Set(), 0)
+
+    expect(accepted).toEqual([pdf])
+    expect(rejected).toEqual([{ name: 'huge.pdf', reason: '500 MiB を超えています' }])
+  })
+
+  it('HEIC、GIF、種類が不明なファイルは理由つきで除外する', () => {
     const files = [
       imageFile('a.heic', { type: 'image/heic' }),
-      imageFile('b.pdf', { type: 'application/pdf' }),
+      imageFile('b.gif', { type: 'image/gif' }),
       imageFile('c', { type: '' }),
       imageFile('ok.png'),
     ]
@@ -26,7 +37,7 @@ describe('acceptFiles', () => {
     const { accepted, rejected } = acceptFiles(files, new Set(), 0)
 
     expect(accepted.map((f) => f.name)).toEqual(['ok.png'])
-    expect(rejected.map((r) => r.name)).toEqual(['a.heic', 'b.pdf', 'c'])
+    expect(rejected.map((r) => r.name)).toEqual(['a.heic', 'b.gif', 'c'])
     expect(rejected[0]!.reason).toContain('PNG、JPEG、WebP')
   })
 

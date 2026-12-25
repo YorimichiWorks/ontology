@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { ApiError } from '@/api'
 import { useTranscription } from '@/features/transcription/hooks/use-transcription'
 import { contentKey } from '@/features/transcription/lib/accept-files'
-import { deferred, fakeClient, imageFile, memoryStore } from './helpers'
+import { deferred, fakeClient, fakeOpenPdf, imageFile, memoryStore, pdfFile } from './helpers'
 
 const noWait = { sleep: async () => {} }
 
@@ -397,4 +397,88 @@ it('同名・同サイズ・同日時でも内容が違えばキャッシュを�
   const { result } = setup(echo, store)
   await act(() => result.current.addFiles([file('B')]))
   expect(result.current.items[0]).toMatchObject({ status: 'waiting' })
+})
+
+describe('PDF の追加', () => {
+  function setupPdf(pageCount: number) {
+    const pdf = fakeOpenPdf(pageCount)
+    const client = fakeClient({ postForm: echo })
+    const hook = renderHook(() =>
+      useTranscription({ client, store: null, retry: noWait, openPdf: pdf.openPdf }),
+    )
+    return { ...hook, ...pdf }
+  }
+
+  beforeEach(() => {
+    echo.mockClear()
+  })
+
+  it('ページごとの画像にして送る', async () => {
+    const { result } = setupPdf(2)
+
+    await act(() => result.current.addFiles([pdfFile('book.pdf')]))
+    expect(result.current.converting).toBeNull()
+    await act(() => result.current.start())
+
+    expect(echo).toHaveBeenCalledTimes(2)
+    expect(result.current.items.map((i) => i.text)).toEqual([
+      '本文:book.pdf p.001',
+      '本文:book.pdf p.002',
+    ])
+  })
+
+  it('一覧にある PDF を選び直しても、変換せずに除外する', async () => {
+    const { result, openPdf } = setupPdf(2)
+    await act(() => result.current.addFiles([pdfFile('book.pdf')]))
+
+    await act(() => result.current.addFiles([pdfFile('book.pdf')]))
+
+    expect(openPdf).toHaveBeenCalledOnce()
+    expect(result.current.items).toHaveLength(2)
+    expect(result.current.rejected[0]!.reason).toContain('同じファイル')
+  })
+
+  it('変換中は進み具合を持ち、やめると何も追加せず、また選び直せる', async () => {
+    const { result, renderPage, close } = setupPdf(3)
+    const gate = deferred<Blob>()
+    renderPage.mockReturnValueOnce(gate.promise)
+    let adding!: Promise<void>
+    act(() => {
+      adding = result.current.addFiles([imageFile('a.png'), pdfFile('book.pdf')])
+    })
+    await waitFor(() =>
+      expect(result.current.converting).toEqual({ name: 'book.pdf', page: 1, pageCount: 3 }),
+    )
+
+    await act(async () => {
+      result.current.cancelConversion()
+      gate.resolve(new Blob(['x'], { type: 'image/jpeg' }))
+      await adding
+    })
+
+    expect(result.current.items).toEqual([])
+    expect(result.current.converting).toBeNull()
+    expect(renderPage).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
+
+    await act(() => result.current.addFiles([pdfFile('book.pdf')]))
+    expect(result.current.items).toHaveLength(3)
+  })
+
+  it('画面を離れると変換を止める', async () => {
+    const { result, renderPage, unmount } = setupPdf(3)
+    const gate = deferred<Blob>()
+    renderPage.mockReturnValueOnce(gate.promise)
+    let adding!: Promise<void>
+    act(() => {
+      adding = result.current.addFiles([pdfFile('book.pdf')])
+    })
+    await waitFor(() => expect(renderPage).toHaveBeenCalledOnce())
+
+    unmount()
+    gate.resolve(new Blob(['x'], { type: 'image/jpeg' }))
+    await adding
+
+    expect(renderPage).toHaveBeenCalledOnce()
+  })
 })
