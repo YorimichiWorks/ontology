@@ -33,7 +33,7 @@ function NoteBody({ note }: { note: NoteDetail }) {
   const [confirming, setConfirming] = useState(false)
 
   async function leave() {
-    await navigate(listPath('notes', search))
+    await navigate(listPath('notes', search), { flushSync: true })
     queryClient.removeQueries({ queryKey: ['knowledge', 'note', note.id] })
   }
 
