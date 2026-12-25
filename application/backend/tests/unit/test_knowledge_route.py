@@ -16,6 +16,7 @@ from domain.knowledge_graph.entities.source_detail import SourceDetail
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
+    DuplicateBatchError,
     DuplicateKnowledgeError,
     GraphUnavailableError,
     InvalidKnowledgeError,
@@ -23,6 +24,13 @@ from domain.knowledge_graph.errors import (
     KnowledgeNotFoundError,
     SourceReferencedError,
     TagReferencedError,
+)
+from domain.knowledge_graph.use_cases.create_knowledge_batch import (
+    BatchNote,
+    BatchReference,
+    BatchSource,
+    CreatedBatch,
+    CreatedKnowledge,
 )
 from main import build_http_middleware
 from presentation.http.auth import (
@@ -72,6 +80,7 @@ def _container() -> SimpleNamespace:
         get_source=MagicMock(execute=MagicMock(return_value=_SOURCE)),
         create_note=MagicMock(),
         create_source=MagicMock(),
+        create_knowledge_batch=MagicMock(),
         update_note=MagicMock(),
         update_source=MagicMock(),
         delete_note=MagicMock(),
@@ -640,3 +649,90 @@ def test_deletion_requires_authentication(path):
     assert response.status_code == 401
     assert not container.delete_note.execute.called
     assert not container.delete_source.execute.called
+
+
+def test_imports_sources_and_notes():
+    container = _container()
+    container.create_knowledge_batch.execute.return_value = CreatedBatch(
+        sources=(CreatedKnowledge("source-1", "本", "s1"),), notes=()
+    )
+    body = {
+        "sources": [{"key": "s1", "title": "本", "kind": "book"}],
+        "notes": [
+            {
+                "title": "題",
+                "kind": "主張",
+                "body": "本文",
+                "references": [{"source_key": "s1"}],
+                "related_note_keys": ["n2"],
+            }
+        ],
+    }
+
+    response = _call(container, "POST", "/api/v1/imports", json=body)
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "sources": [{"id": "source-1", "title": "本", "key": "s1"}],
+        "notes": [],
+    }
+    container.create_knowledge_batch.execute.assert_called_once_with(
+        [BatchSource("本", "book", key="s1")],
+        [
+            BatchNote(
+                "題",
+                "主張",
+                "本文",
+                references=[BatchReference(source_key="s1")],
+                tags=[],
+                related_notes=[],
+                related_note_keys=["n2"],
+            )
+        ],
+    )
+
+
+def test_import_rejects_unknown_field():
+    container = _container()
+
+    response = _call(
+        container,
+        "POST",
+        "/api/v1/imports",
+        json={"sources": [{"title": "本", "kind": "book", "id": "source-1"}]},
+    )
+
+    assert response.status_code == 422
+    assert "sources.0.id" in response.json()["message"]
+    container.create_knowledge_batch.execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(DuplicateBatchError("dup"), 409), (InvalidKnowledgeError("bad"), 422)],
+)
+def test_import_maps_errors(error, status):
+    container = _container()
+    container.create_knowledge_batch.execute.side_effect = error
+
+    response = _call(container, "POST", "/api/v1/imports", json={})
+
+    assert response.status_code == status
+    assert response.json() == {"message": str(error)}
+
+
+def test_import_requires_authentication():
+    response = _call(_container(), "POST", "/api/v1/imports", token=None, json={})
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(("size", "status"), [(900_000, 201), (1_100_000, 413)])
+def test_import_body_limit(size, status):
+    container = _container()
+    container.create_knowledge_batch.execute.return_value = CreatedBatch((), ())
+    body = {"notes": [{"title": "題", "kind": "主張", "body": "a" * size}]}
+
+    response = _call(container, "POST", "/api/v1/imports", json=body)
+
+    assert response.status_code == status

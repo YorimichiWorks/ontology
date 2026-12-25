@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     transcript_format_max_body_bytes: PositiveInt = 16 * 1024 * 1024
     # ノート・資料の更新。本文 20,000 文字(最大 4 バイト)とリレーションが収まる値
     knowledge_max_body_bytes: PositiveInt = 256 * 1024
+    # ノート・資料の一括作成。画面側の上限(1 MiB)と揃える
+    knowledge_import_max_body_bytes: PositiveInt = 1024 * 1024
 
     # frontend からの REST 呼び出し。CORS で許可するオリジンと、ID トークンの aud
     frontend_origin: str | None = None

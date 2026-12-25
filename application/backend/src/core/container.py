@@ -5,6 +5,7 @@ from neo4j import Driver, GraphDatabase
 from neo4j.exceptions import DriverError
 
 from core.config import Settings
+from domain.knowledge_graph.use_cases.create_knowledge_batch import CreateKnowledgeBatch
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
@@ -44,6 +45,7 @@ class Container:
     search_related_nodes: SearchRelatedNodes
     create_source: CreateSource
     create_note: CreateNote
+    create_knowledge_batch: CreateKnowledgeBatch
     update_note: UpdateNote
     update_source: UpdateSource
     delete_note: DeleteNote
@@ -86,6 +88,7 @@ def build_container(driver: Driver, settings: Settings) -> Container:
         ),
         create_source=CreateSource(editor),
         create_note=CreateNote(editor),
+        create_knowledge_batch=CreateKnowledgeBatch(editor),
         update_note=UpdateNote(editor),
         update_source=UpdateSource(editor),
         delete_note=DeleteNote(editor),

@@ -26,6 +26,10 @@ class DuplicateKnowledgeError(ConflictError):
         self.existing_id = existing_id
 
 
+class DuplicateBatchError(ConflictError):
+    """一括作成で、タイトルの重複がある。メッセージは1行に1件を示す。"""
+
+
 class GraphUnavailableError(Exception):
     """グラフの保存先を利用できない。"""
 

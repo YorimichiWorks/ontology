@@ -15,6 +15,7 @@ from presentation.http.inspection import register_inspection_route
 from presentation.http.knowledge import register_knowledge_routes
 from presentation.http.me import register_me_route
 from presentation.http.paths import (
+    IMPORTS_PATH,
     NOTES_PATH,
     SOURCES_PATH,
     TRANSCRIPT_FORMAT_PATH,
@@ -59,6 +60,7 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
                 settings.mcp_path: settings.mcp_max_body_bytes,
                 NOTES_PATH: settings.knowledge_max_body_bytes,
                 SOURCES_PATH: settings.knowledge_max_body_bytes,
+                IMPORTS_PATH: settings.knowledge_import_max_body_bytes,
                 TRANSCRIPTIONS_PATH: settings.transcription_max_body_bytes,
                 TRANSCRIPT_FORMAT_PATH: settings.transcript_format_max_body_bytes,
             },

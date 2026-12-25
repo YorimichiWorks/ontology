@@ -13,6 +13,8 @@ MAX_TAGS = 20
 MAX_TAG_LENGTH = 50
 MAX_SEARCH_NAME_LENGTH = 200
 MAX_HOPS = 3
+# 一括作成で受け付ける、資料とノートの合計件数。
+MAX_BATCH_ITEMS = 100
 DEFAULT_LIST_LIMIT = 20
 MAX_LIST_LIMIT = 100
 # Neo4j の整数に収まらない値で、問い合わせが失敗しないようにする。
