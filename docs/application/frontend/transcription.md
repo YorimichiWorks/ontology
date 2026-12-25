@@ -1,6 +1,6 @@
 # 文字起こし(frontend)
 
-本のスクリーンショットを選び、backend の REST API で 1 枚ずつ文字起こしし、
+本のスクリーンショットや PDF を選び、backend の REST API で 1 枚ずつ文字起こしし、
 ページ順に連結・整形したテキストまたは Markdown のファイルとして保存する画面。
 API と整形ルールは [backend/transcription.md](../backend/transcription.md) を参照する。
 
@@ -9,7 +9,7 @@ API と整形ルールは [backend/transcription.md](../backend/transcription.md
 
 ## 画面の流れ
 
-1. 画像を選ぶ(ファイル選択、またはドラッグ&ドロップ)。一覧にファイル名の自然順で並ぶ。
+1. 画像か PDF を選ぶ(ファイル選択、またはドラッグ&ドロップ)。PDF は 1 ページ 1 枚の画像に変換する。一覧にファイル名の自然順で並ぶ。
 2. 必要なら、行の「上へ」「下へ」ボタンで順序を直す。この順序が連結の順序になる。
 3. 「文字起こしを開始」を押すと、送る枚数と概算の料金を確認する。承諾すると、待機中の画像を処理する。
 4. 完了したら「保存形式」でテキストか Markdown を選び、「ファイルを保存」を押す。
@@ -24,6 +24,7 @@ API と整形ルールは [backend/transcription.md](../backend/transcription.md
 | 内容 | 仕様 |
 | --- | --- |
 | 受け付ける画像 | PNG、JPEG、WebP。5 MiB を超えるもの、空のもの、同じファイル(名前・サイズ・更新日時が同じ)、1000 枚を超える分は、理由を示して除外する。種類は `File.type` で判定し、拡張子では判定しない |
+| 受け付ける PDF | 500 MiB まで。1 ページを 1 枚と数え、一覧と合わせて 1000 枚を超える PDF は丸ごと除外する。パスワード付き、壊れたもの、一覧にあるものも除外する。変換できないページは、ページ番号と理由を示して除外する |
 | 並び順 | 追加時はファイル名の自然順(数字を数として比べる)。あとから追加した分は、一覧の末尾に自然順で足す |
 | 一覧の描画 | 固定の行の高さ(64px)で、見えている範囲と前後 6 行だけを描画する。ライブラリは使わない(既存の依存になく、固定高さで足りるため) |
 | サムネイル | 行が表示されている間だけ `URL.createObjectURL` で作り、表示しなくなったら `revokeObjectURL` する |
@@ -38,6 +39,21 @@ API と整形ルールは [backend/transcription.md](../backend/transcription.md
 | 未完了のまま保存 | 完了していない画像(失敗、未処理)があれば、確認を出す。承諾すると、その位置を失敗のページとして送り、整形結果に `[p.N 認識失敗]` が入る |
 | 処理中の注意 | 閉じないよう案内を表示し、`beforeunload` で確認を出す。処理中だけ有効 |
 | 401 | `onUnauthorized`(既存)でログイン画面へ戻る。キューは、残りの画像を送らずに止まる。その画像は待機中に戻す |
+
+## PDF の変換
+
+- 変換はブラウザの中で行い、PDF は backend に送らない。変換後は画像と同じ扱いになり、
+  並べ替え、再試行、料金の概算、一時保存をそのまま使う。API の変更はない。
+- `pdfjs-dist`(PDF.js)で 300 dpi の JPEG にする。長辺は 4000 px まで。5 MiB を超える場合は画質を下げる。
+  メモリを抑えるため、1 ページずつ変換する。一覧の名前は `book.pdf p.001` の形にする。
+- 変換中は進み具合を表示し、開始、保存、ファイルの追加はできない。「変換をやめる」を押すと、
+  同時に選んだファイルも含めて一覧に加えない。画面を離れたときも変換を止める。
+- テキストが埋め込まれた PDF でも、テキストは取り出さず、すべて OCR にかける。
+- PDF.js は、PDF を選んだときだけ読み込む。CMap、標準フォント、画像のデコーダーは、
+  `scripts/vite-pdfjs-assets.ts` が `/assets/pdfjs-<版>/` に出力する。フォントを埋め込んでいない
+  日本語の PDF と、JPEG 2000、JBIG2、CCITT のスキャン画像に必要である。
+- CSP は WebAssembly を許可していないため、JavaScript 版のデコーダーを使う(`useWasm: false`)。
+  WebAssembly が必要な ICC プロファイルは適用しないので、色がわずかに変わることがある。
 
 ## 結果の保存と再開
 
@@ -62,7 +78,7 @@ features/transcription/
 ├── api/transcription-api.ts      # 2 つのエンドポイントの呼び出し
 ├── hooks/use-transcription.ts    # 一覧、キュー、再試行、保存の状態
 ├── hooks/use-virtual-window.ts   # 一覧の描画範囲
-├── lib/                          # accept-files、retry、run-pool、result-store、download、limits、estimate-cost
+├── lib/                          # accept-files、expand-files、open-pdf、pdf.worker、retry、run-pool、result-store、download、limits、estimate-cost
 ├── components/                   # ImageDropzone、ImageList、ImageRow、ImageThumbnail
 ├── pages/TranscriptionPage.tsx
 └── index.ts                      # TranscriptionPage だけを公開する
@@ -87,14 +103,16 @@ features/transcription/
 | 対象 | 内容 |
 | --- | --- |
 | `accept-files` | 形式、サイズ、重複、1000 枚、自然順 |
+| `expand-files` | PDF のページへの展開、順序、1000 枚の上限、開けない PDF と変換できないページ |
 | `retry`、`run-pool` | 再試行の条件と待ち時間、並列数が 3 を超えないこと、停止 |
 | `result-store` | IndexedDB(`fake-indexeddb`)への保存、取得、上書き、削除 |
-| `use-transcription` | 並列、1 枚ごとの保存、保存済みの再利用、再試行、失敗だけの再試行、401、並べ替え、保存時の確認、`beforeunload`、保存先の失敗、中止、画面を離れたときの停止 |
+| `use-transcription` | 並列、1 枚ごとの保存、保存済みの再利用、再試行、失敗だけの再試行、401、並べ替え、保存時の確認、`beforeunload`、保存先の失敗、中止、PDF の変換とその中止、画面を離れたときの停止 |
 | 画面 | 選択と除外の表示、並べ替え、1000 枚でも描画が限られること、処理から保存までの通し |
 | `http-client` | `postForm`、`Retry-After` |
 
 通信は、`HttpClient` の代わりを渡して確認している。MSW のハンドラーそのものはテストしておらず、
 ブラウザでの動作確認が必要である。
+PDF.js による実際の変換(`open-pdf`)も、jsdom に canvas がないため自動テストの対象外である。
 
 ## 既知の限界
 

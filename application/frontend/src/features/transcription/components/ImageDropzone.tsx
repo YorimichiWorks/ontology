@@ -2,17 +2,25 @@ import { Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { cn } from '@/shared/lib/utils'
-import { ACCEPTED_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from '../lib/limits'
+import { ACCEPTED_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_PDF_BYTES, PDF_TYPE } from '../lib/limits'
 
-/** 画像の選択とドラッグ&ドロップ。 */
-export function ImageDropzone({ onFiles }: { onFiles: (files: File[]) => void }) {
+/** 画像と PDF の選択とドラッグ&ドロップ。 */
+export function ImageDropzone({
+  onFiles,
+  disabled = false,
+}: {
+  onFiles: (files: File[]) => void
+  disabled?: boolean
+}) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
-    onFiles([...event.dataTransfer.files])
+    if (!disabled) {
+      onFiles([...event.dataTransfer.files])
+    }
   }
 
   return (
@@ -30,10 +38,11 @@ export function ImageDropzone({ onFiles }: { onFiles: (files: File[]) => void })
     >
       <Upload className="size-6 text-primary" aria-hidden />
       <p className="text-sm">
-        画像をここにドロップするか、
+        画像または PDF をここにドロップするか、
         <button
           type="button"
-          className="font-medium text-primary underline-offset-4 hover:underline"
+          disabled={disabled}
+          className="font-medium text-primary underline-offset-4 hover:underline disabled:opacity-50"
           onClick={() => inputRef.current?.click()}
         >
           ファイルを選択
@@ -41,7 +50,9 @@ export function ImageDropzone({ onFiles }: { onFiles: (files: File[]) => void })
         してください。
       </p>
       <p className="text-xs text-muted-foreground">
-        PNG、JPEG、WebP。1 枚 {MAX_IMAGE_BYTES / 1024 / 1024} MiB まで、最大 {MAX_IMAGES} 枚。
+        PNG、JPEG、WebP は 1 枚 {MAX_IMAGE_BYTES / 1024 / 1024} MiB まで。PDF は 1 件{' '}
+        {MAX_PDF_BYTES / 1024 / 1024} MiB までで、1 ページを 1 枚と数えます。合わせて最大{' '}
+        {MAX_IMAGES} 枚。
       </p>
       <input
         ref={inputRef}
@@ -49,7 +60,8 @@ export function ImageDropzone({ onFiles }: { onFiles: (files: File[]) => void })
         multiple
         hidden
         data-testid="image-input"
-        accept={ACCEPTED_TYPES.join(',')}
+        disabled={disabled}
+        accept={[...ACCEPTED_TYPES, PDF_TYPE].join(',')}
         onChange={(event) => {
           onFiles([...(event.target.files ?? [])])
           // 同じファイルを選び直しても change が発火するようにする。

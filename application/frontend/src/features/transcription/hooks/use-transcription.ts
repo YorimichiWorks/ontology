@@ -2,20 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '@/api'
 import type { HttpClient } from '@/api'
 import { formatTranscript, transcribeImage } from '../api/transcription-api'
-import { acceptFiles, contentKey, fileId } from '../lib/accept-files'
+import { acceptFiles, contentKey } from '../lib/accept-files'
 import { chooseDestination } from '../lib/download'
+import { expandFiles, isPdf, toImageItem } from '../lib/expand-files'
 import { CONCURRENCY } from '../lib/limits'
+import { openPdf as openPdfDocument } from '../lib/open-pdf'
+import type { OpenPdf } from '../lib/open-pdf'
 import { runPool } from '../lib/run-pool'
 import { withRetry } from '../lib/retry'
 import type { RetryOptions } from '../lib/retry'
 import type { ResultStore } from '../lib/result-store'
-import type { ImageItem, RejectedFile, TranscriptFormat } from '../types'
+import type { ConversionProgress, ImageItem, RejectedFile, TranscriptFormat } from '../types'
 
 export interface UseTranscriptionOptions {
   client: HttpClient
   store: ResultStore | null
   /** テストで待ち時間を差し替える。 */
   retry?: RetryOptions
+  /** テストで PDF の変換を差し替える。 */
+  openPdf?: OpenPdf
 }
 
 export interface Counts {
@@ -32,11 +37,17 @@ function messageOf(error: unknown): string {
   return '通信に失敗しました。接続を確認してください。'
 }
 
-export function useTranscription({ client, store, retry }: UseTranscriptionOptions) {
+export function useTranscription({
+  client,
+  store,
+  retry,
+  openPdf = openPdfDocument,
+}: UseTranscriptionOptions) {
   const [items, setItems] = useState<ImageItem[]>([])
   const [rejected, setRejected] = useState<RejectedFile[]>([])
   const [running, setRunning] = useState(false)
   const [restoring, setRestoring] = useState(0)
+  const [converting, setConverting] = useState<ConversionProgress | null>(null)
   const [saving, setSaving] = useState(false)
   const [storageFailed, setStorageFailed] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -46,6 +57,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
   const itemsRef = useRef(items)
   const stopRef = useRef(false)
   const runningRef = useRef(false)
+  const conversionRef = useRef<AbortController | null>(null)
 
   const commit = useCallback((next: ImageItem[]) => {
     itemsRef.current = next
@@ -61,17 +73,42 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
 
   const addFiles = useCallback(
     async (files: readonly File[]) => {
+      // 変換中に追加すると、枚数の上限と重複を正しく判定できない。
+      if (conversionRef.current !== null) {
+        return
+      }
       const existing = itemsRef.current
-      const result = acceptFiles(files, new Set(existing.map((item) => item.id)), existing.length)
+      const existingIds = new Set(existing.map((item) => item.sourceId ?? item.id))
+      const result = acceptFiles(files, existingIds, existing.length)
       setRejected(result.rejected)
       if (result.accepted.length === 0) {
         return
       }
-      const added: ImageItem[] = result.accepted.map((file) => ({
-        id: fileId(file),
-        file,
-        status: 'waiting',
-      }))
+      let added: ImageItem[]
+      if (result.accepted.some(isPdf)) {
+        const controller = new AbortController()
+        conversionRef.current = controller
+        try {
+          const expanded = await expandFiles(result.accepted, existing.length, {
+            openPdf,
+            signal: controller.signal,
+            onProgress: setConverting,
+          })
+          if (controller.signal.aborted) {
+            return
+          }
+          added = expanded.items
+          setRejected([...result.rejected, ...expanded.rejected])
+        } finally {
+          conversionRef.current = null
+          setConverting(null)
+        }
+        if (added.length === 0) {
+          return
+        }
+      } else {
+        added = result.accepted.map(toImageItem)
+      }
       commit([...itemsRef.current, ...added])
 
       if (!store) return
@@ -100,8 +137,11 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
         setRestoring((count) => count - 1)
       }
     },
-    [commit, store],
+    [commit, openPdf, store],
   )
+
+  /** PDF の変換をやめる。同時に選んだファイルも一覧に加えない。 */
+  const cancelConversion = useCallback(() => conversionRef.current?.abort(), [])
 
   const move = useCallback(
     (id: string, delta: -1 | 1) => {
@@ -178,7 +218,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
   }, [])
 
   const clearList = useCallback(() => {
-    if (runningRef.current) {
+    if (runningRef.current || conversionRef.current !== null) {
       return
     }
     commit([])
@@ -239,6 +279,7 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
   useEffect(
     () => () => {
       stopRef.current = true
+      conversionRef.current?.abort()
     },
     [],
   )
@@ -268,12 +309,14 @@ export function useTranscription({ client, store, retry }: UseTranscriptionOptio
     items,
     rejected,
     restoring: restoring > 0,
+    converting,
     running,
     saving,
     storageFailed,
     saveError,
     counts,
     addFiles,
+    cancelConversion,
     move,
     start,
     retryFailed,

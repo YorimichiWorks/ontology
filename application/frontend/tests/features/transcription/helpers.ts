@@ -1,4 +1,5 @@
 import type { HttpClient } from '@/api'
+import type { OpenPdf } from '@/features/transcription/lib/open-pdf'
 import type { ResultStore } from '@/features/transcription/lib/result-store'
 
 export function imageFile(
@@ -48,4 +49,16 @@ export function deferred<T>() {
     reject = rej
   })
   return { promise, resolve, reject }
+}
+
+export const pdfFile = (name: string) => imageFile(name, { type: 'application/pdf' })
+
+/** pageCount ページの PDF を開いたことにする。画像の中身はページごとに変える。 */
+export function fakeOpenPdf(pageCount: number) {
+  const close = vi.fn(async () => {})
+  const renderPage = vi.fn(
+    async (page: number) => new Blob([`page ${page}`], { type: 'image/jpeg' }),
+  )
+  const openPdf = vi.fn<OpenPdf>(async () => ({ pageCount, renderPage, close }))
+  return { openPdf, renderPage, close }
 }
