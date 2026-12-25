@@ -13,6 +13,7 @@ from fastmcp.server.middleware import AuthMiddleware
 from pydantic import BaseModel, Field
 
 from core.container import Container
+from domain.knowledge_graph.entities.note import NoteUpdate
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
@@ -198,11 +199,10 @@ def create_mcp_server(
         | None = None,
     ) -> dict[str, str]:
         with _tool_errors():
-            container.update_note.execute(
-                id,
-                title,
-                kind,
-                body,
+            update = NoteUpdate(
+                title=title,
+                kind=kind,
+                body=body,
                 references=to_references(references),
                 tags=tags,
                 related_notes=related_notes,
@@ -213,6 +213,7 @@ def create_mcp_server(
                 add_related_notes=add_related_notes,
                 remove_related_notes=remove_related_notes,
             )
+            container.update_note.execute(id, update)
         return {"id": id, "status": "updated"}
 
     @mcp.tool(description=descriptions["update_source"], annotations=_EDIT_ANNOTATIONS)

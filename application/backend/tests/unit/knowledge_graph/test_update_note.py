@@ -1,6 +1,6 @@
 import pytest
 
-from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, Reference
+from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, NoteUpdate, Reference
 from domain.knowledge_graph.errors import InvalidKnowledgeError
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 
@@ -26,9 +26,11 @@ def test_replaces_only_specified_links():
 
     UpdateNote(editor).execute(
         "note-1",
-        references=[Reference("source-1", "第1章"), Reference("source-1", "第1章")],
-        tags=["睡眠", " 睡眠 "],
-        related_notes=[],
+        NoteUpdate(
+            references=[Reference("source-1", "第1章"), Reference("source-1", "第1章")],
+            tags=["睡眠", " 睡眠 "],
+            related_notes=[],
+        ),
     )
 
     assert editor.calls == [
@@ -47,7 +49,7 @@ def test_replaces_only_specified_links():
 def test_omitted_links_are_not_passed():
     editor = InMemoryNoteEditor()
 
-    UpdateNote(editor).execute("note-1", title=" 新題 ")
+    UpdateNote(editor).execute("note-1", NoteUpdate(title=" 新題 "))
 
     assert editor.calls == [("note-1", {"title": "新題"}, NoteLinkChanges())]
 
@@ -66,17 +68,17 @@ def test_rejects_invalid_links_without_updating(arguments, message):
     editor = InMemoryNoteEditor()
 
     with pytest.raises(InvalidKnowledgeError, match=message):
-        UpdateNote(editor).execute("note-1", title="新題", **arguments)
+        UpdateNote(editor).execute("note-1", NoteUpdate(title="新題", **arguments))
 
     assert editor.calls == []
 
 
 def test_build_link_changes_defaults_to_no_changes():
-    assert Note.build_link_changes("note-1") == NoteLinkChanges()
+    assert Note.build_link_changes("note-1", NoteUpdate()) == NoteLinkChanges()
 
 
 def test_build_link_changes_distinguishes_empty_from_omitted():
-    assert Note.build_link_changes("note-1", references=[], tags=[]) == NoteLinkChanges(
+    assert Note.build_link_changes("note-1", NoteUpdate(references=[], tags=[])) == NoteLinkChanges(
         references=(), tags=(), related_notes=None
     )
 
@@ -86,12 +88,14 @@ def test_applies_link_diff_without_replacing():
 
     UpdateNote(editor).execute(
         "note-1",
-        add_references=[Reference("source-1", "第1章"), Reference("source-1", "第1章")],
-        remove_references=["source-2", "source-2"],
-        add_tags=[" 睡眠 ", "睡眠"],
-        remove_tags=[" 旧 "],
-        add_related_notes=["note-2"],
-        remove_related_notes=["note-9"],
+        NoteUpdate(
+            add_references=[Reference("source-1", "第1章"), Reference("source-1", "第1章")],
+            remove_references=["source-2", "source-2"],
+            add_tags=[" 睡眠 ", "睡眠"],
+            remove_tags=[" 旧 "],
+            add_related_notes=["note-2"],
+            remove_related_notes=["note-9"],
+        ),
     )
 
     assert editor.calls == [
@@ -118,7 +122,7 @@ def test_remove_does_not_require_registered_targets():
     editor = InMemoryNoteEditor()
 
     UpdateNote(editor).execute(
-        "note-1", remove_references=["source-9"], remove_related_notes=["note-9"]
+        "note-1", NoteUpdate(remove_references=["source-9"], remove_related_notes=["note-9"])
     )
 
     assert len(editor.calls) == 1
@@ -148,7 +152,7 @@ def test_rejects_invalid_link_diff_without_updating(arguments, message):
     editor = InMemoryNoteEditor()
 
     with pytest.raises(InvalidKnowledgeError, match=message):
-        UpdateNote(editor).execute("note-1", title="新題", **arguments)
+        UpdateNote(editor).execute("note-1", NoteUpdate(title="新題", **arguments))
 
     assert editor.calls == []
 
@@ -156,15 +160,6 @@ def test_rejects_invalid_link_diff_without_updating(arguments, message):
 def test_treats_none_link_diff_as_unchanged():
     editor = InMemoryNoteEditor()
 
-    UpdateNote(editor).execute(
-        "note-1",
-        title="新題",
-        add_references=None,
-        remove_references=None,
-        add_tags=None,
-        remove_tags=None,
-        add_related_notes=None,
-        remove_related_notes=None,
-    )
+    UpdateNote(editor).execute("note-1", NoteUpdate(title="新題"))
 
     assert editor.calls == [("note-1", {"title": "新題"}, NoteLinkChanges())]
