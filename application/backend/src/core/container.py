@@ -74,8 +74,8 @@ def build_neo4j_driver(settings: Settings) -> Driver:
         raise ValueError(f"Invalid Neo4j configuration ({type(e).__name__})") from None
 
 
-def build_container(settings: Settings) -> Container:
-    executor = Neo4jExecutor(build_neo4j_driver(settings), settings.neo4j_database)
+def build_container(driver: Driver, settings: Settings) -> Container:
+    executor = Neo4jExecutor(driver, settings.neo4j_database)
     search = Neo4jSearchRepository(executor)
     editor = Neo4jEditRepository(executor)
     lister = Neo4jListRepository(executor)

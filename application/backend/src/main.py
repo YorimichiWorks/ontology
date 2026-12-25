@@ -74,7 +74,8 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     auth = build_auth(settings)
-    container = build_container(settings)
+    driver = build_neo4j_driver(settings)
+    container = build_container(driver, settings)
     server = create_mcp_server(
         container,
         auth=auth,
@@ -91,9 +92,7 @@ def main() -> None:
         build_transcribe_image(settings),
         build_format_transcript(settings),
     )
-    register_inspection_route(
-        server, authenticator, build_inspect_graph(build_neo4j_driver(settings), settings)
-    )
+    register_inspection_route(server, authenticator, build_inspect_graph(driver, settings))
     server.run(
         transport="http",
         host=settings.host,
