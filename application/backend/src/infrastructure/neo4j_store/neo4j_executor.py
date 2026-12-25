@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Callable, Sequence
 from typing import Any, LiteralString
 
@@ -21,6 +22,8 @@ class Neo4jExecutor:
     def __init__(self, driver: Driver, database: str) -> None:
         self._driver = driver
         self._database = database
+        self._constraints_lock = threading.Lock()
+        self._constraints_ready = False
 
     def read(self, query: LiteralString, **parameters: Any) -> list[Record]:
         try:
@@ -59,8 +62,7 @@ class Neo4jExecutor:
     def write(self, work: Callable[..., None], *args: Any) -> None:
         """一意制約を用意してから、work を1つのトランザクションで実行する。"""
         try:
-            for constraint in _CONSTRAINTS:
-                self._driver.execute_query(constraint, database_=self._database)
+            self._ensure_constraints()
             # 直後の読み取り(execute_query)に書き込みが反映されるようにする。
             with self._driver.session(
                 database=self._database,
@@ -69,3 +71,13 @@ class Neo4jExecutor:
                 session.execute_write(work, *args)
         except (Neo4jError, DriverError) as e:
             raise GraphUnavailableError("Failed to write to Neo4j") from e
+
+    def _ensure_constraints(self) -> None:
+        """インスタンスごとに最初の書き込みで、一意制約を作る。失敗した場合は次回やり直す。"""
+        if self._constraints_ready:
+            return
+        with self._constraints_lock:
+            if not self._constraints_ready:
+                for constraint in _CONSTRAINTS:
+                    self._driver.execute_query(constraint, database_=self._database)
+                self._constraints_ready = True
