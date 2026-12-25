@@ -50,6 +50,26 @@ describe('expandFiles', () => {
     expect(rejected.map((r) => r.name)).toEqual(['b.png'])
   })
 
+  it('一覧が 1000 枚を超える分の画像を除外する', async () => {
+    const files = Array.from({ length: 5 }, (_, i) => imageFile(`p${i}.png`))
+
+    const { items, rejected } = await expand(files, fakeOpenPdf(1).openPdf, 997)
+
+    expect(items.map((i) => i.file.name)).toEqual(['p0.png', 'p1.png', 'p2.png'])
+    expect(rejected.map((r) => r.name)).toEqual(['p3.png', 'p4.png'])
+    expect(rejected[0]!.reason).toContain('1000')
+  })
+
+  it('空きがなければ、PDF を開かずに除外する', async () => {
+    const { openPdf } = fakeOpenPdf(1)
+
+    const { items, rejected } = await expand([pdfFile('a.pdf')], openPdf, 1000)
+
+    expect(items).toEqual([])
+    expect(rejected).toEqual([{ name: 'a.pdf', reason: '1000 枚を超えるため追加できません' }])
+    expect(openPdf).not.toHaveBeenCalled()
+  })
+
   it('開けない PDF は理由つきで除外し、ほかのファイルは続ける', async () => {
     const openPdf = vi
       .fn<OpenPdf>()

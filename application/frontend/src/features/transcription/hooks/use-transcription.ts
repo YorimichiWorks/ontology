@@ -4,7 +4,7 @@ import type { HttpClient } from '@/api'
 import { formatTranscript, transcribeImage } from '../api/transcription-api'
 import { acceptFiles, contentKey } from '../lib/accept-files'
 import { chooseDestination } from '../lib/download'
-import { expandFiles, isPdf, toImageItem } from '../lib/expand-files'
+import { expandFiles } from '../lib/expand-files'
 import { CONCURRENCY } from '../lib/limits'
 import { openPdf as openPdfDocument } from '../lib/open-pdf'
 import type { OpenPdf } from '../lib/open-pdf'
@@ -79,35 +79,31 @@ export function useTranscription({
       }
       const existing = itemsRef.current
       const existingIds = new Set(existing.map((item) => item.sourceId ?? item.id))
-      const result = acceptFiles(files, existingIds, existing.length)
+      const result = acceptFiles(files, existingIds)
       setRejected(result.rejected)
       if (result.accepted.length === 0) {
         return
       }
       let added: ImageItem[]
-      if (result.accepted.some(isPdf)) {
-        const controller = new AbortController()
-        conversionRef.current = controller
-        try {
-          const expanded = await expandFiles(result.accepted, existing.length, {
-            openPdf,
-            signal: controller.signal,
-            onProgress: setConverting,
-          })
-          if (controller.signal.aborted) {
-            return
-          }
-          added = expanded.items
-          setRejected([...result.rejected, ...expanded.rejected])
-        } finally {
-          conversionRef.current = null
-          setConverting(null)
-        }
-        if (added.length === 0) {
+      const controller = new AbortController()
+      conversionRef.current = controller
+      try {
+        const expanded = await expandFiles(result.accepted, existing.length, {
+          openPdf,
+          signal: controller.signal,
+          onProgress: setConverting,
+        })
+        if (controller.signal.aborted) {
           return
         }
-      } else {
-        added = result.accepted.map(toImageItem)
+        added = expanded.items
+        setRejected([...result.rejected, ...expanded.rejected])
+      } finally {
+        conversionRef.current = null
+        setConverting(null)
+      }
+      if (added.length === 0) {
+        return
       }
       commit([...itemsRef.current, ...added])
 

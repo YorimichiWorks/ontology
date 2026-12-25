@@ -438,6 +438,25 @@ describe('PDF の追加', () => {
     expect(result.current.rejected[0]!.reason).toContain('同じファイル')
   })
 
+  it.each([
+    ['入りきらない', false],
+    ['開けない', true],
+  ])('%s PDF を除外しても、残り 1 枚に収まる画像は追加する', async (_label, broken) => {
+    const { result, openPdf } = setupPdf(2)
+    if (broken) {
+      openPdf.mockRejectedValueOnce(new Error('broken'))
+    }
+    await act(() =>
+      result.current.addFiles(Array.from({ length: 999 }, (_, i) => imageFile(`p${i}.png`))),
+    )
+
+    await act(() => result.current.addFiles([pdfFile('a.pdf'), imageFile('b.png')]))
+
+    expect(result.current.items).toHaveLength(1000)
+    expect(result.current.items.at(-1)!.file.name).toBe('b.png')
+    expect(result.current.rejected.map((r) => r.name)).toEqual(['a.pdf'])
+  })
+
   it('変換中は進み具合を持ち、やめると何も追加せず、また選び直せる', async () => {
     const { result, renderPage, close } = setupPdf(3)
     const gate = deferred<Blob>()

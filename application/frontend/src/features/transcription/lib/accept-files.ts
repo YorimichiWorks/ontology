@@ -1,4 +1,4 @@
-import { ACCEPTED_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_PDF_BYTES, PDF_TYPE } from './limits'
+import { ACCEPTED_TYPES, MAX_IMAGE_BYTES, MAX_PDF_BYTES, PDF_TYPE } from './limits'
 import type { RejectedFile } from '../types'
 
 /** 本文の再利用には、一覧用の ID ではなく画像の内容を使う。 */
@@ -24,20 +24,19 @@ export interface AcceptResult {
 
 /**
  * 追加するファイルを、受け付けるものと除外するものに分ける。
- * accepted は自然順に並べる。PDF はここでは 1 件と数え、ページ数は変換時に確かめる。
- * existingIds と existingCount は、すでに一覧にあるもの。
+ * accepted は自然順に並べる。existingIds は、すでに一覧にあるもの。
+ * PDF のページ数は開くまで分からないため、枚数の上限は expandFiles で確かめる。
  */
 export function acceptFiles(
   files: readonly File[],
   existingIds: ReadonlySet<string>,
-  existingCount: number,
 ): AcceptResult {
   const accepted: File[] = []
   const rejected: RejectedFile[] = []
   const seen = new Set(existingIds)
 
   for (const file of [...files].sort(compareNames)) {
-    const reason = rejectReason(file, seen, existingCount + accepted.length)
+    const reason = rejectReason(file, seen)
     if (reason !== null) {
       rejected.push({ name: file.name, reason })
       continue
@@ -48,7 +47,7 @@ export function acceptFiles(
   return { accepted, rejected }
 }
 
-function rejectReason(file: File, seen: ReadonlySet<string>, count: number): string | null {
+function rejectReason(file: File, seen: ReadonlySet<string>): string | null {
   const isPdf = file.type === PDF_TYPE
   if (!isPdf && !ACCEPTED_TYPES.includes(file.type)) {
     return 'PNG、JPEG、WebP、PDF 以外は処理できません'
@@ -62,9 +61,6 @@ function rejectReason(file: File, seen: ReadonlySet<string>, count: number): str
   }
   if (seen.has(fileId(file))) {
     return '同じファイルがすでに一覧にあります'
-  }
-  if (count >= MAX_IMAGES) {
-    return `${MAX_IMAGES} 枚を超えるため追加できません`
   }
   return null
 }
