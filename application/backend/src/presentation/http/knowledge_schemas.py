@@ -17,6 +17,22 @@ class ReferenceBody(_Body):
     location: str | None = None
 
 
+class NoteCreate(_Body):
+    title: str
+    kind: str
+    body: str
+    references: list[ReferenceBody] | None = None
+    tags: list[str] | None = None
+    related_notes: list[str] | None = None
+
+
+class SourceCreate(_Body):
+    title: str
+    kind: str
+    url: str | None = None
+    summary: str | None = None
+
+
 class NotePatch(_Body):
     """省略または null の項目は変更しない。
 

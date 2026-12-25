@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from core.container import Container
-from domain.knowledge_graph.entities.note import NoteUpdate
+from domain.knowledge_graph.entities.note import NoteUpdate, Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     ConflictError,
@@ -21,8 +21,11 @@ from domain.knowledge_graph.limits import DEFAULT_LIST_LIMIT
 from presentation.http.auth import Forbidden, IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
 from presentation.http.auth_unavailable import auth_unavailable_response
 from presentation.http.knowledge_schemas import (
+    NoteCreate,
     NotePatch,
+    ReferenceBody,
     RequestInvalid,
+    SourceCreate,
     SourcePatch,
     parse_body,
 )
@@ -32,7 +35,6 @@ from presentation.http.paths import (
     SOURCES_PATH,
     TAGS_PATH,
 )
-from presentation.references import to_references
 
 logger = structlog.get_logger(__name__)
 
@@ -51,7 +53,9 @@ def _error(status: int, message: str, headers: dict[str, str] | None = None) -> 
     return JSONResponse({"message": message}, status_code=status, headers=headers)
 
 
-def _authenticated(authenticator: IdTokenAuthenticator, call: _Call) -> Callable:
+def _authenticated(
+    authenticator: IdTokenAuthenticator, call: _Call, status_code: int = 200
+) -> Callable:
     """認証し、call の結果を JSON で返す。業務上の失敗はステータスに変換する。"""
 
     async def handler(request: Request) -> Response:
@@ -64,7 +68,7 @@ def _authenticated(authenticator: IdTokenAuthenticator, call: _Call) -> Callable
         except Unauthorized:
             return _error(401, "認証に失敗しました。", {"WWW-Authenticate": "Bearer"})
         try:
-            return JSONResponse(await call(request))
+            return JSONResponse(await call(request), status_code=status_code)
         except GraphUnavailableError as e:
             # 原因の詳細には接続先が含まれ得るため、型名だけを残す。
             logger.warning(
@@ -101,6 +105,13 @@ def _bool_param(request: Request, name: str) -> bool:
     return request.query_params.get(name) == "true"
 
 
+def _to_references(items: Sequence[ReferenceBody] | None) -> list[Reference] | None:
+    """入力の参照をドメインの値に変換する。未指定 (None) はそのまま返す。"""
+    if items is None:
+        return None
+    return [Reference(item.source_id, item.location) for item in items]
+
+
 def _search_results(subgraph: Subgraph) -> dict[str, Any]:
     """起点ノードだけを、順位順の一覧にする。周辺ノードは詳細の関連で辿る。"""
     by_key = {node.key: node for node in subgraph.nodes}
@@ -126,8 +137,9 @@ def _search_results(subgraph: Subgraph) -> dict[str, Any]:
 def register_knowledge_routes(
     mcp: FastMCP, authenticator: IdTokenAuthenticator, container: Container
 ) -> None:
-    def route(path: str, method: str, call: _Call) -> None:
-        mcp.custom_route(path, methods=[method])(_authenticated(authenticator, call))
+    def route(path: str, method: str, call: _Call, status_code: int = 200) -> None:
+        handler = _authenticated(authenticator, call, status_code)
+        mcp.custom_route(path, methods=[method])(handler)
 
     async def list_notes(request: Request) -> dict[str, Any]:
         notes = await asyncio.to_thread(
@@ -160,6 +172,26 @@ def register_knowledge_routes(
         source = await asyncio.to_thread(container.get_source.execute, request.path_params["id"])
         return asdict(source)
 
+    async def create_note(request: Request) -> dict[str, Any]:
+        new = parse_body(NoteCreate, await _json_body(request))
+        id = await asyncio.to_thread(
+            container.create_note.execute,
+            new.title,
+            new.kind,
+            new.body,
+            references=_to_references(new.references) or [],
+            tags=new.tags or [],
+            related_notes=new.related_notes or [],
+        )
+        return {"id": id}
+
+    async def create_source(request: Request) -> dict[str, Any]:
+        new = parse_body(SourceCreate, await _json_body(request))
+        id = await asyncio.to_thread(
+            container.create_source.execute, new.title, new.kind, new.url, new.summary
+        )
+        return {"id": id}
+
     async def update_note(request: Request) -> dict[str, Any]:
         id = request.path_params["id"]
         patch = parse_body(NotePatch, await _json_body(request))
@@ -167,10 +199,10 @@ def register_knowledge_routes(
             title=patch.title,
             kind=patch.kind,
             body=patch.body,
-            references=to_references(patch.references),
+            references=_to_references(patch.references),
             tags=patch.tags,
             related_notes=patch.related_notes,
-            add_references=to_references(patch.add_references),
+            add_references=_to_references(patch.add_references),
             remove_references=patch.remove_references,
             add_tags=patch.add_tags,
             remove_tags=patch.remove_tags,
@@ -188,6 +220,17 @@ def register_knowledge_routes(
         )
         return await get_source(request)
 
+    async def delete_note(request: Request) -> dict[str, Any]:
+        id = request.path_params["id"]
+        await asyncio.to_thread(container.delete_note.execute, id)
+        return {"id": id, "status": "deleted"}
+
+    async def delete_source(request: Request) -> dict[str, Any]:
+        id = request.path_params["id"]
+        force = _bool_param(request, "force")
+        await asyncio.to_thread(container.delete_source.execute, id, force)
+        return {"id": id, "status": "deleted"}
+
     async def delete_tag(request: Request) -> dict[str, Any]:
         name = request.path_params["name"]
         force = _bool_param(request, "force")
@@ -201,11 +244,15 @@ def register_knowledge_routes(
         return _search_results(subgraph)
 
     route(NOTES_PATH, "GET", list_notes)
+    route(NOTES_PATH, "POST", create_note, 201)
     route(f"{NOTES_PATH}/{{id:path}}", "GET", get_note)
     route(f"{NOTES_PATH}/{{id:path}}", "PATCH", update_note)
+    route(f"{NOTES_PATH}/{{id:path}}", "DELETE", delete_note)
     route(SOURCES_PATH, "GET", list_sources)
+    route(SOURCES_PATH, "POST", create_source, 201)
     route(f"{SOURCES_PATH}/{{id:path}}", "GET", get_source)
     route(f"{SOURCES_PATH}/{{id:path}}", "PATCH", update_source)
+    route(f"{SOURCES_PATH}/{{id:path}}", "DELETE", delete_source)
     route(TAGS_PATH, "GET", list_tags)
     route(f"{TAGS_PATH}/{{name:path}}", "DELETE", delete_tag)
     route(SEARCH_PATH, "GET", search)
