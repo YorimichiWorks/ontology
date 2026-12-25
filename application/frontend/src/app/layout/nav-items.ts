@@ -1,12 +1,4 @@
-import {
-  BookOpen,
-  Camera,
-  ClipboardCheck,
-  FileText,
-  House,
-  Settings,
-  Waypoints,
-} from 'lucide-react'
+import { BookOpen, Camera, ClipboardCheck, FileText, House, Settings } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem {
@@ -26,7 +18,6 @@ export const navItems: NavItem[] = [
     description: 'ノート、資料、タグを検索して更新する',
     icon: BookOpen,
   },
-  { path: '/graph', label: 'グラフ', description: 'つながりを可視化して眺める', icon: Waypoints },
   {
     path: '/inspection',
     label: '検査',
