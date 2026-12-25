@@ -32,7 +32,7 @@ function SourceBody({ source }: { source: SourceDetail }) {
   const [confirming, setConfirming] = useState(false)
 
   async function leave() {
-    await navigate(listPath('sources', search))
+    await navigate(listPath('sources', search), { flushSync: true })
     queryClient.removeQueries({ queryKey: ['knowledge', 'source', source.id] })
   }
 
