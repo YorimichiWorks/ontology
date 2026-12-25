@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '@/shared/ui/button'
 import { Input, Textarea } from '@/shared/ui/input'
-import { useUpdateNote } from '../hooks/use-details'
+import { useSaveNote } from '../hooks/use-details'
 import { toErrorMessage } from '../lib/format'
 import { LIMITS } from '../lib/limits'
 import type { NoteDetail } from '../types'
@@ -18,17 +18,26 @@ interface ReferenceDraft {
   location: string
 }
 
-export function NoteForm({ note, onDone }: { note: NoteDetail; onDone: () => void }) {
+/** note がなければ新規作成、あれば編集する。 */
+export function NoteForm({
+  note,
+  onSaved,
+  onCancel,
+}: {
+  note?: NoteDetail
+  onSaved: (id: string) => void
+  onCancel: () => void
+}) {
   const prefix = useId()
-  const update = useUpdateNote(note.id)
-  const [title, setTitle] = useState(note.title)
-  const [kind, setKind] = useState(note.kind)
-  const [body, setBody] = useState(note.body)
-  const [tags, setTags] = useState(note.tags)
+  const save = useSaveNote(note?.id)
+  const [title, setTitle] = useState(note?.title ?? '')
+  const [kind, setKind] = useState(note?.kind ?? '')
+  const [body, setBody] = useState(note?.body ?? '')
+  const [tags, setTags] = useState(note?.tags ?? [])
   const [references, setReferences] = useState<ReferenceDraft[]>(
-    note.references.map((r) => ({ ...r, location: r.location ?? '' })),
+    (note?.references ?? []).map((r) => ({ ...r, location: r.location ?? '' })),
   )
-  const [related, setRelated] = useState(note.related_notes)
+  const [related, setRelated] = useState(note?.related_notes ?? [])
 
   const valid = title.trim() !== '' && kind.trim() !== '' && body.trim() !== ''
 
@@ -37,7 +46,7 @@ export function NoteForm({ note, onDone }: { note: NoteDetail; onDone: () => voi
     if (!valid) {
       return
     }
-    update.mutate(
+    save.mutate(
       {
         title,
         kind,
@@ -49,12 +58,16 @@ export function NoteForm({ note, onDone }: { note: NoteDetail; onDone: () => voi
         tags,
         related_notes: related.map((r) => r.id),
       },
-      { onSuccess: onDone },
+      { onSuccess: ({ id }) => onSaved(id) },
     )
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5" aria-label="ノートの編集">
+    <form
+      onSubmit={onSubmit}
+      className="space-y-5"
+      aria-label={note === undefined ? 'ノートの新規作成' : 'ノートの編集'}
+    >
       <FormField
         id={`${prefix}-title`}
         label="タイトル"
@@ -170,20 +183,20 @@ export function NoteForm({ note, onDone }: { note: NoteDetail; onDone: () => voi
         <LinkPicker
           kind="note"
           label="関連ノートを探す"
-          excludeIds={[note.id, ...related.map((r) => r.id)]}
+          excludeIds={[...(note === undefined ? [] : [note.id]), ...related.map((r) => r.id)]}
           disabled={related.length >= LIMITS.relatedNotes}
           onPick={(item) => setRelated([...related, item])}
         />
       </section>
 
-      {update.error !== null && <ErrorMessage message={toErrorMessage(update.error)} />}
+      {save.error !== null && <ErrorMessage message={toErrorMessage(save.error)} />}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={!valid || update.isPending}>
-          {update.isPending && <LoaderCircle className="animate-spin" />}
+        <Button type="submit" disabled={!valid || save.isPending}>
+          {save.isPending && <LoaderCircle className="animate-spin" />}
           保存
         </Button>
-        <Button type="button" variant="outline" onClick={onDone} disabled={update.isPending}>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={save.isPending}>
           キャンセル
         </Button>
       </div>

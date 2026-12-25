@@ -1,12 +1,14 @@
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/shared/ui/button'
 import { Loading } from '@/shared/ui'
-import { useSource } from '../hooks/use-details'
+import { useDeleteSource, useSource } from '../hooks/use-details'
 import { formatDateTime, toErrorMessage } from '../lib/format'
-import { detailPath, isSafeUrl } from '../lib/paths'
+import { detailPath, isSafeUrl, listPath } from '../lib/paths'
 import type { SourceDetail } from '../types'
+import { DeleteConfirm } from './DeleteConfirm'
 import { ErrorMessage } from './ErrorMessage'
 import { SourceForm } from './SourceForm'
 
@@ -24,9 +26,24 @@ export function SourcePane({ id }: { id: string }) {
 function SourceBody({ source }: { source: SourceDetail }) {
   const [editing, setEditing] = useState(false)
   const { search } = useLocation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const remove = useDeleteSource(source.id)
+  const [confirming, setConfirming] = useState(false)
+
+  async function leave() {
+    await navigate(listPath('sources', search))
+    queryClient.removeQueries({ queryKey: ['knowledge', 'source', source.id] })
+  }
 
   if (editing) {
-    return <SourceForm source={source} onDone={() => setEditing(false)} />
+    return (
+      <SourceForm
+        source={source}
+        onSaved={() => setEditing(false)}
+        onCancel={() => setEditing(false)}
+      />
+    )
   }
   return (
     <article className="space-y-6">
@@ -37,11 +54,34 @@ function SourceBody({ source }: { source: SourceDetail }) {
             {source.kind} ・ 更新 {formatDateTime(source.updated_at)}
           </p>
         </div>
-        <Button variant="outline" onClick={() => setEditing(true)}>
-          <Pencil />
-          編集
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            <Pencil />
+            編集
+          </Button>
+          {!confirming && (
+            <Button variant="outline" onClick={() => setConfirming(true)}>
+              <Trash2 />
+              削除
+            </Button>
+          )}
+        </div>
       </header>
+
+      {confirming && (
+        <DeleteConfirm
+          label="資料の削除の確認"
+          question={`資料「${source.title}」を削除しますか? 元に戻せません。`}
+          inUseNote="削除すると、参照しているノートからこの資料への参照が外れます。"
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={(force) => remove.mutate(force, { onSuccess: leave })}
+          onCancel={() => {
+            remove.reset()
+            setConfirming(false)
+          }}
+        />
+      )}
 
       {source.url !== null &&
         (isSafeUrl(source.url) ? (

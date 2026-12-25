@@ -1,10 +1,10 @@
 import type { HttpClient } from '@/api'
 import type {
   NoteDetail,
-  NoteUpdate,
+  NoteInput,
   SearchResponse,
   SourceDetail,
-  SourceUpdate,
+  SourceInput,
   Summary,
   TagCount,
 } from '../types'
@@ -58,16 +58,33 @@ export function getSource(client: HttpClient, id: string): Promise<SourceDetail>
   return client.get(`/api/v1/sources/${segment(id)}`)
 }
 
-export function updateNote(client: HttpClient, id: string, input: NoteUpdate): Promise<NoteDetail> {
+export function updateNote(client: HttpClient, id: string, input: NoteInput): Promise<NoteDetail> {
   return client.patch(`/api/v1/notes/${segment(id)}`, input)
 }
 
 export function updateSource(
   client: HttpClient,
   id: string,
-  input: SourceUpdate,
+  input: SourceInput,
 ): Promise<SourceDetail> {
   return client.patch(`/api/v1/sources/${segment(id)}`, input)
+}
+
+export function createNote(client: HttpClient, input: NoteInput): Promise<{ id: string }> {
+  return client.post('/api/v1/notes', input)
+}
+
+export function createSource(client: HttpClient, input: SourceInput): Promise<{ id: string }> {
+  return client.post('/api/v1/sources', input)
+}
+
+export function deleteNote(client: HttpClient, id: string): Promise<void> {
+  return client.delete(`/api/v1/notes/${segment(id)}`)
+}
+
+/** `force` を付けないと、ノートから参照されている資料は削除されない(409)。 */
+export function deleteSource(client: HttpClient, id: string, force: boolean): Promise<void> {
+  return client.delete(withQuery(`/api/v1/sources/${segment(id)}`, { force: force ? 'true' : '' }))
 }
 
 /** `force` を付けないと、ノートに付いているタグは削除されない(409)。 */
