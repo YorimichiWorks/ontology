@@ -1,5 +1,7 @@
 import type { HttpClient } from '@/api'
 import type {
+  BatchInput,
+  BatchResult,
   NoteDetail,
   NoteInput,
   SearchResponse,
@@ -76,6 +78,11 @@ export function createNote(client: HttpClient, input: NoteInput): Promise<{ id: 
 
 export function createSource(client: HttpClient, input: SourceInput): Promise<{ id: string }> {
   return client.post('/api/v1/sources', input)
+}
+
+/** 資料とノートをまとめて追加する。1 件でも問題があれば、何も追加されない。 */
+export function importKnowledge(client: HttpClient, input: BatchInput): Promise<BatchResult> {
+  return client.post('/api/v1/imports', input)
 }
 
 export function deleteNote(client: HttpClient, id: string): Promise<void> {

@@ -67,6 +67,7 @@ function renderAt(client: ReturnType<typeof fakeClient>, path: string) {
   const router = createMemoryRouter(
     [
       { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
+      { path: '/knowledge/import/:type', element: <KnowledgePage importing /> },
       { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
     ],
     { initialEntries: [path] },
@@ -553,5 +554,84 @@ describe('ナレッジの画面: ノートと資料の削除', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge/sources'))
     expect(client.delete).toHaveBeenLastCalledWith('/api/v1/sources/source-1?force=true')
+  })
+})
+
+describe('ナレッジの画面: JSON から一括作成', () => {
+  const BATCH = {
+    sources: [{ key: 's1', title: '新しい本', kind: 'book' }],
+    notes: [
+      { title: '新しいノート', kind: '主張', body: '本文', references: [{ source_key: 's1' }] },
+    ],
+  }
+  const jsonFile = (content: string) =>
+    new File([content], 'batch.json', { type: 'application/json' })
+
+  async function upload(content: string) {
+    await userEvent.upload(await screen.findByLabelText('JSON ファイル'), jsonFile(content))
+  }
+
+  it('内容を確認してから登録し、作成した項目へのリンクを出す', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'POST /api/v1/imports': {
+        sources: [{ id: 'source-9', title: '新しい本', key: 's1' }],
+        notes: [{ id: 'note-9', title: '新しいノート', key: null }],
+      },
+    })
+    renderAt(client, '/knowledge/notes')
+
+    await userEvent.click(await screen.findByRole('link', { name: 'JSON から一括作成' }))
+    expect(screen.getByRole('button', { name: '登録する' })).toBeDisabled()
+    await upload(JSON.stringify(BATCH))
+
+    const preview = await screen.findByRole('region', { name: '登録する内容' })
+    expect(preview).toHaveTextContent('資料 1 件')
+    expect(preview).toHaveTextContent('新しいノート')
+    expect(client.post).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '登録する' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('資料 1 件、ノート 1 件')
+    expect(screen.getByRole('link', { name: '新しい本' })).toHaveAttribute(
+      'href',
+      '/knowledge/sources/source-9',
+    )
+    expect(client.post).toHaveBeenCalledWith('/api/v1/imports', BATCH)
+  })
+
+  it('登録に失敗したら、理由を表示して選び直せる', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'POST /api/v1/imports': new ApiError(409, 'notes[0]: Same title already exists: note-1'),
+    })
+    renderAt(client, '/knowledge/import/notes')
+
+    await upload(JSON.stringify(BATCH))
+    await userEvent.click(await screen.findByRole('button', { name: '登録する' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Same title already exists')
+    expect(screen.getByLabelText('JSON ファイル')).toBeEnabled()
+  })
+
+  it.each([
+    ['壊れた JSON', '{', 'JSON として読み取れません。'],
+    ['未知の項目', '{"tags": []}', 'sources と notes だけ'],
+    ['title のない項目', '{"notes": [{}]}', 'title を持つオブジェクトの配列'],
+    ['空', '{"notes": []}', '作成する資料またはノートがありません。'],
+    [
+      '101 件',
+      JSON.stringify({ sources: Array.from({ length: 101 }, () => ({ title: 't' })) }),
+      '合計 100 件まで',
+    ],
+    ['1 MiB 超', JSON.stringify({ notes: [{ title: 'a'.repeat(1024 * 1024) }] }), '1 MiB'],
+  ])('%s は送らない', async (_, content, message) => {
+    const client = fakeClient(baseRoutes)
+    renderAt(client, '/knowledge/import/notes')
+
+    await upload(content)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: '登録する' })).toBeDisabled()
+    expect(client.post).not.toHaveBeenCalled()
   })
 })

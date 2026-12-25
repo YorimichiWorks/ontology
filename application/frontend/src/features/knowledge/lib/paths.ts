@@ -29,6 +29,11 @@ export function createPath(type: 'notes' | 'sources', search = ''): string {
   return `/knowledge/new/${type}${search}`
 }
 
+/** 一括作成の画面。type は、左に出す一覧の種別。 */
+export function importPath(type: 'notes' | 'sources', search = ''): string {
+  return `/knowledge/import/${type}${search}`
+}
+
 /** http(s) 以外(javascript: など)は、リンクにしない。 */
 export function isSafeUrl(url: string): boolean {
   try {

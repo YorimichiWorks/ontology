@@ -8,12 +8,13 @@ import {
   deleteTag,
   getNote,
   getSource,
+  importKnowledge,
   listNotes,
   updateNote,
   updateSource,
 } from '../api/knowledge-api'
 import { PAGE_SIZE } from '../lib/limits'
-import type { NoteInput, SourceInput } from '../types'
+import type { BatchInput, NoteInput, SourceInput } from '../types'
 
 export function useNote(id: string) {
   const client = useApiClient()
@@ -63,6 +64,15 @@ export function useSaveSource(id: string | undefined) {
   return useMutation({
     mutationFn: (input: SourceInput): Promise<{ id: string }> =>
       id === undefined ? createSource(client, input) : updateSource(client, id, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledge'] }),
+  })
+}
+
+export function useImportKnowledge() {
+  const client = useApiClient()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: BatchInput) => importKnowledge(client, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledge'] }),
   })
 }
