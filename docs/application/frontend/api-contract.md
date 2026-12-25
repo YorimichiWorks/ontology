@@ -49,6 +49,7 @@ HTTP ステータスで失敗を表し、本文は次の形にする。
 | DELETE | `/api/v1/sources/{id}` | 資料を削除する。ノートから参照されている場合は 409。`?force=true` で削除する | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md)) |
 | GET | `/api/v1/tags` | タグの一覧。`{ "tags": [{ "name", "note_count" }] }` | 同上 |
 | DELETE | `/api/v1/tags/{name}` | タグを削除する。ノートに付いている場合は 409。`?force=true` で削除する | 同上 |
+| POST | `/api/v1/imports` | 資料とノートを一括作成する。1件でも問題があれば何も追加しない。201 と `{ "sources": [{ "id", "title", "key" }], "notes": [...] }` を返す。詳細は [knowledge-rest.md](../backend/knowledge-rest.md#一括作成) | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md#json-からの一括作成)) |
 | GET | `/api/v1/search?q=` | 検索。起点ノードだけを順位順に返す。`{ "results": [{ "type": "note" \| "source" \| "tag", "id", "title", "kind" }], "truncated": false }` | 同上 |
 
 機能を追加するときに、使うエンドポイントをこの表に追記する。
