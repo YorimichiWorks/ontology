@@ -15,7 +15,7 @@ MCP サーバーは、1行1JSON のログを標準出力に出す。Cloud Run �
 
 | `message` | 出すとき | 主な項目 |
 | --- | --- | --- |
-| `tool_call` | ツールの呼び出しごとに1件 | `tool`、`outcome`、`error_type`、`duration_ms`、`id`、`user_id`、`request_id` |
+| `tool_call` | ツールの呼び出しごとに1件 | `tool`、`outcome`、`error_type`、`duration_ms`、`user_id`、`request_id` |
 | `graph_access_failed` | Neo4j を利用できない | `error_type`、`exception`、`user_id`、`request_id` |
 | `rate_limited` | [回数の制限](access-control.md#回数の制限)で拒否した | `path`、`status`、`retry_after` |
 
@@ -32,12 +32,10 @@ FastMCP や uvicorn などのログも同じ形式で出す。
 
 - `user_id` は OAuth の `sub` である。認証なしでは `null` になる。
 - `request_id` は Cloud Run のトレース ID である。ない場合は採番する。
-- `id` は `update_note`、`update_source`、`delete_note`、`delete_source` の
-  引数だけを記録する。
 
 ## 記録しない情報
 
-ツールの引数(上記の `id` を除く)と戻り値、メールアドレス、トークンは
+ツールの引数と戻り値、メールアドレス、トークンは
 記録しない。ノートの本文や検索語は利用者の知識そのもので、ログに複製しない。
 アクセスログのパスは、認可コードなどが載り得るクエリ文字列を除く。
 

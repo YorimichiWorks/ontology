@@ -1,8 +1,9 @@
 # ノート・資料・タグの REST API
 
-frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資料、タグを検索・閲覧・更新するための API。
-業務ルール(値の制約、上限、更新の意味)は MCP ツールと同じユースケースを呼ぶため、
-[データモデル](data-model.md)、[追加・更新・削除](editing.md)、[一覧](listing.md)、[検索](search.md)に従う。
+frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資料、タグを検索・閲覧・追加・更新・削除するための API。
+ノートと資料の追加と削除は画面からは使わず、API を直接呼び出す。
+業務ルール(値の制約、上限、更新の意味)はユースケースが持つ。
+詳細は[データモデル](data-model.md)、[追加・更新・削除](editing.md)、[一覧](listing.md)、[検索](search.md)に従う。
 形式の一覧は [api-contract.md](../frontend/api-contract.md#エンドポイント) を参照する。
 
 ## エンドポイント
@@ -11,15 +12,17 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 | --- | --- | --- |
 | GET | `/api/v1/notes` | ノートの一覧。`tag`、`kind`、`limit`、`offset`。`{ "notes": [{ id, title, kind, updated_at }] }` |
 | GET | `/api/v1/notes/{id}` | ノート 1 件。本文、参照する資料、タグ、関連ノートを含む |
+| POST | `/api/v1/notes` | ノートの追加。201 と `{ "id": "..." }` を返す |
 | PATCH | `/api/v1/notes/{id}` | ノートの更新。更新後の内容(GET と同じ形)を返す |
+| DELETE | `/api/v1/notes/{id}` | ノートの削除。`{ "id": "...", "status": "deleted" }` を返す |
 | GET | `/api/v1/sources` | 資料の一覧。`kind`、`limit`、`offset` |
 | GET | `/api/v1/sources/{id}` | 資料 1 件。この資料を参照するノートを含む |
+| POST | `/api/v1/sources` | 資料の追加。201 と `{ "id": "..." }` を返す |
 | PATCH | `/api/v1/sources/{id}` | 資料の更新。更新後の内容を返す |
+| DELETE | `/api/v1/sources/{id}` | 資料の削除。`force=true` を付けると、ノートから参照されていても削除する |
 | GET | `/api/v1/tags` | タグの一覧。`{ "tags": [{ name, note_count }] }` |
 | DELETE | `/api/v1/tags/{name}` | タグの削除。`force=true` を付けると、ノートに付いていても削除する |
 | GET | `/api/v1/search?q=` | 検索。`{ "results": [{ type, id, title, kind }], "truncated": false }` |
-
-ノートと資料の追加、削除は REST にない(MCP ツールだけ)。
 
 ノートと資料の ID、タグ名は `/` を含み得る。パスの `{id}`、`{name}` は `/` を含む値を受け取り、
 クライアントは `%2F` にエンコードして送る。
@@ -35,6 +38,15 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
   以前に登録した資料の原文(`body`)は返さない。
 - 存在しない ID は 404 を返す。
 
+## 追加
+
+- 本文は JSON。未知の項目と、文字列でない値は 422 とする。
+- ノートは `title`、`kind`、`body` が必須。`references`(`source_id`、`location`)、
+  `tags`、`related_notes` は省略できる。
+- 資料は `title`、`kind` が必須。`url`、`summary` は省略できる。
+- 同じ種類に同じタイトルがある場合は 409 を返す。`message` に既存の ID を含む。
+- 参照先や関連先に存在しない ID がある場合は 422 を返し、何も追加しない。
+
 ## 更新
 
 - 本文は JSON。省略した項目と `null` の項目は変更しない。未知の項目と、文字列でない値は 422 とする。
@@ -44,8 +56,7 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
   `add_tags`、`remove_tags`、`add_related_notes`、`remove_related_notes` を指定する。
   仕様は[追加・更新・削除](editing.md)を参照する。
 - 資料は `title`、`kind`、`url`、`summary` を指定できる。`url` と `summary` は空文字列で削除する。
-- 検証と書き込みは、MCP の `update_note`、`update_source` と同じユースケースが行う。
-  更新日時(`updated_at`)の比較による競合の検出はしない。後から送った更新が勝つ。
+- 更新日時(`updated_at`)の比較による競合の検出はしない。後から送った更新が勝つ。
 
 ## 検索
 
@@ -66,7 +77,9 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 | 公開鍵を取得できず、トークンを検証できない | 503 |
 | 値の制約や上限の違反、`limit` などの範囲外、JSON の形式の誤り | 422 |
 | 対象のノート、資料、タグがない | 404 |
+| 追加するタイトルが同じ種類にすでにある | 409 |
 | ノートに付いているタグを `force` なしで削除する | 409 |
+| ノートから参照されている資料を `force` なしで削除する | 409 |
 | Neo4j を利用できない | 503(原因はログに型名だけを残す) |
 
 422 の `message` に、送られた値は含めない。項目名だけを示す。
@@ -75,7 +88,7 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 
 - 認証と CORS は[frontend からの REST 呼び出し](access-control.md#frontend-からの-rest-呼び出し)に従う。
   CORS は `GET`、`POST`、`PATCH`、`DELETE` を許可する。
-- 更新の本文の上限は `KNOWLEDGE_MAX_BODY_BYTES`(既定 256 KiB)。`/api/v1/notes/` と
-  `/api/v1/sources/` 以下に適用し、超える場合は 413 を返す。
+- 追加と更新の本文の上限は `KNOWLEDGE_MAX_BODY_BYTES`(既定 256 KiB)。`/api/v1/notes` と
+  `/api/v1/sources`(以下のパスを含む)に適用し、超える場合は 413 を返す。
   本文 20,000 文字(最大 4 バイト)とリレーションが収まる値にしている。
 - ユースケースは同期処理のため、別スレッドで実行してイベントループを止めない。
