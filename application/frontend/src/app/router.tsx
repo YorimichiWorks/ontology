@@ -23,6 +23,7 @@ export const routes = [
         children: [
           { path: '/', element: <HomePage /> },
           { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
+          { path: '/knowledge/import/:type', element: <KnowledgePage importing /> },
           { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
           { path: '/graph', element: <GraphPage /> },
           { path: '/inspection', element: <InspectionPage /> },

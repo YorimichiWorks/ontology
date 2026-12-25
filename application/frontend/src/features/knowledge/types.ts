@@ -85,3 +85,25 @@ export interface Entry {
   /** kind、件数、更新日など、タイトルの下に出す補足。 */
   detail: string
 }
+
+/** 一括作成の 1 件。画面で使う項目以外は、backend がそのまま検査する。 */
+export interface BatchItem {
+  title: string
+  [field: string]: unknown
+}
+
+export interface BatchInput {
+  sources?: BatchItem[]
+  notes?: BatchItem[]
+}
+
+export interface CreatedItem {
+  id: string
+  title: string
+  key: string | null
+}
+
+export interface BatchResult {
+  sources: CreatedItem[]
+  notes: CreatedItem[]
+}

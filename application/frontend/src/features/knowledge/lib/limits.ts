@@ -10,6 +10,8 @@ export const LIMITS = {
   tags: 20,
   references: 50,
   relatedNotes: 50,
+  batchItems: 100,
+  batchBytes: 1024 * 1024,
 } as const
 
 /** 一覧を 1 回に取得する件数。backend の既定と同じ。 */

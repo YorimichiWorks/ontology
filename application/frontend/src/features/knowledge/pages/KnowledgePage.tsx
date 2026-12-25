@@ -1,25 +1,32 @@
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ArrowLeft, FileUp, Plus } from 'lucide-react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/shared/ui'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { CreatePane } from '../components/CreatePane'
 import { EntryList } from '../components/EntryList'
+import { ImportPane } from '../components/ImportPane'
 import { KnowledgeToolbar } from '../components/KnowledgeToolbar'
 import { NotePane } from '../components/NotePane'
 import { SourcePane } from '../components/SourcePane'
 import { TagPane } from '../components/TagPane'
 import { useEntries } from '../hooks/use-entries'
-import { createPath, isKnowledgeType, listPath } from '../lib/paths'
+import { createPath, importPath, isKnowledgeType, listPath } from '../lib/paths'
 import type { KnowledgeType } from '../types'
 
-export function KnowledgePage({ creating = false }: { creating?: boolean }) {
+export function KnowledgePage({
+  creating = false,
+  importing = false,
+}: {
+  creating?: boolean
+  importing?: boolean
+}) {
   const { type, id } = useParams()
   // タグは単独では作らない(ノートの編集で付ける)。
-  if (!isKnowledgeType(type) || (creating && type === 'tags')) {
+  if (!isKnowledgeType(type) || ((creating || importing) && type === 'tags')) {
     return <Navigate to="/knowledge/notes" replace />
   }
-  return <KnowledgeView type={type} id={id} creating={creating} />
+  return <KnowledgeView type={type} id={id} creating={creating} importing={importing} />
 }
 
 /** 一覧と詳細の 2 ペイン。狭い画面では、詳細を開いている間は詳細だけを出す。 */
@@ -27,10 +34,12 @@ function KnowledgeView({
   type,
   id,
   creating,
+  importing,
 }: {
   type: KnowledgeType
   id: string | undefined
   creating: boolean
+  importing: boolean
 }) {
   const [params] = useSearchParams()
   const { search } = useLocation()
@@ -40,7 +49,7 @@ function KnowledgeView({
     tag: params.get('tag') ?? '',
     kind: params.get('kind') ?? '',
   })
-  const selected = creating || id !== undefined
+  const selected = creating || importing || id !== undefined
 
   return (
     <div className="space-y-6">
@@ -52,12 +61,20 @@ function KnowledgeView({
         <section aria-label="検索と一覧" className={cn('space-y-4', selected && 'hidden lg:block')}>
           <KnowledgeToolbar key={search} type={type} />
           {type !== 'tags' && (
-            <Button asChild variant="outline" className="w-full">
-              <Link to={createPath(type, search)}>
-                <Plus />
-                新規作成
-              </Link>
-            </Button>
+            <div className="space-y-2">
+              <Button asChild variant="outline" className="w-full">
+                <Link to={createPath(type, search)}>
+                  <Plus />
+                  新規作成
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="w-full">
+                <Link to={importPath(type, search)}>
+                  <FileUp />
+                  JSON から一括作成
+                </Link>
+              </Button>
+            </div>
           )}
           <EntryList
             entries={list.entries}
@@ -81,7 +98,9 @@ function KnowledgeView({
               一覧に戻る
             </Link>
           )}
-          {creating && type !== 'tags' ? (
+          {importing && type !== 'tags' ? (
+            <ImportPane key={type} type={type} />
+          ) : creating && type !== 'tags' ? (
             <CreatePane key={type} type={type} />
           ) : id === undefined ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">

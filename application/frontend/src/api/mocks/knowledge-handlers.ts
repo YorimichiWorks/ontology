@@ -171,6 +171,79 @@ export const knowledgeHandlers = [
     return HttpResponse.json({ id }, { status: 201 })
   }),
 
+  // タイトルの重複だけを調べて追加する。値の検査は backend に任せ、モックでは省く。
+  http.post('*/api/v1/imports', async ({ request }) => {
+    const input = (await request.json()) as {
+      sources?: (Partial<Source> & { key?: string })[]
+      notes?: (Omit<Partial<Note>, 'references'> & {
+        key?: string
+        references?: { source_id?: string; source_key?: string; location?: string }[]
+        related_note_keys?: string[]
+      })[]
+    }
+    const newSources = (input.sources ?? []).map((item) => ({
+      item,
+      id: `source-${crypto.randomUUID().slice(0, 12)}`,
+      title: item.title!.trim(),
+    }))
+    const newNotes = (input.notes ?? []).map((item) => ({
+      item,
+      id: `note-${crypto.randomUUID().slice(0, 12)}`,
+      title: item.title!.trim(),
+    }))
+    if (newSources.some(({ title }) => sources.some((s) => s.title === title))) {
+      return DUPLICATE('Source')
+    }
+    if (newNotes.some(({ title }) => notes.some((n) => n.title === title))) {
+      return DUPLICATE('Note')
+    }
+    await delay(300)
+    const updated_at = new Date().toISOString()
+    for (const { item, id, title } of newSources) {
+      sources.push({
+        id,
+        title,
+        kind: item.kind ?? '',
+        url: item.url ?? null,
+        summary: item.summary ?? null,
+        updated_at,
+      })
+    }
+    for (const { item, id, title } of newNotes) {
+      notes.push({
+        id,
+        title,
+        kind: item.kind ?? '',
+        body: item.body ?? '',
+        updated_at,
+        references: (item.references ?? []).map((r) => ({
+          source_id: r.source_id ?? newSources.find((s) => s.item.key === r.source_key)?.id ?? '',
+          location: r.location ?? null,
+        })),
+        tags: item.tags ?? [],
+        related_notes: [
+          ...(item.related_notes ?? []),
+          ...(item.related_note_keys ?? []).map(
+            (key) => newNotes.find((n) => n.item.key === key)?.id ?? '',
+          ),
+        ],
+      })
+    }
+    const created = ({
+      item,
+      id,
+      title,
+    }: {
+      item: { key?: string }
+      id: string
+      title: string
+    }) => ({ id, title, key: item.key ?? null })
+    return HttpResponse.json(
+      { sources: newSources.map(created), notes: newNotes.map(created) },
+      { status: 201 },
+    )
+  }),
+
   // 他のノートからの関連も外す。
   http.delete('*/api/v1/notes/:id', async ({ params }) => {
     const index = notes.findIndex((n) => n.id === params.id)
