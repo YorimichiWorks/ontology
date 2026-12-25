@@ -3,33 +3,46 @@ import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '@/shared/ui/button'
 import { Input, Textarea } from '@/shared/ui/input'
-import { useUpdateSource } from '../hooks/use-details'
+import { useSaveSource } from '../hooks/use-details'
 import { toErrorMessage } from '../lib/format'
 import { LIMITS } from '../lib/limits'
 import type { SourceDetail } from '../types'
 import { ErrorMessage } from './ErrorMessage'
 import { FormField } from './FormField'
 
-export function SourceForm({ source, onDone }: { source: SourceDetail; onDone: () => void }) {
+/** source がなければ新規作成、あれば編集する。 */
+export function SourceForm({
+  source,
+  onSaved,
+  onCancel,
+}: {
+  source?: SourceDetail
+  onSaved: (id: string) => void
+  onCancel: () => void
+}) {
   const prefix = useId()
-  const update = useUpdateSource(source.id)
-  const [title, setTitle] = useState(source.title)
-  const [kind, setKind] = useState(source.kind)
-  const [url, setUrl] = useState(source.url ?? '')
-  const [summary, setSummary] = useState(source.summary ?? '')
+  const save = useSaveSource(source?.id)
+  const [title, setTitle] = useState(source?.title ?? '')
+  const [kind, setKind] = useState(source?.kind ?? '')
+  const [url, setUrl] = useState(source?.url ?? '')
+  const [summary, setSummary] = useState(source?.summary ?? '')
 
   const valid = title.trim() !== '' && kind.trim() !== ''
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (valid) {
-      // url と summary は、空文字列を送ると削除される。
-      update.mutate({ title, kind, url, summary }, { onSuccess: onDone })
+      // url と summary の空文字列は、未設定(更新では削除)になる。
+      save.mutate({ title, kind, url, summary }, { onSuccess: ({ id }) => onSaved(id) })
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5" aria-label="資料の編集">
+    <form
+      onSubmit={onSubmit}
+      className="space-y-5"
+      aria-label={source === undefined ? '資料の新規作成' : '資料の編集'}
+    >
       <FormField
         id={`${prefix}-title`}
         label="タイトル"
@@ -71,14 +84,14 @@ export function SourceForm({ source, onDone }: { source: SourceDetail; onDone: (
         />
       </FormField>
 
-      {update.error !== null && <ErrorMessage message={toErrorMessage(update.error)} />}
+      {save.error !== null && <ErrorMessage message={toErrorMessage(save.error)} />}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={!valid || update.isPending}>
-          {update.isPending && <LoaderCircle className="animate-spin" />}
+        <Button type="submit" disabled={!valid || save.isPending}>
+          {save.isPending && <LoaderCircle className="animate-spin" />}
           保存
         </Button>
-        <Button type="button" variant="outline" onClick={onDone} disabled={update.isPending}>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={save.isPending}>
           キャンセル
         </Button>
       </div>

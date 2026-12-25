@@ -1,12 +1,14 @@
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/shared/ui/button'
 import { Loading } from '@/shared/ui'
-import { useNote } from '../hooks/use-details'
+import { useDeleteNote, useNote } from '../hooks/use-details'
 import { formatDateTime, toErrorMessage } from '../lib/format'
-import { detailPath } from '../lib/paths'
+import { detailPath, listPath } from '../lib/paths'
 import type { NoteDetail } from '../types'
+import { DeleteConfirm } from './DeleteConfirm'
 import { ErrorMessage } from './ErrorMessage'
 import { NoteForm } from './NoteForm'
 
@@ -25,9 +27,20 @@ export function NotePane({ id }: { id: string }) {
 function NoteBody({ note }: { note: NoteDetail }) {
   const [editing, setEditing] = useState(false)
   const { search } = useLocation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const remove = useDeleteNote(note.id)
+  const [confirming, setConfirming] = useState(false)
+
+  async function leave() {
+    await navigate(listPath('notes', search))
+    queryClient.removeQueries({ queryKey: ['knowledge', 'note', note.id] })
+  }
 
   if (editing) {
-    return <NoteForm note={note} onDone={() => setEditing(false)} />
+    return (
+      <NoteForm note={note} onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />
+    )
   }
   return (
     <article className="space-y-6">
@@ -38,11 +51,33 @@ function NoteBody({ note }: { note: NoteDetail }) {
             {note.kind} ・ 更新 {formatDateTime(note.updated_at)}
           </p>
         </div>
-        <Button variant="outline" onClick={() => setEditing(true)}>
-          <Pencil />
-          編集
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            <Pencil />
+            編集
+          </Button>
+          {!confirming && (
+            <Button variant="outline" onClick={() => setConfirming(true)}>
+              <Trash2 />
+              削除
+            </Button>
+          )}
+        </div>
       </header>
+
+      {confirming && (
+        <DeleteConfirm
+          label="ノートの削除の確認"
+          question={`ノート「${note.title}」を削除しますか? 元に戻せません。`}
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate(undefined, { onSuccess: leave })}
+          onCancel={() => {
+            remove.reset()
+            setConfirming(false)
+          }}
+        />
+      )}
 
       <p className="whitespace-pre-wrap break-words text-sm leading-7">{note.body}</p>
 

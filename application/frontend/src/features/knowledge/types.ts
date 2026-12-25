@@ -59,8 +59,8 @@ export interface SearchResponse {
   truncated: boolean
 }
 
-/** ノートの更新。リレーションは、種類ごとに一覧全体で置き換わる。 */
-export interface NoteUpdate {
+/** ノートの追加と更新。更新では、リレーションは種類ごとに一覧全体で置き換わる。 */
+export interface NoteInput {
   title: string
   kind: string
   body: string
@@ -69,8 +69,8 @@ export interface NoteUpdate {
   related_notes: string[]
 }
 
-/** 資料の更新。url と summary は、空文字列で削除する。 */
-export interface SourceUpdate {
+/** 資料の追加と更新。url と summary の空文字列は、未設定(更新では削除)になる。 */
+export interface SourceInput {
   title: string
   kind: string
   url: string

@@ -25,6 +25,10 @@ export function listPath(type: KnowledgeType, search = ''): string {
   return `/knowledge/${type}${search}`
 }
 
+export function createPath(type: 'notes' | 'sources', search = ''): string {
+  return `/knowledge/new/${type}${search}`
+}
+
 /** http(s) 以外(javascript: など)は、リンクにしない。 */
 export function isSafeUrl(url: string): boolean {
   try {

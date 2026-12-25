@@ -1,6 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiClient } from '@/api'
 import {
+  createNote,
+  createSource,
+  deleteNote,
+  deleteSource,
   deleteTag,
   getNote,
   getSource,
@@ -9,7 +13,7 @@ import {
   updateSource,
 } from '../api/knowledge-api'
 import { PAGE_SIZE } from '../lib/limits'
-import type { NoteUpdate, SourceUpdate } from '../types'
+import type { NoteInput, SourceInput } from '../types'
 
 export function useNote(id: string) {
   const client = useApiClient()
@@ -42,22 +46,53 @@ export function useTaggedNotes(tag: string) {
   return { ...query, notes: (query.data?.pages ?? []).flat() }
 }
 
-/** 更新後は、詳細・一覧・検索・タグの件数を取り直す。 */
-export function useUpdateNote(id: string) {
+/** id がなければ追加、あれば更新する。保存後は、詳細・一覧・検索・タグの件数を取り直す。 */
+export function useSaveNote(id: string | undefined) {
   const client = useApiClient()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: NoteUpdate) => updateNote(client, id, input),
+    mutationFn: (input: NoteInput): Promise<{ id: string }> =>
+      id === undefined ? createNote(client, input) : updateNote(client, id, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledge'] }),
   })
 }
 
-export function useUpdateSource(id: string) {
+export function useSaveSource(id: string | undefined) {
   const client = useApiClient()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: SourceUpdate) => updateSource(client, id, input),
+    mutationFn: (input: SourceInput): Promise<{ id: string }> =>
+      id === undefined ? createSource(client, input) : updateSource(client, id, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledge'] }),
+  })
+}
+
+/**
+ * 削除した項目の詳細は取り直さない。表示中に取り直すと 404 になり、
+ * 詳細が閉じて、一覧へ戻る処理が呼ばれなくなるため。
+ */
+function useInvalidateExcept(type: 'note' | 'source', id: string) {
+  const queryClient = useQueryClient()
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: ['knowledge'],
+      predicate: ({ queryKey }) => !(queryKey[1] === type && queryKey[2] === id),
+    })
+}
+
+export function useDeleteNote(id: string) {
+  const client = useApiClient()
+  return useMutation({
+    mutationFn: () => deleteNote(client, id),
+    onSuccess: useInvalidateExcept('note', id),
+  })
+}
+
+export function useDeleteSource(id: string) {
+  const client = useApiClient()
+  return useMutation({
+    mutationFn: (force: boolean) => deleteSource(client, id, force),
+    onSuccess: useInvalidateExcept('source', id),
   })
 }
 

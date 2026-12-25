@@ -22,6 +22,7 @@ export const routes = [
         element: <AppShell />,
         children: [
           { path: '/', element: <HomePage /> },
+          { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
           { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
           { path: '/graph', element: <GraphPage /> },
           { path: '/inspection', element: <InspectionPage /> },

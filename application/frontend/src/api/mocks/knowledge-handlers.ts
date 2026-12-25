@@ -61,6 +61,9 @@ const notes: Note[] = Array.from({ length: 45 }, (_, i) => {
 const NOT_FOUND = (label: string) =>
   HttpResponse.json({ message: `${label} が見つかりません` }, { status: 404 })
 
+const DUPLICATE = (label: string) =>
+  HttpResponse.json({ message: `${label} の同じタイトルがすでにあります` }, { status: 409 })
+
 const byUpdated = <T extends { updated_at: string; id: string }>(items: T[]) =>
   [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id))
 
@@ -149,6 +152,74 @@ export const knowledgeHandlers = [
       updated_at: new Date().toISOString(),
     })
     return HttpResponse.json(noteDetail(note))
+  }),
+
+  http.post('*/api/v1/notes', async ({ request }) => {
+    const input = (await request.json()) as Omit<Note, 'id' | 'updated_at'>
+    if (notes.some((n) => n.title === input.title.trim())) {
+      return DUPLICATE('Note')
+    }
+    await delay(300)
+    const id = `note-${crypto.randomUUID().slice(0, 12)}`
+    notes.push({
+      ...input,
+      id,
+      title: input.title.trim(),
+      kind: input.kind.trim(),
+      updated_at: new Date().toISOString(),
+    })
+    return HttpResponse.json({ id }, { status: 201 })
+  }),
+
+  // 他のノートからの関連も外す。
+  http.delete('*/api/v1/notes/:id', async ({ params }) => {
+    const index = notes.findIndex((n) => n.id === params.id)
+    if (index === -1) {
+      return NOT_FOUND('Note')
+    }
+    await delay(300)
+    notes.splice(index, 1)
+    for (const note of notes) {
+      note.related_notes = note.related_notes.filter((id) => id !== params.id)
+    }
+    return HttpResponse.json({ id: params.id, status: 'deleted' })
+  }),
+
+  http.post('*/api/v1/sources', async ({ request }) => {
+    const input = (await request.json()) as Record<'title' | 'kind' | 'url' | 'summary', string>
+    if (sources.some((s) => s.title === input.title.trim())) {
+      return DUPLICATE('Source')
+    }
+    await delay(300)
+    const id = `source-${crypto.randomUUID().slice(0, 12)}`
+    sources.push({
+      id,
+      title: input.title.trim(),
+      kind: input.kind.trim(),
+      url: input.url.trim() || null,
+      summary: input.summary.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    return HttpResponse.json({ id }, { status: 201 })
+  }),
+
+  // 参照されている資料は、force=true がないと 409 にする。
+  http.delete('*/api/v1/sources/:id', async ({ params, request }) => {
+    const index = sources.findIndex((s) => s.id === params.id)
+    if (index === -1) {
+      return NOT_FOUND('Source')
+    }
+    const force = new URL(request.url).searchParams.get('force') === 'true'
+    const used = notes.filter((n) => n.references.some((r) => r.source_id === params.id))
+    if (used.length > 0 && !force) {
+      return HttpResponse.json({ message: '資料はノートから参照されています。' }, { status: 409 })
+    }
+    await delay(300)
+    sources.splice(index, 1)
+    for (const note of used) {
+      note.references = note.references.filter((r) => r.source_id !== params.id)
+    }
+    return HttpResponse.json({ id: params.id, status: 'deleted' })
   }),
 
   http.get('*/api/v1/sources', async ({ request }) => {

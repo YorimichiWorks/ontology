@@ -54,6 +54,10 @@ function fakeClient(routes: Record<string, Handler | unknown>) {
       void body
       return respond('PATCH', path)
     }),
+    post: vi.fn((path: string, body?: unknown) => {
+      void body
+      return respond('POST', path)
+    }),
     delete: vi.fn((path: string) => respond('DELETE', path)),
   }
   return client
@@ -61,10 +65,11 @@ function fakeClient(routes: Record<string, Handler | unknown>) {
 
 function renderAt(client: ReturnType<typeof fakeClient>, path: string) {
   const router = createMemoryRouter(
-    [{ path: '/knowledge/:type?/:id?', element: <KnowledgePage /> }],
-    {
-      initialEntries: [path],
-    },
+    [
+      { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
+      { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
+    ],
+    { initialEntries: [path] },
   )
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -435,5 +440,118 @@ describe('ナレッジの画面: タグの削除', () => {
 
     expect(client.delete).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '削除' })).toBeInTheDocument()
+  })
+})
+
+describe('ナレッジの画面: 新規作成', () => {
+  it('ノートを作成すると、入力を送り、作成した詳細を開く', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'POST /api/v1/notes': { id: 'note-9' },
+      'GET /api/v1/notes/note-9': { ...NOTE, id: 'note-9', title: '新しいノート' },
+    })
+    const router = renderAt(client, '/knowledge/notes')
+
+    await userEvent.click(await screen.findByRole('link', { name: '新規作成' }))
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+    await userEvent.type(screen.getByRole('textbox', { name: /タイトル/ }), '新しいノート')
+    await userEvent.type(screen.getByRole('textbox', { name: /^種類\s*\*/ }), '主張')
+    await userEvent.type(screen.getByRole('textbox', { name: /本文/ }), '本文')
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByRole('heading', { name: '新しいノート' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/knowledge/notes/note-9')
+    expect(client.post).toHaveBeenCalledWith('/api/v1/notes', {
+      title: '新しいノート',
+      kind: '主張',
+      body: '本文',
+      references: [],
+      tags: [],
+      related_notes: [],
+    })
+  })
+
+  it('資料の作成に失敗したら、入力を残して理由を表示する', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'GET /api/v1/sources?limit=20&offset=0': { sources: [] },
+      'POST /api/v1/sources': new ApiError(409, '同じタイトルがあります。'),
+    })
+    renderAt(client, '/knowledge/new/sources')
+
+    const title = await screen.findByRole('textbox', { name: /タイトル/ })
+    await userEvent.type(title, '睡眠の本')
+    await userEvent.type(screen.getByRole('textbox', { name: /^種類\s*\*/ }), 'book')
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('同じタイトルがあります。')
+    expect(title).toHaveValue('睡眠の本')
+  })
+
+  it('キャンセルすると、送らずに一覧へ戻る', async () => {
+    const client = fakeClient(baseRoutes)
+    const router = renderAt(client, '/knowledge/new/notes')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'キャンセル' }))
+
+    expect(router.state.location.pathname).toBe('/knowledge/notes')
+    expect(client.post).not.toHaveBeenCalled()
+  })
+
+  it('タグは新規作成できない', async () => {
+    const router = renderAt(fakeClient(baseRoutes), '/knowledge/new/tags')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge/notes'))
+  })
+})
+
+describe('ナレッジの画面: ノートと資料の削除', () => {
+  it('ノートは、確認のあと削除して一覧へ戻り、削除した詳細は取り直さない', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'DELETE /api/v1/notes/note-1': { id: 'note-1', status: 'deleted' },
+    })
+    const router = renderAt(client, '/knowledge/notes/note-1')
+
+    await userEvent.click(await screen.findByRole('button', { name: '削除' }))
+    expect(client.delete).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '削除する' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge/notes'))
+    expect(client.delete).toHaveBeenCalledWith('/api/v1/notes/note-1')
+    const detailFetches = client.get.mock.calls.filter(([p]) => p === '/api/v1/notes/note-1')
+    expect(detailFetches).toHaveLength(1)
+  })
+
+  it('キャンセルすると、削除しない', async () => {
+    const client = fakeClient(baseRoutes)
+    renderAt(client, '/knowledge/notes/note-1')
+
+    await userEvent.click(await screen.findByRole('button', { name: '削除' }))
+    await userEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+
+    expect(client.delete).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '削除' })).toBeInTheDocument()
+  })
+
+  it('参照されている資料は、参照が外れることを確認してから force で削除する', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'GET /api/v1/sources?limit=20&offset=0': { sources: [] },
+      'DELETE /api/v1/sources/source-1': new ApiError(409, '資料は参照されています。'),
+      'DELETE /api/v1/sources/source-1?force=true': { id: 'source-1', status: 'deleted' },
+    })
+    const router = renderAt(client, '/knowledge/sources/source-1')
+
+    await userEvent.click(await screen.findByRole('button', { name: '削除' }))
+    await userEvent.click(screen.getByRole('button', { name: '削除する' }))
+
+    const group = await screen.findByRole('group', { name: '資料の削除の確認' })
+    expect(group).toHaveTextContent('資料は参照されています。')
+    expect(group).toHaveTextContent('参照が外れます')
+    await userEvent.click(within(group).getByRole('button', { name: '参照を外して削除' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge/sources'))
+    expect(client.delete).toHaveBeenLastCalledWith('/api/v1/sources/source-1?force=true')
   })
 })
