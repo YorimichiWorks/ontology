@@ -5,8 +5,8 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、グラフ、検査、画面キャプチャ、文字起こし、設定)がある。
-グラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、検査、画面キャプチャ、文字起こし、設定)がある。
+設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
 ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索と閲覧、ノートと資料の追加・更新・削除、タグの削除ができる。
 文字起こし画面([transcription.md](transcription.md))、検査画面([inspection.md](inspection.md))、ナレッジ画面は、backend の REST API で動く。
@@ -66,7 +66,7 @@ application/frontend/
 │   ├── app/              # 画面全体の組み立て
 │   │   ├── providers/    #   Theme、Motion、Tooltip、Auth、Api、QueryClient の Provider
 │   │   ├── layout/       #   AppShell(サイドバー + 本体)、Sidebar / MobileSidebar、nav-items.ts
-│   │   ├── pages/        #   機能に属さない画面(ログイン、ホーム、仮ページ、設定、404)
+│   │   ├── pages/        #   機能に属さない画面(ログイン、ホーム、設定、404)
 │   │   ├── router.tsx    #   ルート定義。機能のページはここに登録する
 │   │   └── RequireAuth.tsx
 │   ├── features/<機能>/  # 機能ごとの components / hooks / api / pages / index.ts

@@ -4,7 +4,6 @@ import { KnowledgePage } from '@/features/knowledge'
 import { ScreenCapturePage } from '@/features/screen-capture'
 import { AppShell } from './layout/AppShell'
 import { RequireAuth } from './RequireAuth'
-import { GraphPage } from './pages/GraphPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -25,7 +24,6 @@ export const routes = [
           { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
           { path: '/knowledge/import/:type', element: <KnowledgePage importing /> },
           { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
-          { path: '/graph', element: <GraphPage /> },
           { path: '/inspection', element: <InspectionPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },
           { path: '/transcription', element: <TranscriptionPage /> },

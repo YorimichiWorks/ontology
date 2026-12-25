@@ -59,7 +59,7 @@ describe('サイドバーとレイアウト', () => {
 
     // class が文字列化した関数になると relative が外れ、選択の背景が
     // サイドバー全体を覆って他の項目を隠してしまう。
-    for (const name of ['ホーム', 'ナレッジ', 'グラフ', '設定']) {
+    for (const name of ['ホーム', 'ナレッジ', '検査', '設定']) {
       expect(within(sidebar()).getByRole('link', { name })).toHaveClass('relative', 'flex')
     }
   })
@@ -74,7 +74,7 @@ describe('サイドバーとレイアウト', () => {
     const openButton = screen.getByRole('button', { name: 'サイドバーを開く' })
     expect(openButton).toHaveAttribute('aria-expanded', 'false')
     // 折りたたんでもアイコンのリンクから移動できる。
-    expect(within(sidebar()).getByRole('link', { name: 'グラフ' })).toBeInTheDocument()
+    expect(within(sidebar()).getByRole('link', { name: '検査' })).toBeInTheDocument()
 
     await userEvent.click(openButton)
 
