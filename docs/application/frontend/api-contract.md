@@ -40,13 +40,13 @@ HTTP ステータスで失敗を表し、本文は次の形にする。
 | POST | `/api/v1/transcripts/format` | ページ順の本文(`pages: [{ text, failed }]`)を連結・整形する。`format` は `text`(省略時)か `markdown`。`{ "text": "...", "failed_pages": [2] }`。詳細は [transcription.md](../backend/transcription.md#post-apiv1transcriptsformat) | backend 実装済み。frontend 実装済み([transcription.md](transcription.md)) |
 | POST | `/api/v1/inspections` | グラフ全体を検査する。リクエスト本文は不要。`{ "generated_at": "...", "counts": { "notes": 0, "sources": 0, "tags": 0 }, "findings": [{ "rule": "...", "severity": "error" \| "warning" \| "info", "targets": ["..."], "message": "..." }] }`。同時に1つだけ実行し、実行中は 429(`Retry-After` つき)、Neo4j を利用できないときは 503。詳細は [inspection.md](../backend/inspection.md#rest-api) | backend 実装済み。frontend 実装済み([inspection.md](inspection.md)) |
 | GET | `/api/v1/notes`、`/api/v1/notes/{id}` | ノートの一覧(`tag`、`kind`、`limit`、`offset`)と詳細。`{ "notes": [{ "id", "title", "kind", "updated_at" }] }`。詳細は本文、`references`、`tags`、`related_notes` を含む | backend 実装済み([knowledge-rest.md](../backend/knowledge-rest.md))。frontend 実装済み([knowledge.md](knowledge.md)) |
-| POST | `/api/v1/notes` | ノートを追加する。`title`、`kind`、`body` は必須。201 と `{ "id" }` を返し、タイトルが重複する場合は 409 | backend 実装済み。frontend 未実装 |
+| POST | `/api/v1/notes` | ノートを追加する。`title`、`kind`、`body` は必須。201 と `{ "id" }` を返し、タイトルが重複する場合は 409 | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md)) |
 | PATCH | `/api/v1/notes/{id}` | ノートを更新する。指定した項目だけ変更し、`references`、`tags`、`related_notes` は一覧ごと置き換える。一部だけ変更するときは、差分の `add_*`、`remove_*` を使える。更新後の詳細を返す | 同上 |
-| DELETE | `/api/v1/notes/{id}` | ノートを削除する。 | backend 実装済み。frontend 未実装 |
+| DELETE | `/api/v1/notes/{id}` | ノートを削除する。 | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md)) |
 | GET | `/api/v1/sources`、`/api/v1/sources/{id}` | 資料の一覧(`kind`、`limit`、`offset`)と詳細(`url`、`summary`、`referenced_by`) | 同上 |
-| POST | `/api/v1/sources` | 資料を追加する。`title`、`kind` は必須。201 と `{ "id" }` を返し、タイトルが重複する場合は 409 | backend 実装済み。frontend 未実装 |
+| POST | `/api/v1/sources` | 資料を追加する。`title`、`kind` は必須。201 と `{ "id" }` を返し、タイトルが重複する場合は 409 | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md)) |
 | PATCH | `/api/v1/sources/{id}` | 資料を更新する。`url`、`summary` は空文字列で削除する。更新後の詳細を返す | 同上 |
-| DELETE | `/api/v1/sources/{id}` | 資料を削除する。ノートから参照されている場合は 409。`?force=true` で削除する | backend 実装済み。frontend 未実装 |
+| DELETE | `/api/v1/sources/{id}` | 資料を削除する。ノートから参照されている場合は 409。`?force=true` で削除する | backend 実装済み。frontend 実装済み([knowledge.md](knowledge.md)) |
 | GET | `/api/v1/tags` | タグの一覧。`{ "tags": [{ "name", "note_count" }] }` | 同上 |
 | DELETE | `/api/v1/tags/{name}` | タグを削除する。ノートに付いている場合は 409。`?force=true` で削除する | 同上 |
 | GET | `/api/v1/search?q=` | 検索。起点ノードだけを順位順に返す。`{ "results": [{ "type": "note" \| "source" \| "tag", "id", "title", "kind" }], "truncated": false }` | 同上 |

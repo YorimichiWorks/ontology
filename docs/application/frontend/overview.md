@@ -8,7 +8,7 @@
 現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、グラフ、検査、画面キャプチャ、文字起こし、設定)がある。
 グラフは中身のない仮ページで、設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
-ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索、閲覧、更新ができる。
+ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索と閲覧、ノートと資料の追加・更新・削除、タグの削除ができる。
 文字起こし画面([transcription.md](transcription.md))、検査画面([inspection.md](inspection.md))、ナレッジ画面は、backend の REST API で動く。
 開発時は、モックでも動かせる([api-contract.md](api-contract.md))。
 
