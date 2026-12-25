@@ -70,8 +70,12 @@ def _container() -> SimpleNamespace:
         list_tags=MagicMock(return_value=[TagCount("睡眠", 2)]),
         get_note=MagicMock(execute=MagicMock(return_value=_NOTE)),
         get_source=MagicMock(execute=MagicMock(return_value=_SOURCE)),
+        create_note=MagicMock(),
+        create_source=MagicMock(),
         update_note=MagicMock(),
         update_source=MagicMock(),
+        delete_note=MagicMock(),
+        delete_source=MagicMock(),
         delete_tag=MagicMock(),
         search_related_nodes=MagicMock(),
     )
@@ -483,3 +487,156 @@ def test_returns_503_when_token_cannot_be_verified():
     response = _call(_container(), "GET", "/api/v1/notes", token="unavailable")
 
     assert response.status_code == 503
+
+
+def test_creates_note():
+    container = _container()
+    container.create_note.execute.return_value = "note-new"
+
+    response = _call(
+        container,
+        "POST",
+        "/api/v1/notes",
+        json={
+            "title": "題",
+            "kind": "主張",
+            "body": "本文",
+            "references": [{"source_id": "source-1", "location": "第1章"}],
+            "tags": ["睡眠"],
+            "related_notes": ["note-2"],
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json() == {"id": "note-new"}
+    container.create_note.execute.assert_called_once_with(
+        "題",
+        "主張",
+        "本文",
+        references=[Reference("source-1", "第1章")],
+        tags=["睡眠"],
+        related_notes=["note-2"],
+    )
+
+
+def test_creates_note_without_links():
+    container = _container()
+    container.create_note.execute.return_value = "note-new"
+
+    _call(container, "POST", "/api/v1/notes", json={"title": "題", "kind": "k", "body": "b"})
+
+    container.create_note.execute.assert_called_once_with(
+        "題", "k", "b", references=[], tags=[], related_notes=[]
+    )
+
+
+def test_creates_source():
+    container = _container()
+    container.create_source.execute.return_value = "source-new"
+
+    response = _call(container, "POST", "/api/v1/sources", json={"title": "本", "kind": "book"})
+
+    assert response.status_code == 201
+    assert response.json() == {"id": "source-new"}
+    container.create_source.execute.assert_called_once_with("本", "book", None, None)
+
+
+@pytest.mark.parametrize("path", ["/api/v1/notes", "/api/v1/sources"])
+@pytest.mark.parametrize("payload", [{"title": "t"}, {"title": "t", "kind": "k", "x": 1}, []])
+def test_rejects_malformed_creation(path, payload):
+    container = _container()
+
+    response = _call(container, "POST", path, json=payload)
+
+    assert response.status_code == 422
+    assert not container.create_note.execute.called
+    assert not container.create_source.execute.called
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(DuplicateKnowledgeError("note-1"), 409), (InvalidKnowledgeError("blank"), 422)],
+)
+def test_creation_failures(error, status):
+    container = _container()
+    container.create_note.execute.side_effect = error
+
+    response = _call(
+        container, "POST", "/api/v1/notes", json={"title": "t", "kind": "k", "body": "b"}
+    )
+
+    assert response.status_code == status
+    assert response.json() == {"message": str(error)}
+
+
+@pytest.mark.parametrize(("size", "status"), [(100 * 1024, 201), (300 * 1024, 413)])
+def test_creation_body_limit(size, status):
+    container = _container()
+    container.create_note.execute.return_value = "note-new"
+
+    response = _call(
+        container, "POST", "/api/v1/notes", json={"title": "t", "kind": "k", "body": "a" * size}
+    )
+
+    assert response.status_code == status
+
+
+@pytest.mark.parametrize("path", ["/api/v1/notes", "/api/v1/sources"])
+def test_creation_requires_authentication(path):
+    container = _container()
+
+    response = _call(container, "POST", path, token=None, json={"title": "t", "kind": "k"})
+
+    assert response.status_code == 401
+    assert not container.create_note.execute.called
+    assert not container.create_source.execute.called
+
+
+def test_deletes_note_with_slash_in_id():
+    container = _container()
+
+    response = _call(container, "DELETE", "/api/v1/notes/a%2Fb")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "a/b", "status": "deleted"}
+    container.delete_note.execute.assert_called_once_with("a/b")
+
+
+@pytest.mark.parametrize(("query", "force"), [("", False), ("?force=true", True)])
+def test_deletes_source(query, force):
+    container = _container()
+
+    response = _call(container, "DELETE", f"/api/v1/sources/a%2Fb{query}")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "a/b", "status": "deleted"}
+    container.delete_source.execute.assert_called_once_with("a/b", force)
+
+
+@pytest.mark.parametrize(
+    ("path", "name", "error", "status"),
+    [
+        ("/api/v1/notes/x", "delete_note", KnowledgeNotFoundError("ない"), 404),
+        ("/api/v1/sources/x", "delete_source", KnowledgeNotFoundError("ない"), 404),
+        ("/api/v1/sources/x", "delete_source", SourceReferencedError("参照中"), 409),
+    ],
+)
+def test_deletion_failures(path, name, error, status):
+    container = _container()
+    getattr(container, name).execute.side_effect = error
+
+    response = _call(container, "DELETE", path)
+
+    assert response.status_code == status
+    assert response.json() == {"message": str(error)}
+
+
+@pytest.mark.parametrize("path", ["/api/v1/notes/x", "/api/v1/sources/x"])
+def test_deletion_requires_authentication(path):
+    container = _container()
+
+    response = _call(container, "DELETE", path, token=None)
+
+    assert response.status_code == 401
+    assert not container.delete_note.execute.called
+    assert not container.delete_source.execute.called
