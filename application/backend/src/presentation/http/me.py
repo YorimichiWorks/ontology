@@ -4,7 +4,8 @@ from fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from presentation.http.auth import Forbidden, IdTokenAuthenticator, Unauthorized
+from presentation.http.auth import Forbidden, IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
+from presentation.http.auth_unavailable import auth_unavailable_response
 from presentation.http.paths import ME_PATH
 
 
@@ -16,6 +17,8 @@ def create_me_handler(
     async def handler(request: Request) -> Response:
         try:
             email = await authenticator.authenticate(request.headers.get("authorization"))
+        except IdTokenUnavailable as e:
+            return auth_unavailable_response(e)
         except Forbidden:
             return JSONResponse({"message": "このアカウントは利用できません。"}, status_code=403)
         except Unauthorized:

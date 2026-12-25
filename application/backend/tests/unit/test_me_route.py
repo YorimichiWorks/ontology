@@ -4,7 +4,11 @@ from starlette.testclient import TestClient
 
 from core.config import Settings
 from main import build_http_middleware
-from presentation.http.auth import IdTokenAuthenticator, InvalidIdToken
+from presentation.http.auth import (
+    IdTokenAuthenticator,
+    IdTokenUnavailable,
+    InvalidIdToken,
+)
 from presentation.http.me import register_me_route
 from presentation.http.paths import ME_PATH
 
@@ -15,6 +19,8 @@ class _FakeVerifier:
     def verify(self, token: str) -> dict:
         if token == "invalid":
             raise InvalidIdToken("invalid")
+        if token == "unavailable":
+            raise IdTokenUnavailable("certs")
         return {"email": f"{token}@example.com", "email_verified": True}
 
 
@@ -74,3 +80,9 @@ def test_allows_get_preflight_from_frontend_origin():
     assert response.status_code == 200
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["access-control-allow-origin"] == _ORIGIN
+
+
+def test_returns_503_when_token_cannot_be_verified():
+    response = _get("unavailable")
+
+    assert response.status_code == 503

@@ -14,9 +14,16 @@ class InvalidIdToken(Exception):
     """署名、有効期限、aud、iss のいずれかが不正な ID トークン。"""
 
 
+class IdTokenUnavailable(Exception):
+    """公開鍵を取得できず、ID トークンの正否を判定できない。"""
+
+
 class IdTokenVerifier(Protocol):
     def verify(self, token: str) -> dict:
-        """ID トークンを検証してクレームを返す。不正なら InvalidIdToken。"""
+        """ID トークンを検証してクレームを返す。
+
+        不正なら InvalidIdToken、判定できなければ IdTokenUnavailable。
+        """
         ...
 
 

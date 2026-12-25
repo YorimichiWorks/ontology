@@ -80,6 +80,10 @@ ID トークンで認証する([transcription.md](transcription.md))。
   文字起こしと検査の REST は、どちらの場合も 401 を返す。
   ノート・資料・タグの REST([knowledge-rest.md](knowledge-rest.md))は、`/me` と同じく 403 と 401 を区別する。
 - CORS は `GET`、`POST`、`PATCH`、`DELETE` を許可する。
+- 公開鍵の取得に失敗してトークンを検証できない場合、REST は 503 を返す。
+  取得の接続と読み取りのタイムアウトは、それぞれ 5 秒である。
+  MCP のサービスアカウント認証は 503 を返せないため 401 にする。
+  どちらも警告ログ `id_token_verification_unavailable` に、原因の型名だけを残す。
 
 ## 設定手順
 
