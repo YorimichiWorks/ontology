@@ -1,7 +1,6 @@
 # ノート・資料・タグの REST API
 
 frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資料、タグを検索・閲覧・追加・更新・削除するための API。
-ノートと資料の追加と削除は画面からは使わず、API を直接呼び出す。
 業務ルール(値の制約、上限、更新の意味)はユースケースが持つ。
 詳細は[データモデル](data-model.md)、[追加・更新・削除](editing.md)、[一覧](listing.md)、[検索](search.md)に従う。
 形式の一覧は [api-contract.md](../frontend/api-contract.md#エンドポイント) を参照する。
