@@ -86,19 +86,18 @@ def test_records_success_without_arguments_or_email(read_logs, monkeypatch):
     )
     monkeypatch.setattr(tool_logging, "get_access_token", lambda: token)
 
-    _call("update_note", {"id": "note-1", "body": "secret-body"}, MagicMock())
+    _call("list_notes", {"tag": "secret-tag"}, MagicMock())
     logs = read_logs()
     entry = _tool_call(logs)
 
     assert entry["severity"] == "INFO"
     assert entry["outcome"] == "success"
-    assert entry["tool"] == "update_note"
-    assert entry["id"] == "note-1"
+    assert entry["tool"] == "list_notes"
     assert entry["user_id"] == "user-1"
     assert entry["request_id"]
     assert entry["duration_ms"] >= 0
     output = json.dumps(logs)
-    assert not any(x in output for x in ("secret-body", "secret-token", "a@example.com"))
+    assert not any(x in output for x in ("secret-tag", "secret-token", "a@example.com"))
 
 
 @pytest.mark.parametrize(
@@ -113,7 +112,7 @@ def test_classifies_failures(read_logs, error, severity, outcome, error_type):
     use_case = MagicMock()
     use_case.execute.side_effect = error
 
-    _call("delete_note", {"id": "note-1"}, use_case)
+    _call("list_tags", {}, use_case)
     entry = _tool_call(read_logs())
 
     assert (entry["severity"], entry["outcome"], entry["error_type"]) == (
@@ -135,7 +134,7 @@ def test_links_connection_failure_to_tool_call(read_logs):
     use_case = MagicMock()
     use_case.execute.side_effect = GraphUnavailableError("x")
 
-    _call("delete_note", {"id": "note-1"}, use_case)
+    _call("list_tags", {}, use_case)
     logs = read_logs()
     [failure] = [log for log in logs if log["message"] == "graph_access_failed"]
 

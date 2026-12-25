@@ -10,58 +10,29 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import AuthMiddleware
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from core.container import Container
-from domain.knowledge_graph.entities.note import NoteUpdate
 from domain.knowledge_graph.entities.subgraph import Subgraph
-from domain.knowledge_graph.errors import (
-    DuplicateKnowledgeError,
-    GraphUnavailableError,
-    KnowledgeError,
-)
+from domain.knowledge_graph.errors import GraphUnavailableError, KnowledgeError
 from domain.knowledge_graph.limits import (
     DEFAULT_LIST_LIMIT,
-    MAX_ID_LENGTH,
     MAX_KIND_LENGTH,
     MAX_LIST_LIMIT,
     MAX_LIST_OFFSET,
-    MAX_LOCATION_LENGTH,
-    MAX_NOTE_BODY_LENGTH,
-    MAX_REFERENCES,
-    MAX_RELATED_NOTES,
     MAX_SEARCH_NAME_LENGTH,
-    MAX_SUMMARY_LENGTH,
     MAX_TAG_LENGTH,
-    MAX_TAGS,
-    MAX_TITLE_LENGTH,
-    MAX_URL_LENGTH,
 )
 from presentation.mcp.access import allow_emails
 from presentation.mcp.tool_logging import ToolLoggingMiddleware
-from presentation.references import to_references
 
 logger = structlog.get_logger(__name__)
 
-_ADD_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}
-_EDIT_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True}
-
-
 # 上限をツールのスキーマに載せ、呼び出し側が事前に分かるようにする。
-_Id = Annotated[str, Field(max_length=MAX_ID_LENGTH)]
-_Title = Annotated[str, Field(max_length=MAX_TITLE_LENGTH)]
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
-_Summary = Annotated[str, Field(max_length=MAX_SUMMARY_LENGTH)]
 _Tag = Annotated[str, Field(max_length=MAX_TAG_LENGTH)]
 _Limit = Annotated[int, Field(ge=1, le=MAX_LIST_LIMIT)]
 _Offset = Annotated[int, Field(ge=0, le=MAX_LIST_OFFSET)]
-
-
-class ReferenceInput(BaseModel):
-    """ノートが参照する資料。source_id は資料の properties.id。"""
-
-    source_id: _Id
-    location: Annotated[str, Field(max_length=MAX_LOCATION_LENGTH)] | None = None
 
 
 @contextmanager
@@ -69,10 +40,6 @@ def _tool_errors() -> Iterator[None]:
     """業務上の失敗を、利用者に伝える ToolError に変換する。"""
     try:
         yield
-    except DuplicateKnowledgeError as e:
-        raise ToolError(
-            f"同じタイトルがすでに登録されているため追加しませんでした。既存の ID: {e.existing_id}"
-        ) from e
     except KnowledgeError as e:
         raise ToolError(str(e)) from e
     except GraphUnavailableError as e:
@@ -149,101 +116,5 @@ def create_mcp_server(
         with _tool_errors():
             sources = container.list_sources.execute(kind, limit, offset)
         return {"sources": [asdict(source) for source in sources]}
-
-    @mcp.tool(description=descriptions["add_source"], annotations=_ADD_ANNOTATIONS)
-    def add_source(
-        title: _Title,
-        kind: _Kind,
-        url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
-        summary: _Summary | None = None,
-    ) -> dict[str, str]:
-        with _tool_errors():
-            return {"id": container.create_source.execute(title, kind, url, summary)}
-
-    @mcp.tool(description=descriptions["add_note"], annotations=_ADD_ANNOTATIONS)
-    def add_note(
-        title: _Title,
-        kind: _Kind,
-        body: Annotated[str, Field(max_length=MAX_NOTE_BODY_LENGTH)],
-        references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)] | None = None,
-        tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
-        related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
-    ) -> dict[str, str]:
-        with _tool_errors():
-            note_id = container.create_note.execute(
-                title,
-                kind,
-                body,
-                references=to_references(references) or [],
-                tags=tags or [],
-                related_notes=related_notes or [],
-            )
-        return {"id": note_id}
-
-    @mcp.tool(description=descriptions["update_note"], annotations=_EDIT_ANNOTATIONS)
-    def update_note(
-        id: _Id,
-        title: _Title | None = None,
-        kind: _Kind | None = None,
-        body: Annotated[str, Field(max_length=MAX_NOTE_BODY_LENGTH)] | None = None,
-        references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)] | None = None,
-        tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
-        related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
-        add_references: Annotated[list[ReferenceInput], Field(max_length=MAX_REFERENCES)]
-        | None = None,
-        remove_references: Annotated[list[_Id], Field(max_length=MAX_REFERENCES)] | None = None,
-        add_tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
-        remove_tags: Annotated[list[_Tag], Field(max_length=MAX_TAGS)] | None = None,
-        add_related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)] | None = None,
-        remove_related_notes: Annotated[list[_Id], Field(max_length=MAX_RELATED_NOTES)]
-        | None = None,
-    ) -> dict[str, str]:
-        with _tool_errors():
-            update = NoteUpdate(
-                title=title,
-                kind=kind,
-                body=body,
-                references=to_references(references),
-                tags=tags,
-                related_notes=related_notes,
-                add_references=to_references(add_references),
-                remove_references=remove_references,
-                add_tags=add_tags,
-                remove_tags=remove_tags,
-                add_related_notes=add_related_notes,
-                remove_related_notes=remove_related_notes,
-            )
-            container.update_note.execute(id, update)
-        return {"id": id, "status": "updated"}
-
-    @mcp.tool(description=descriptions["update_source"], annotations=_EDIT_ANNOTATIONS)
-    def update_source(
-        id: _Id,
-        title: _Title | None = None,
-        kind: _Kind | None = None,
-        url: Annotated[str, Field(max_length=MAX_URL_LENGTH)] | None = None,
-        summary: _Summary | None = None,
-    ) -> dict[str, str]:
-        with _tool_errors():
-            container.update_source.execute(id, title, kind, url, summary)
-        return {"id": id, "status": "updated"}
-
-    @mcp.tool(description=descriptions["delete_note"], annotations=_EDIT_ANNOTATIONS)
-    def delete_note(id: _Id) -> dict[str, str]:
-        with _tool_errors():
-            container.delete_note.execute(id)
-        return {"id": id, "status": "deleted"}
-
-    @mcp.tool(description=descriptions["delete_source"], annotations=_EDIT_ANNOTATIONS)
-    def delete_source(id: _Id, force: bool = False) -> dict[str, str]:
-        with _tool_errors():
-            container.delete_source.execute(id, force)
-        return {"id": id, "status": "deleted"}
-
-    @mcp.tool(description=descriptions["delete_tag"], annotations=_EDIT_ANNOTATIONS)
-    def delete_tag(name: _Tag, force: bool = False) -> dict[str, str]:
-        with _tool_errors():
-            container.delete_tag.execute(name, force)
-        return {"name": name.strip(), "status": "deleted"}
 
     return mcp

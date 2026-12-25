@@ -17,12 +17,9 @@ from domain.knowledge_graph.errors import (
     SourceReferencedError,
     TagReferencedError,
 )
-from domain.knowledge_graph.limits import MAX_ID_LENGTH
 
 logger = structlog.get_logger(__name__)
 
-# 引数の id を記録するツール。ほかの引数と戻り値は記録しない。
-_ID_TOOLS = frozenset({"update_note", "update_source", "delete_note", "delete_source"})
 _BUSINESS_ERRORS = (
     DuplicateKnowledgeError,
     InvalidKnowledgeError,
@@ -44,12 +41,7 @@ class ToolLoggingMiddleware(Middleware):
         user_id = token.claims.get("sub") if token else None
         # ツール内で出るログにも同じ項目が付くように紐づける。
         with structlog.contextvars.bound_contextvars(request_id=_request_id(), user_id=user_id):
-            tool = context.message.name
-            fields = {"tool": tool}
-            target = (context.message.arguments or {}).get("id")
-            if tool in _ID_TOOLS and isinstance(target, str):
-                fields["id"] = target[:MAX_ID_LENGTH]
-
+            fields = {"tool": context.message.name}
             start = time.perf_counter()
             try:
                 result = await call_next(context)

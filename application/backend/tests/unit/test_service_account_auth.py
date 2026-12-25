@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 
 import pytest
 import structlog
@@ -11,6 +12,7 @@ from test_mcp_server import _container
 
 from core.auth import build_auth
 from core.config import Settings
+from presentation.mcp.access import allow_emails
 from presentation.mcp.server import create_mcp_server
 
 _AGENT = "agent@project.iam.gserviceaccount.com"
@@ -78,18 +80,12 @@ def test_service_account_can_call_read_tool():
     assert response.json()["result"]["isError"] is False
 
 
-@pytest.mark.parametrize(
-    ("name", "arguments"),
-    [
-        ("add_source", {"title": "t", "kind": "k"}),
-        ("delete_note", {"id": "n"}),
-        ("delete_tag", {"name": "t", "force": True}),
-    ],
-)
-def test_service_account_cannot_call_write_tool(name, arguments):
-    response = _rpc(_AGENT, "tools/call", {"name": name, "arguments": arguments})
+def test_service_account_is_denied_tools_outside_allow_list():
+    check = allow_emails([], [_AGENT])
+    token = SimpleNamespace(claims={"email": _AGENT, "email_verified": True})
+    context = SimpleNamespace(token=token, component=SimpleNamespace(name="other_tool"))
 
-    assert response.json()["result"]["isError"] is True
+    assert check(context) is False
 
 
 def test_service_account_stays_read_only_when_listed_as_user():
