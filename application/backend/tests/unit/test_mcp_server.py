@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import fields
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -9,7 +10,7 @@ from fastmcp import Client
 from core.container import Container
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.node import Node
-from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.entities.note import NoteUpdate, Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
@@ -298,16 +299,6 @@ def test_delete_tag_returns_domain_errors(error):
     assert str(error) in result.content[0].text
 
 
-_NO_DIFF = {
-    "add_references": None,
-    "remove_references": None,
-    "add_tags": None,
-    "remove_tags": None,
-    "add_related_notes": None,
-    "remove_related_notes": None,
-}
-
-
 def test_update_note_passes_optional_links():
     use_case = MagicMock()
 
@@ -326,14 +317,40 @@ def test_update_note_passes_optional_links():
     assert not result.is_error
     use_case.execute.assert_called_once_with(
         "target",
-        None,
-        None,
-        None,
-        references=[Reference("source-1", "第1章")],
-        tags=[],
-        related_notes=["note-2"],
-        **_NO_DIFF,
+        NoteUpdate(references=[Reference("source-1", "第1章")], tags=[], related_notes=["note-2"]),
     )
+
+
+def test_update_note_passes_every_field():
+    use_case = MagicMock()
+
+    result = _call(
+        use_case,
+        {
+            "id": "target",
+            **{
+                "title": "新",
+                "kind": "主張",
+                "body": "本文",
+                "references": [{"source_id": "source-1"}],
+                "tags": ["a"],
+                "related_notes": ["note-2"],
+                "add_references": [{"source_id": "source-2"}],
+                "remove_references": ["source-3"],
+                "add_tags": ["b"],
+                "remove_tags": ["c"],
+                "add_related_notes": ["note-3"],
+                "remove_related_notes": ["note-4"],
+            },
+        },
+        "update_note",
+        "update_note",
+    )
+
+    assert not result.is_error
+    update = use_case.execute.call_args.args[1]
+    # NoteUpdate に項目を足して、変換を書き忘れると失敗する。
+    assert [f.name for f in fields(update) if getattr(update, f.name) is None] == []
 
 
 def test_update_note_passes_link_diff():
@@ -357,18 +374,14 @@ def test_update_note_passes_link_diff():
     assert not result.is_error
     use_case.execute.assert_called_once_with(
         "target",
-        None,
-        None,
-        None,
-        references=None,
-        tags=None,
-        related_notes=None,
-        add_references=[Reference("source-1", "第1章")],
-        remove_references=["source-2"],
-        add_tags=["睡眠"],
-        remove_tags=["旧"],
-        add_related_notes=["note-2"],
-        remove_related_notes=["note-3"],
+        NoteUpdate(
+            add_references=[Reference("source-1", "第1章")],
+            remove_references=["source-2"],
+            add_tags=["睡眠"],
+            remove_tags=["旧"],
+            add_related_notes=["note-2"],
+            remove_related_notes=["note-3"],
+        ),
     )
 
 
@@ -393,13 +406,7 @@ def test_update_note_leaves_omitted_links_unchanged():
 
     use_case.execute.assert_called_once_with(
         "target",
-        "新しい名前",
-        None,
-        None,
-        references=None,
-        tags=None,
-        related_notes=None,
-        **_NO_DIFF,
+        NoteUpdate(title="新しい名前"),
     )
 
 

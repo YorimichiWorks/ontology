@@ -9,7 +9,7 @@ from neo4j.time import DateTime
 from domain.knowledge_graph.entities.graph_snapshot import GraphSnapshot, SnapshotNode
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.node import Node
-from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, Reference
+from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, NoteUpdate, Reference
 from domain.knowledge_graph.entities.source import Source
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
@@ -259,7 +259,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
     delete_note = DeleteNote(editor)
     delete_source = DeleteSource(editor)
 
-    update_note.execute(note_id, "更新後のノート", None, None)
+    update_note.execute(note_id, NoteUpdate(title="更新後のノート"))
     update_source.execute(source_id, None, None, "", "新概要")
     nodes = _all_nodes(driver)
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
@@ -291,7 +291,7 @@ def test_edit_knowledge_preserves_neighbors(driver):
     assert _counts(driver) == (2, 0)
 
     with pytest.raises(KnowledgeNotFoundError):
-        update_note.execute(note_id, None, None, None)
+        update_note.execute(note_id, NoteUpdate())
     with pytest.raises(KnowledgeNotFoundError):
         update_source.execute(source_id, None, None, None)
     with pytest.raises(KnowledgeNotFoundError):
@@ -304,7 +304,7 @@ def test_delete_tag(driver):
     editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
     create_note = CreateNote(editor)
     note_id = create_note.execute("ノート", "主張", "本文", tags=["使用中", "未使用"])
-    UpdateNote(editor).execute(note_id, tags=["使用中"])
+    UpdateNote(editor).execute(note_id, NoteUpdate(tags=["使用中"]))
     delete_tag = DeleteTag(editor)
 
     delete_tag.execute("未使用")
@@ -364,7 +364,9 @@ def test_update_note_replaces_only_specified_links(driver):
         related_notes=[related_id],
     )
 
-    UpdateNote(editor).execute(note_id, references=[Reference(second_id, "第2章")], tags=["新タグ"])
+    UpdateNote(editor).execute(
+        note_id, NoteUpdate(references=[Reference(second_id, "第2章")], tags=["新タグ"])
+    )
 
     records, _, _ = driver.execute_query(
         "MATCH (n:Note {id: $id})-[r]->(m) "
@@ -377,7 +379,7 @@ def test_update_note_replaces_only_specified_links(driver):
         ("TAGGED", "新タグ"),
     ]
     with pytest.raises(KnowledgeNotFoundError):
-        UpdateNote(editor).execute("note-missing", tags=["x"])
+        UpdateNote(editor).execute("note-missing", NoteUpdate(tags=["x"]))
 
 
 def _links(driver, note_id):
@@ -414,14 +416,16 @@ def test_update_note_applies_link_diff(driver):
 
     update.execute(
         note_id,
-        add_references=[Reference(first_id, "第1章"), Reference(first_id, "第3章")],
-        remove_references=[second_id],
-        add_tags=["残す", "新"],
-        remove_tags=["外す", "付いていない"],
-        add_related_notes=[keep_id],
-        remove_related_notes=[drop_id, "note-unknown"],
+        NoteUpdate(
+            add_references=[Reference(first_id, "第1章"), Reference(first_id, "第3章")],
+            remove_references=[second_id],
+            add_tags=["残す", "新"],
+            remove_tags=["外す", "付いていない"],
+            add_related_notes=[keep_id],
+            remove_related_notes=[drop_id, "note-unknown"],
+        ),
     )
-    update.execute(note_id, add_references=[Reference(first_id, "第1章")])
+    update.execute(note_id, NoteUpdate(add_references=[Reference(first_id, "第1章")]))
 
     assert _links(driver, note_id) == [
         ("REFERENCES", first_id, "第1章"),
@@ -432,7 +436,7 @@ def test_update_note_applies_link_diff(driver):
         ("TAGGED", "残す", None),
     ]
 
-    update.execute(note_id, remove_references=[first_id])
+    update.execute(note_id, NoteUpdate(remove_references=[first_id]))
 
     assert [link for link in _links(driver, note_id) if link[0] == "REFERENCES"] == []
 
@@ -443,7 +447,9 @@ def test_update_note_diff_rolls_back_when_limit_is_exceeded(driver):
     before = _links(driver, note_id)
 
     with pytest.raises(InvalidKnowledgeError, match="limit of 20"):
-        UpdateNote(editor).execute(note_id, title="変更", remove_tags=["t0"], add_tags=["a", "b"])
+        UpdateNote(editor).execute(
+            note_id, NoteUpdate(title="変更", remove_tags=["t0"], add_tags=["a", "b"])
+        )
 
     assert _links(driver, note_id) == before
     assert _all_nodes_named(driver, "変更") == 0
@@ -480,7 +486,7 @@ def test_node_timestamps(driver):
     assert created["created_at"] == created["updated_at"]
     assert properties("Tag")["created_at"] == properties("Tag")["updated_at"]
 
-    UpdateNote(editor).execute(note_id, tags=["タグ"])
+    UpdateNote(editor).execute(note_id, NoteUpdate(tags=["タグ"]))
     updated = properties("Note")
     assert updated["created_at"] == created["created_at"]
     assert updated["updated_at"] > created["updated_at"]

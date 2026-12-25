@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from core.container import Container
+from domain.knowledge_graph.entities.note import NoteUpdate
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     ConflictError,
@@ -162,12 +163,10 @@ def register_knowledge_routes(
     async def update_note(request: Request) -> dict[str, Any]:
         id = request.path_params["id"]
         patch = parse_body(NotePatch, await _json_body(request))
-        await asyncio.to_thread(
-            container.update_note.execute,
-            id,
-            patch.title,
-            patch.kind,
-            patch.body,
+        update = NoteUpdate(
+            title=patch.title,
+            kind=patch.kind,
+            body=patch.body,
             references=to_references(patch.references),
             tags=patch.tags,
             related_notes=patch.related_notes,
@@ -178,6 +177,7 @@ def register_knowledge_routes(
             add_related_notes=patch.add_related_notes,
             remove_related_notes=patch.remove_related_notes,
         )
+        await asyncio.to_thread(container.update_note.execute, id, update)
         return await get_note(request)
 
     async def update_source(request: Request) -> dict[str, Any]:

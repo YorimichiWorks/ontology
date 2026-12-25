@@ -33,6 +33,27 @@ class Reference:
 
 
 @dataclass(frozen=True)
+class NoteUpdate:
+    """更新の指定内容。検証前の値で、None の項目は変更しない。
+
+    リレーションは、一覧を指定した種類は置き換え、add_* と remove_* は差分として適用する。
+    """
+
+    title: str | None = None
+    kind: str | None = None
+    body: str | None = None
+    references: Sequence[Reference] | None = None
+    tags: Sequence[str] | None = None
+    related_notes: Sequence[str] | None = None
+    add_references: Sequence[Reference] | None = None
+    remove_references: Sequence[str] | None = None
+    add_tags: Sequence[str] | None = None
+    remove_tags: Sequence[str] | None = None
+    add_related_notes: Sequence[str] | None = None
+    remove_related_notes: Sequence[str] | None = None
+
+
+@dataclass(frozen=True)
 class NoteLinkChanges:
     """種類ごとに None は変更なし、空タプルは全件削除、それ以外は全件置換。
 
@@ -78,20 +99,15 @@ class Note:
         return build_text_changes("Note", _TEXT_LIMITS, title, kind, body)
 
     @staticmethod
-    def build_link_changes(
-        id: str,
-        references: Sequence[Reference] | None = None,
-        tags: Sequence[str] | None = None,
-        related_notes: Sequence[str] | None = None,
-        *,
-        add_references: Sequence[Reference] = (),
-        remove_references: Sequence[str] = (),
-        add_tags: Sequence[str] = (),
-        remove_tags: Sequence[str] = (),
-        add_related_notes: Sequence[str] = (),
-        remove_related_notes: Sequence[str] = (),
-    ) -> NoteLinkChanges:
+    def build_link_changes(id: str, update: NoteUpdate) -> NoteLinkChanges:
         """指定されたリレーション項目を整えて検証し、置換と差分の値を返す。"""
+        references, tags, related_notes = update.references, update.tags, update.related_notes
+        add_references = update.add_references or ()
+        remove_references = update.remove_references or ()
+        add_tags = update.add_tags or ()
+        remove_tags = update.remove_tags or ()
+        add_related_notes = update.add_related_notes or ()
+        remove_related_notes = update.remove_related_notes or ()
         _check_no_mixed_modes(
             id,
             references=(references, add_references, remove_references),

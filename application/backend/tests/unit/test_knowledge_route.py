@@ -1,3 +1,4 @@
+from dataclasses import fields
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -9,7 +10,7 @@ from core.config import Settings
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.linked_knowledge import LinkedKnowledge
 from domain.knowledge_graph.entities.node import Node
-from domain.knowledge_graph.entities.note import Reference
+from domain.knowledge_graph.entities.note import NoteUpdate, Reference
 from domain.knowledge_graph.entities.note_detail import NoteDetail, ReferenceDetail
 from domain.knowledge_graph.entities.source_detail import SourceDetail
 from domain.knowledge_graph.entities.subgraph import Subgraph
@@ -152,14 +153,14 @@ def test_missing_note_is_404():
     assert response.json() == {"message": "Note が見つかりません"}
 
 
-_NO_DIFF = {
-    "add_references": None,
-    "remove_references": None,
-    "add_tags": None,
-    "remove_tags": None,
-    "add_related_notes": None,
-    "remove_related_notes": None,
-}
+_DIFF_FIELDS = (
+    "add_references",
+    "remove_references",
+    "add_tags",
+    "remove_tags",
+    "add_related_notes",
+    "remove_related_notes",
+)
 
 
 def test_updates_note_and_returns_latest():
@@ -181,14 +182,39 @@ def test_updates_note_and_returns_latest():
     assert response.json()["id"] == "note-1"
     container.update_note.execute.assert_called_once_with(
         "note-1",
-        "新",
-        None,
-        None,
-        references=[Reference("source-1", "p.1")],
-        tags=["睡眠"],
-        related_notes=[],
-        **_NO_DIFF,
+        NoteUpdate(
+            title="新", references=[Reference("source-1", "p.1")], tags=["睡眠"], related_notes=[]
+        ),
     )
+
+
+def test_note_update_passes_every_field():
+    container = _container()
+
+    response = _call(
+        container,
+        "PATCH",
+        "/api/v1/notes/note-1",
+        json={
+            "title": "新",
+            "kind": "主張",
+            "body": "本文",
+            "references": [{"source_id": "source-1"}],
+            "tags": ["a"],
+            "related_notes": ["note-2"],
+            "add_references": [{"source_id": "source-2"}],
+            "remove_references": ["source-3"],
+            "add_tags": ["b"],
+            "remove_tags": ["c"],
+            "add_related_notes": ["note-3"],
+            "remove_related_notes": ["note-4"],
+        },
+    )
+
+    assert response.status_code == 200
+    update = container.update_note.execute.call_args.args[1]
+    # NoteUpdate に項目を足して、変換を書き忘れると失敗する。
+    assert [f.name for f in fields(update) if getattr(update, f.name) is None] == []
 
 
 def test_note_update_leaves_unspecified_links_untouched():
@@ -197,7 +223,8 @@ def test_note_update_leaves_unspecified_links_untouched():
     _call(container, "PATCH", "/api/v1/notes/note-1", json={"body": "本文"})
 
     container.update_note.execute.assert_called_once_with(
-        "note-1", None, None, "本文", references=None, tags=None, related_notes=None, **_NO_DIFF
+        "note-1",
+        NoteUpdate(body="本文"),
     )
 
 
@@ -221,22 +248,18 @@ def test_note_update_passes_link_diff():
     assert response.status_code == 200
     container.update_note.execute.assert_called_once_with(
         "note-1",
-        None,
-        None,
-        None,
-        references=None,
-        tags=None,
-        related_notes=None,
-        add_references=[Reference("source-2", "p.2")],
-        remove_references=["source-1"],
-        add_tags=["睡眠"],
-        remove_tags=["旧"],
-        add_related_notes=["note-2"],
-        remove_related_notes=["note-3"],
+        NoteUpdate(
+            add_references=[Reference("source-2", "p.2")],
+            remove_references=["source-1"],
+            add_tags=["睡眠"],
+            remove_tags=["旧"],
+            add_related_notes=["note-2"],
+            remove_related_notes=["note-3"],
+        ),
     )
 
 
-@pytest.mark.parametrize("name", list(_NO_DIFF))
+@pytest.mark.parametrize("name", _DIFF_FIELDS)
 def test_note_update_treats_null_link_diff_as_unchanged(name):
     container = _container()
 
@@ -244,7 +267,8 @@ def test_note_update_treats_null_link_diff_as_unchanged(name):
 
     assert response.status_code == 200
     container.update_note.execute.assert_called_once_with(
-        "note-1", "新", None, None, references=None, tags=None, related_notes=None, **_NO_DIFF
+        "note-1",
+        NoteUpdate(title="新"),
     )
 
 
