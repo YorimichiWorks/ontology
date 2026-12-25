@@ -19,7 +19,7 @@ agent はブラウザで OAuth できないため、Google の ID トークン�
 - `aud` が `AUTH_BASE_URL` と一致することを検証する。署名、有効期限、`iss` は
   `google-auth` が確認し、`email_verified` が `true` であることも確認する。
 - 使えるツールは `search_graph`、`list_tags`、`list_notes`、`list_sources` だけである。
-  `AUTH_ALLOWED_EMAILS` にも含まれる場合も、読み取りに限る。
+  MCP のツールはこの4つで、どれも読み取り専用である。
 - ID トークンは REST では使えない。REST は `aud` に frontend の
   クライアント ID を要求する。
 
@@ -56,10 +56,10 @@ agent はブラウザで OAuth できないため、Google の ID トークン�
 | MCP のエンドポイント | 1 MiB | `MCP_MAX_BODY_BYTES` |
 | `POST /api/v1/transcriptions` | 6 MiB | `TRANSCRIPTION_MAX_BODY_BYTES` |
 | `POST /api/v1/transcripts/format` | 16 MiB | `TRANSCRIPT_FORMAT_MAX_BODY_BYTES` |
-| `/api/v1/notes/`、`/api/v1/sources/` 以下の更新 | 256 KiB | `KNOWLEDGE_MAX_BODY_BYTES` |
+| `/api/v1/notes`、`/api/v1/sources` 以下の追加と更新 | 256 KiB | `KNOWLEDGE_MAX_BODY_BYTES` |
 | それ以外(OAuth など) | 64 KiB | `HTTP_MAX_BODY_BYTES` |
 
-超える場合は 413 を返す。MCP は長い文字列を受け取るため大きくしている。
+超える場合は 413 を返す。MCP は OAuth などより大きい上限にしている。
 小さくしすぎると、[入力の上限](data-model.md#入力の上限)内のリクエストも拒否される。
 
 ## frontend からの REST 呼び出し

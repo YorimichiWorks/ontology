@@ -29,7 +29,7 @@ application/
 
 ## ナレッジグラフ
 
-個人や本の知識を Neo4j に蓄積し、MCP ツールで検索・追加します。
+個人や本の知識を Neo4j に蓄積し、MCP ツールで検索し、REST API で追加・更新・削除します。
 
 ```
 (Note)-[:REFERENCES {location}]->(Source)
@@ -43,7 +43,7 @@ application/
 | --- | --- |
 | 検索(`search_graph`) | [search.md](docs/application/backend/search.md) |
 | 一覧のツール | [listing.md](docs/application/backend/listing.md) |
-| 追加・更新・削除のツール | [editing.md](docs/application/backend/editing.md) |
+| 追加・更新・削除 | [editing.md](docs/application/backend/editing.md) |
 | 入力の上限 | [data-model.md](docs/application/backend/data-model.md#入力の上限) |
 | 認証、回数とリクエストボディの制限 | [access-control.md](docs/application/backend/access-control.md) |
 

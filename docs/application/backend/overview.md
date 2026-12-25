@@ -2,11 +2,12 @@
 
 ## 目的と利用者
 
-個人や本の知識をナレッジグラフとして蓄積し、MCP ツールで検索・編集する。frontend には、同じユースケースを使う REST API も提供する。
+個人や本の知識をナレッジグラフとして蓄積し、MCP ツールで検索し、REST API で追加・更新・削除する。MCP は読み取り専用である。
 
 | 利用者 | 使うもの |
 | --- | --- |
-| MCP クライアント | 検索、一覧、追加、更新、削除の MCP ツール |
+| MCP クライアント | 検索と一覧の MCP ツール |
+| frontend などの REST クライアント | 検索、閲覧、追加、更新、削除の REST API |
 | 運用者 | データの投入、書き出し、復元、検査のコマンド |
 
 ## システム構成
@@ -34,7 +35,7 @@ graph LR
 | [search.md](search.md) | 検索 |
 | [listing.md](listing.md) | タグ、ノート、資料の一覧 |
 | [editing.md](editing.md) | 追加・更新・削除 |
-| [knowledge-rest.md](knowledge-rest.md) | frontend 向けのノート・資料・タグの REST API |
+| [knowledge-rest.md](knowledge-rest.md) | ノート・資料・タグの REST API |
 | [inspection.md](inspection.md) | グラフの検査 |
 | [access-control.md](access-control.md) | 認証と保護 |
 | [data-transfer.md](data-transfer.md) | 投入・書き出し・復元 |
