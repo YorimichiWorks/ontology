@@ -102,8 +102,8 @@ features/transcription/
 
 | 対象 | 内容 |
 | --- | --- |
-| `accept-files` | 形式、サイズ、重複、1000 枚、自然順 |
-| `expand-files` | PDF のページへの展開、順序、1000 枚の上限、開けない PDF と変換できないページ |
+| `accept-files` | 形式、サイズ、重複、自然順 |
+| `expand-files` | PDF のページへの展開、順序、画像と PDF を合わせた 1000 枚の上限、開けない PDF と変換できないページ |
 | `retry`、`run-pool` | 再試行の条件と待ち時間、並列数が 3 を超えないこと、停止 |
 | `result-store` | IndexedDB(`fake-indexeddb`)への保存、取得、上書き、削除 |
 | `use-transcription` | 並列、1 枚ごとの保存、保存済みの再利用、再試行、失敗だけの再試行、401、並べ替え、保存時の確認、`beforeunload`、保存先の失敗、中止、PDF の変換とその中止、画面を離れたときの停止 |
