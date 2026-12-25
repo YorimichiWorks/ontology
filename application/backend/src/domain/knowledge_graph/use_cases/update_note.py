@@ -20,12 +20,12 @@ class UpdateNote:
         tags: Sequence[str] | None = None,
         related_notes: Sequence[str] | None = None,
         *,
-        add_references: Sequence[Reference] = (),
-        remove_references: Sequence[str] = (),
-        add_tags: Sequence[str] = (),
-        remove_tags: Sequence[str] = (),
-        add_related_notes: Sequence[str] = (),
-        remove_related_notes: Sequence[str] = (),
+        add_references: Sequence[Reference] | None = None,
+        remove_references: Sequence[str] | None = None,
+        add_tags: Sequence[str] | None = None,
+        remove_tags: Sequence[str] | None = None,
+        add_related_notes: Sequence[str] | None = None,
+        remove_related_notes: Sequence[str] | None = None,
     ) -> None:
         """指定した項目だけを更新する。
 
@@ -38,12 +38,12 @@ class UpdateNote:
             references,
             tags,
             related_notes,
-            add_references=add_references,
-            remove_references=remove_references,
-            add_tags=add_tags,
-            remove_tags=remove_tags,
-            add_related_notes=add_related_notes,
-            remove_related_notes=remove_related_notes,
+            add_references=add_references or (),
+            remove_references=remove_references or (),
+            add_tags=add_tags or (),
+            remove_tags=remove_tags or (),
+            add_related_notes=add_related_notes or (),
+            remove_related_notes=remove_related_notes or (),
         )
         check_note_targets(
             self._editor,

@@ -13,16 +13,11 @@ from fastmcp.server.middleware import AuthMiddleware
 from pydantic import BaseModel, Field
 
 from core.container import Container
-from domain.knowledge_graph.entities.note import Reference
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
     DuplicateKnowledgeError,
     GraphUnavailableError,
-    InvalidKnowledgeError,
-    InvalidSearchError,
-    KnowledgeNotFoundError,
-    SourceReferencedError,
-    TagReferencedError,
+    KnowledgeError,
 )
 from domain.knowledge_graph.limits import (
     DEFAULT_LIST_LIMIT,
@@ -43,6 +38,7 @@ from domain.knowledge_graph.limits import (
 )
 from presentation.mcp.access import allow_emails
 from presentation.mcp.tool_logging import ToolLoggingMiddleware
+from presentation.references import to_references
 
 logger = structlog.get_logger(__name__)
 
@@ -72,18 +68,12 @@ def _tool_errors() -> Iterator[None]:
     """業務上の失敗を、利用者に伝える ToolError に変換する。"""
     try:
         yield
-    except (
-        InvalidSearchError,
-        InvalidKnowledgeError,
-        KnowledgeNotFoundError,
-        SourceReferencedError,
-        TagReferencedError,
-    ) as e:
-        raise ToolError(str(e)) from e
     except DuplicateKnowledgeError as e:
         raise ToolError(
             f"同じタイトルがすでに登録されているため追加しませんでした。既存の ID: {e.existing_id}"
         ) from e
+    except KnowledgeError as e:
+        raise ToolError(str(e)) from e
     except GraphUnavailableError as e:
         logger.exception("graph_access_failed", error_type=type(e.__cause__ or e).__name__)
         raise ToolError("ナレッジグラフに接続できません。時間をおいて再試行してください。") from e
@@ -183,7 +173,7 @@ def create_mcp_server(
                 title,
                 kind,
                 body,
-                references=[Reference(item.source_id, item.location) for item in references or []],
+                references=to_references(references) or [],
                 tags=tags or [],
                 related_notes=related_notes or [],
             )
@@ -213,19 +203,15 @@ def create_mcp_server(
                 title,
                 kind,
                 body,
-                references=(
-                    None
-                    if references is None
-                    else [Reference(item.source_id, item.location) for item in references]
-                ),
+                references=to_references(references),
                 tags=tags,
                 related_notes=related_notes,
-                add_references=[Reference(i.source_id, i.location) for i in add_references or []],
-                remove_references=remove_references or [],
-                add_tags=add_tags or [],
-                remove_tags=remove_tags or [],
-                add_related_notes=add_related_notes or [],
-                remove_related_notes=remove_related_notes or [],
+                add_references=to_references(add_references),
+                remove_references=remove_references,
+                add_tags=add_tags,
+                remove_tags=remove_tags,
+                add_related_notes=add_related_notes,
+                remove_related_notes=remove_related_notes,
             )
         return {"id": id, "status": "updated"}
 

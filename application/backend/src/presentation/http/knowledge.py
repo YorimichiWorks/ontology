@@ -11,12 +11,10 @@ from starlette.responses import JSONResponse, Response
 from core.container import Container
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.errors import (
+    ConflictError,
     GraphUnavailableError,
-    InvalidKnowledgeError,
-    InvalidSearchError,
+    InvalidInputError,
     KnowledgeNotFoundError,
-    SourceReferencedError,
-    TagReferencedError,
 )
 from domain.knowledge_graph.limits import DEFAULT_LIST_LIMIT
 from presentation.http.auth import Forbidden, IdTokenAuthenticator, Unauthorized
@@ -32,6 +30,7 @@ from presentation.http.paths import (
     SOURCES_PATH,
     TAGS_PATH,
 )
+from presentation.references import to_references
 
 logger = structlog.get_logger(__name__)
 
@@ -40,11 +39,9 @@ _Call = Callable[[Request], Awaitable[dict[str, Any]]]
 # 業務上の失敗を、HTTP のステータスに対応させる。
 _STATUS_BY_ERROR: tuple[tuple[type[Exception], int], ...] = (
     (RequestInvalid, 422),
-    (InvalidSearchError, 422),
-    (InvalidKnowledgeError, 422),
+    (InvalidInputError, 422),
     (KnowledgeNotFoundError, 404),
-    (SourceReferencedError, 409),
-    (TagReferencedError, 409),
+    (ConflictError, 409),
 )
 
 
@@ -168,15 +165,15 @@ def register_knowledge_routes(
             patch.title,
             patch.kind,
             patch.body,
-            references=patch.reference_values(),
+            references=to_references(patch.references),
             tags=patch.tags,
             related_notes=patch.related_notes,
-            add_references=patch.add_reference_values(),
-            remove_references=patch.diff_values("remove_references"),
-            add_tags=patch.diff_values("add_tags"),
-            remove_tags=patch.diff_values("remove_tags"),
-            add_related_notes=patch.diff_values("add_related_notes"),
-            remove_related_notes=patch.diff_values("remove_related_notes"),
+            add_references=to_references(patch.add_references),
+            remove_references=patch.remove_references,
+            add_tags=patch.add_tags,
+            remove_tags=patch.remove_tags,
+            add_related_notes=patch.add_related_notes,
+            remove_related_notes=patch.remove_related_notes,
         )
         return await get_note(request)
 

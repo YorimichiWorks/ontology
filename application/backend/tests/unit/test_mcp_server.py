@@ -299,12 +299,12 @@ def test_delete_tag_returns_domain_errors(error):
 
 
 _NO_DIFF = {
-    "add_references": [],
-    "remove_references": [],
-    "add_tags": [],
-    "remove_tags": [],
-    "add_related_notes": [],
-    "remove_related_notes": [],
+    "add_references": None,
+    "remove_references": None,
+    "add_tags": None,
+    "remove_tags": None,
+    "add_related_notes": None,
+    "remove_related_notes": None,
 }
 
 
@@ -476,3 +476,23 @@ def test_list_tools_hide_connection_details(tool):
     assert result.is_error
     assert "接続できません" in result.content[0].text
     assert "secret detail" not in result.content[0].text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        InvalidSearchError("blank"),
+        InvalidKnowledgeError("blank"),
+        KnowledgeNotFoundError("ない"),
+        SourceReferencedError("参照中"),
+        TagReferencedError("使用中"),
+    ],
+)
+def test_returns_every_knowledge_error_message(error):
+    use_case = MagicMock()
+    use_case.execute.side_effect = error
+
+    result = _call(use_case, {"id": "target"}, "update_note", "update_note")
+
+    assert result.is_error
+    assert str(error) in result.content[0].text

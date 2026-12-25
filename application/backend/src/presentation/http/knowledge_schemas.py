@@ -2,8 +2,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from domain.knowledge_graph.entities.note import Reference
-
 
 class RequestInvalid(Exception):
     """リクエストの形式が正しくない。メッセージは利用者に見せてよい。"""
@@ -37,18 +35,6 @@ class NotePatch(_Body):
     remove_tags: list[str] | None = None
     add_related_notes: list[str] | None = None
     remove_related_notes: list[str] | None = None
-
-    def reference_values(self) -> list[Reference] | None:
-        if self.references is None:
-            return None
-        return [Reference(item.source_id, item.location) for item in self.references]
-
-    def add_reference_values(self) -> list[Reference]:
-        return [Reference(item.source_id, item.location) for item in self.add_references or []]
-
-    def diff_values(self, name: str) -> list[str]:
-        """差分項目 (remove_* と add_tags など) の null を空リストにそろえる。"""
-        return getattr(self, name) or []
 
 
 class SourcePatch(_Body):
