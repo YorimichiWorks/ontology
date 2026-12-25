@@ -33,6 +33,32 @@ class SourceCreate(_Body):
     summary: str | None = None
 
 
+class BatchReferenceBody(_Body):
+    source_id: str | None = None
+    source_key: str | None = None
+    location: str | None = None
+
+
+class BatchSourceBody(SourceCreate):
+    key: str | None = None
+
+
+class BatchNoteBody(_Body):
+    key: str | None = None
+    title: str
+    kind: str
+    body: str
+    references: list[BatchReferenceBody] | None = None
+    tags: list[str] | None = None
+    related_notes: list[str] | None = None
+    related_note_keys: list[str] | None = None
+
+
+class BatchCreate(_Body):
+    sources: list[BatchSourceBody] | None = None
+    notes: list[BatchNoteBody] | None = None
+
+
 class NotePatch(_Body):
     """省略または null の項目は変更しない。
 

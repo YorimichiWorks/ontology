@@ -18,9 +18,16 @@ from domain.knowledge_graph.errors import (
     KnowledgeNotFoundError,
 )
 from domain.knowledge_graph.limits import DEFAULT_LIST_LIMIT
+from domain.knowledge_graph.use_cases.create_knowledge_batch import (
+    BatchNote,
+    BatchReference,
+    BatchSource,
+)
 from presentation.http.auth import Forbidden, IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
 from presentation.http.auth_unavailable import auth_unavailable_response
 from presentation.http.knowledge_schemas import (
+    BatchCreate,
+    BatchNoteBody,
     NoteCreate,
     NotePatch,
     ReferenceBody,
@@ -30,6 +37,7 @@ from presentation.http.knowledge_schemas import (
     parse_body,
 )
 from presentation.http.paths import (
+    IMPORTS_PATH,
     NOTES_PATH,
     SEARCH_PATH,
     SOURCES_PATH,
@@ -112,6 +120,19 @@ def _to_references(items: Sequence[ReferenceBody] | None) -> list[Reference] | N
     return [Reference(item.source_id, item.location) for item in items]
 
 
+def _to_batch_note(note: BatchNoteBody) -> BatchNote:
+    return BatchNote(
+        title=note.title,
+        kind=note.kind,
+        body=note.body,
+        key=note.key,
+        references=[BatchReference(**r.model_dump()) for r in note.references or []],
+        tags=note.tags or [],
+        related_notes=note.related_notes or [],
+        related_note_keys=note.related_note_keys or [],
+    )
+
+
 def _search_results(subgraph: Subgraph) -> dict[str, Any]:
     """起点ノードだけを、順位順の一覧にする。周辺ノードは詳細の関連で辿る。"""
     by_key = {node.key: node for node in subgraph.nodes}
@@ -192,6 +213,15 @@ def register_knowledge_routes(
         )
         return {"id": id}
 
+    async def import_knowledge(request: Request) -> dict[str, Any]:
+        batch = parse_body(BatchCreate, await _json_body(request))
+        created = await asyncio.to_thread(
+            container.create_knowledge_batch.execute,
+            [BatchSource(**source.model_dump()) for source in batch.sources or []],
+            [_to_batch_note(note) for note in batch.notes or []],
+        )
+        return asdict(created)
+
     async def update_note(request: Request) -> dict[str, Any]:
         id = request.path_params["id"]
         patch = parse_body(NotePatch, await _json_body(request))
@@ -243,6 +273,7 @@ def register_knowledge_routes(
         )
         return _search_results(subgraph)
 
+    route(IMPORTS_PATH, "POST", import_knowledge, 201)
     route(NOTES_PATH, "GET", list_notes)
     route(NOTES_PATH, "POST", create_note, 201)
     route(f"{NOTES_PATH}/{{id:path}}", "GET", get_note)

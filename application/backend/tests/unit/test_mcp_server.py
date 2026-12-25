@@ -25,6 +25,7 @@ def _container(**use_cases: MagicMock) -> Container:
         "search_related_nodes",
         "create_source",
         "create_note",
+        "create_knowledge_batch",
         "update_note",
         "update_source",
         "delete_note",

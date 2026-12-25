@@ -22,6 +22,12 @@ from domain.knowledge_graph.errors import (
     SourceReferencedError,
     TagReferencedError,
 )
+from domain.knowledge_graph.use_cases.create_knowledge_batch import (
+    BatchNote,
+    BatchReference,
+    BatchSource,
+    CreateKnowledgeBatch,
+)
 from domain.knowledge_graph.use_cases.create_note import CreateNote
 from domain.knowledge_graph.use_cases.create_source import CreateSource
 from domain.knowledge_graph.use_cases.delete_note import DeleteNote
@@ -345,6 +351,49 @@ def test_add_note_rolls_back_when_target_disappears(driver, missing):
 
     assert editor.find_note_id(note.title) is None
     assert _counts(driver) == (2, 0)
+
+
+def test_create_batch_links_new_knowledge(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+
+    created = CreateKnowledgeBatch(editor).execute(
+        [BatchSource("本", "book", key="s")],
+        [
+            BatchNote(
+                "一つ目",
+                "主張",
+                "本文",
+                key="a",
+                references=[BatchReference(source_key="s", location="第1章")],
+                tags=["睡眠"],
+                related_note_keys=["b"],
+            ),
+            BatchNote("二つ目", "主張", "本文", key="b", related_note_keys=["a"]),
+        ],
+    )
+
+    first_id, second_id = (note.id for note in created.notes)
+    assert _counts(driver) == (4, 4)
+    assert editor.find_source_id("本") == created.sources[0].id
+    assert editor.find_existing_note_ids([first_id, second_id]) == {first_id, second_id}
+
+
+def test_add_batch_rolls_back_when_target_disappears(driver):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    source = Source(id="source-new", title="本", kind="book")
+    note = Note(
+        id="note-new",
+        title="新規",
+        kind="主張",
+        body="本文",
+        references=(Reference("missing"),),
+        tags=("新規タグ",),
+    )
+
+    with pytest.raises(KnowledgeNotFoundError):
+        editor.add_batch([source], [note])
+
+    assert _counts(driver) == (0, 0)
 
 
 def test_update_note_replaces_only_specified_links(driver):

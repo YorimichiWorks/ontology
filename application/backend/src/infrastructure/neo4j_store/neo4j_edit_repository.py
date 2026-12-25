@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import asdict
 from typing import Any, LiteralString
 
@@ -199,6 +199,9 @@ class Neo4jEditRepository:
     def add_note(self, note: Note) -> None:
         self._executor.write(_create_note, note)
 
+    def add_batch(self, sources: Sequence[Source], notes: Sequence[Note]) -> None:
+        self._executor.write(_create_batch, sources, notes)
+
     def update(self, label: KnowledgeLabel, id: str, changes: dict[str, str | None]) -> None:
         query = _UPDATE_NOTE if label == "Note" else _UPDATE_SOURCE
         row = with_name(dict(changes)) if "title" in changes else changes
@@ -328,6 +331,20 @@ def _create_source(tx: ManagedTransaction, source: Source) -> None:
 
 def _create_note(tx: ManagedTransaction, note: Note) -> None:
     tx.run(_CREATE_NOTE, row=note_row(note))
+    _create_note_links(tx, note)
+
+
+def _create_batch(tx: ManagedTransaction, sources: Sequence[Source], notes: Sequence[Note]) -> None:
+    """ノート同士の関連を張れるよう、全ノードを作ってからリレーションを作る。"""
+    for source in sources:
+        _create_source(tx, source)
+    for note in notes:
+        tx.run(_CREATE_NOTE, row=note_row(note))
+    for note in notes:
+        _create_note_links(tx, note)
+
+
+def _create_note_links(tx: ManagedTransaction, note: Note) -> None:
     links = NoteLinkChanges(
         references=note.references, tags=note.tags, related_notes=note.related_notes
     )
