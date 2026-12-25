@@ -9,7 +9,7 @@ describe('acceptFiles', () => {
       imageFile('page1.webp', { type: 'image/webp' }),
     ]
 
-    const { accepted, rejected } = acceptFiles(files, new Set(), 0)
+    const { accepted, rejected } = acceptFiles(files, new Set())
 
     expect(accepted.map((f) => f.name)).toEqual(['page1.webp', 'page2.jpg', 'page10.png'])
     expect(rejected).toEqual([])
@@ -20,7 +20,7 @@ describe('acceptFiles', () => {
     const huge = imageFile('huge.pdf', { type: 'application/pdf' })
     Object.defineProperty(huge, 'size', { value: 500 * 1024 * 1024 + 1 })
 
-    const { accepted, rejected } = acceptFiles([pdf, huge], new Set(), 0)
+    const { accepted, rejected } = acceptFiles([pdf, huge], new Set())
 
     expect(accepted).toEqual([pdf])
     expect(rejected).toEqual([{ name: 'huge.pdf', reason: '500 MiB を超えています' }])
@@ -34,7 +34,7 @@ describe('acceptFiles', () => {
       imageFile('ok.png'),
     ]
 
-    const { accepted, rejected } = acceptFiles(files, new Set(), 0)
+    const { accepted, rejected } = acceptFiles(files, new Set())
 
     expect(accepted.map((f) => f.name)).toEqual(['ok.png'])
     expect(rejected.map((r) => r.name)).toEqual(['a.heic', 'b.gif', 'c'])
@@ -49,7 +49,7 @@ describe('acceptFiles', () => {
       imageFile('empty.png', { size: 0 }),
     ]
 
-    const { accepted, rejected } = acceptFiles(files, new Set(), 0)
+    const { accepted, rejected } = acceptFiles(files, new Set())
 
     expect(accepted.map((f) => f.name)).toEqual(['edge.png'])
     expect(rejected.find((r) => r.name === 'big.png')!.reason).toContain('5 MiB')
@@ -60,7 +60,7 @@ describe('acceptFiles', () => {
     const existing = imageFile('a.png')
     const files = [imageFile('a.png'), imageFile('b.png'), imageFile('b.png')]
 
-    const { accepted, rejected } = acceptFiles(files, new Set([fileId(existing)]), 1)
+    const { accepted, rejected } = acceptFiles(files, new Set([fileId(existing)]))
 
     expect(accepted.map((f) => f.name)).toEqual(['b.png'])
     expect(rejected).toHaveLength(2)
@@ -70,20 +70,9 @@ describe('acceptFiles', () => {
     const { accepted } = acceptFiles(
       [imageFile('a.png', { modified: 1 }), imageFile('a.png', { modified: 2 })],
       new Set(),
-      0,
     )
 
     expect(accepted).toHaveLength(2)
-  })
-
-  it('一覧が 1000 枚を超える分を除外する', () => {
-    const files = Array.from({ length: 5 }, (_, i) => imageFile(`p${i}.png`))
-
-    const { accepted, rejected } = acceptFiles(files, new Set(), 997)
-
-    expect(accepted).toHaveLength(3)
-    expect(rejected).toHaveLength(2)
-    expect(rejected[0]!.reason).toContain('1000')
   })
 
   it('自然順の比較は数字を数として扱う', () => {

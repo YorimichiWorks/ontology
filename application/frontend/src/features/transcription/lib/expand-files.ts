@@ -4,11 +4,11 @@ import { MAX_IMAGE_BYTES, MAX_IMAGES, PDF_TYPE } from './limits'
 import { PdfOpenError } from './open-pdf'
 import type { OpenPdf, PdfDocument } from './open-pdf'
 
-export function isPdf(file: File): boolean {
+function isPdf(file: File): boolean {
   return file.type === PDF_TYPE
 }
 
-export function toImageItem(file: File): ImageItem {
+function toImageItem(file: File): ImageItem {
   return { id: fileId(file), file, status: 'waiting' }
 }
 
@@ -25,6 +25,7 @@ export interface ExpandResult {
 
 /**
  * PDF を 1 ページ 1 枚の画像に置き換える。画像はそのまま、順序も保つ。
+ * 枚数の上限は、実際に追加できた枚数で確かめる。
  * signal が中止されたら途中で返す。その結果は不完全なので、呼び出し側で捨てる。
  */
 export async function expandFiles(
@@ -40,12 +41,13 @@ export async function expandFiles(
       break
     }
     const remaining = MAX_IMAGES - existingCount - items.length
+    // 空きがなければ、大きな PDF を開くまでもなく除外する。
+    if (remaining <= 0) {
+      rejected.push({ name: file.name, reason: `${MAX_IMAGES} 枚を超えるため追加できません` })
+      continue
+    }
     if (!isPdf(file)) {
-      if (remaining > 0) {
-        items.push(toImageItem(file))
-      } else {
-        rejected.push({ name: file.name, reason: `${MAX_IMAGES} 枚を超えるため追加できません` })
-      }
+      items.push(toImageItem(file))
       continue
     }
 
