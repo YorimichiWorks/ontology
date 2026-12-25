@@ -151,3 +151,20 @@ def test_rejects_invalid_link_diff_without_updating(arguments, message):
         UpdateNote(editor).execute("note-1", title="新題", **arguments)
 
     assert editor.calls == []
+
+
+def test_treats_none_link_diff_as_unchanged():
+    editor = InMemoryNoteEditor()
+
+    UpdateNote(editor).execute(
+        "note-1",
+        title="新題",
+        add_references=None,
+        remove_references=None,
+        add_tags=None,
+        remove_tags=None,
+        add_related_notes=None,
+        remove_related_notes=None,
+    )
+
+    assert editor.calls == [("note-1", {"title": "新題"}, NoteLinkChanges())]

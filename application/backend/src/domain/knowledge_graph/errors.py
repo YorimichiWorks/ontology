@@ -1,12 +1,24 @@
-class InvalidSearchError(Exception):
+class KnowledgeError(Exception):
+    """利用者にメッセージを伝えてよい業務上の失敗。"""
+
+
+class InvalidInputError(KnowledgeError):
+    """指定された内容が受け付けられない。"""
+
+
+class ConflictError(KnowledgeError):
+    """登録されているナレッジの状態と両立しない。"""
+
+
+class InvalidSearchError(InvalidInputError):
     """検索条件が受け付けられる範囲にない。"""
 
 
-class InvalidKnowledgeError(Exception):
+class InvalidKnowledgeError(InvalidInputError):
     """取り込むナレッジの内容に不備がある。"""
 
 
-class DuplicateKnowledgeError(Exception):
+class DuplicateKnowledgeError(ConflictError):
     """同じ種類で同じタイトルのナレッジがすでにある。"""
 
     def __init__(self, existing_id: str) -> None:
@@ -18,15 +30,15 @@ class GraphUnavailableError(Exception):
     """グラフの保存先を利用できない。"""
 
 
-class KnowledgeNotFoundError(Exception):
+class KnowledgeNotFoundError(KnowledgeError):
     """指定されたノート、資料、タグが存在しない。"""
 
 
-class SourceReferencedError(Exception):
+class SourceReferencedError(ConflictError):
     """ノートから参照されている資料は通常の削除ができない。"""
 
 
-class TagReferencedError(Exception):
+class TagReferencedError(ConflictError):
     """ノートに付いているタグは通常の削除ができない。"""
 
 

@@ -15,6 +15,7 @@ from domain.knowledge_graph.entities.source_detail import SourceDetail
 from domain.knowledge_graph.entities.subgraph import Subgraph
 from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
+    DuplicateKnowledgeError,
     GraphUnavailableError,
     InvalidKnowledgeError,
     InvalidSearchError,
@@ -146,12 +147,12 @@ def test_missing_note_is_404():
 
 
 _NO_DIFF = {
-    "add_references": [],
-    "remove_references": [],
-    "add_tags": [],
-    "remove_tags": [],
-    "add_related_notes": [],
-    "remove_related_notes": [],
+    "add_references": None,
+    "remove_references": None,
+    "add_tags": None,
+    "remove_tags": None,
+    "add_related_notes": None,
+    "remove_related_notes": None,
 }
 
 
@@ -425,3 +426,24 @@ def test_cors_allows_patch_and_delete():
             headers={"Origin": _ORIGIN, "Access-Control-Request-Method": method},
         )
         assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (InvalidSearchError("blank"), 422),
+        (InvalidKnowledgeError("blank"), 422),
+        (KnowledgeNotFoundError("ない"), 404),
+        (SourceReferencedError("参照中"), 409),
+        (TagReferencedError("使用中"), 409),
+        (DuplicateKnowledgeError("note-1"), 409),
+    ],
+)
+def test_maps_every_knowledge_error_to_status(error, status):
+    container = _container()
+    container.update_note.execute.side_effect = error
+
+    response = _call(container, "PATCH", "/api/v1/notes/note-1", json={"title": "新"})
+
+    assert response.status_code == status
+    assert response.json() == {"message": str(error)}
