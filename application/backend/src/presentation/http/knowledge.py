@@ -17,7 +17,8 @@ from domain.knowledge_graph.errors import (
     KnowledgeNotFoundError,
 )
 from domain.knowledge_graph.limits import DEFAULT_LIST_LIMIT
-from presentation.http.auth import Forbidden, IdTokenAuthenticator, Unauthorized
+from presentation.http.auth import Forbidden, IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
+from presentation.http.auth_unavailable import auth_unavailable_response
 from presentation.http.knowledge_schemas import (
     NotePatch,
     RequestInvalid,
@@ -55,6 +56,8 @@ def _authenticated(authenticator: IdTokenAuthenticator, call: _Call) -> Callable
     async def handler(request: Request) -> Response:
         try:
             await authenticator.authenticate(request.headers.get("authorization"))
+        except IdTokenUnavailable as e:
+            return auth_unavailable_response(e)
         except Forbidden:
             return _error(403, "このアカウントは利用できません。")
         except Unauthorized:

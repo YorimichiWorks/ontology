@@ -1,8 +1,11 @@
 import asyncio
 
+import structlog
 from fastmcp.server.auth import AccessToken, TokenVerifier
 
-from presentation.http.auth import IdTokenVerifier, InvalidIdToken
+from presentation.http.auth import IdTokenUnavailable, IdTokenVerifier, InvalidIdToken
+
+logger = structlog.get_logger(__name__)
 
 
 class ServiceAccountTokenVerifier(TokenVerifier):
@@ -25,6 +28,10 @@ class ServiceAccountTokenVerifier(TokenVerifier):
         try:
             claims = await asyncio.to_thread(self._verifier.verify, token)
         except InvalidIdToken:
+            return None
+        except IdTokenUnavailable as e:
+            # MCP の認証は 503 を返せないため、401 にして原因をログに残す。
+            logger.warning("id_token_verification_unavailable", cause=type(e.__cause__).__name__)
             return None
         email = str(claims.get("email", "")).lower()
         if claims.get("email_verified") is not True or email not in self._allowed:

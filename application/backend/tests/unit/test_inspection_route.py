@@ -11,7 +11,11 @@ from domain.knowledge_graph.entities.finding import Finding
 from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSnapshotError
 from domain.knowledge_graph.use_cases.inspect_graph import InspectionReport
 from main import build_http_middleware
-from presentation.http.auth import IdTokenAuthenticator, InvalidIdToken
+from presentation.http.auth import (
+    IdTokenAuthenticator,
+    IdTokenUnavailable,
+    InvalidIdToken,
+)
 from presentation.http.inspection import create_inspection_handler, register_inspection_route
 from presentation.http.paths import INSPECTIONS_PATH
 
@@ -28,6 +32,8 @@ class _FakeVerifier:
     def verify(self, token: str) -> dict:
         if token == "invalid":
             raise InvalidIdToken("invalid")
+        if token == "unavailable":
+            raise IdTokenUnavailable("certs")
         return {"email": f"{token}@example.com", "email_verified": True}
 
 
@@ -134,3 +140,12 @@ def test_rejects_a_second_inspection_while_one_is_running():
     assert first.status_code == 200
     assert second.status_code == 429
     assert second.headers["retry-after"] == "5"
+
+
+def test_returns_503_without_inspecting_when_token_cannot_be_verified():
+    inspect_graph = _FakeInspectGraph()
+
+    response = _post(inspect_graph, token="unavailable")
+
+    assert response.status_code == 503
+    assert inspect_graph.calls == 0

@@ -123,6 +123,7 @@ flowchart LR
 | 422 | `image` がない、画像が空 |
 | 429 | Document AI の上限、または backend の同時実行の上限。`Retry-After` を付ける |
 | 502 | Document AI の失敗(タイムアウトを含む) |
+| 503 | 公開鍵を取得できず、ID トークンを検証できない(`/transcripts/format` も同じ) |
 
 ### POST `/api/v1/transcripts/format`
 

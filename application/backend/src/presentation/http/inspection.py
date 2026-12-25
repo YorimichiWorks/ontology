@@ -10,7 +10,8 @@ from starlette.responses import JSONResponse, Response
 
 from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSnapshotError
 from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
-from presentation.http.auth import IdTokenAuthenticator, Unauthorized
+from presentation.http.auth import IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
+from presentation.http.auth_unavailable import auth_unavailable_response
 from presentation.http.paths import INSPECTIONS_PATH
 
 logger = structlog.get_logger(__name__)
@@ -34,6 +35,8 @@ def create_inspection_handler(
     async def handler(request: Request) -> Response:
         try:
             await authenticator.authenticate(request.headers.get("authorization"))
+        except IdTokenUnavailable as e:
+            return auth_unavailable_response(e)
         except Unauthorized:
             return _error(401, "認証に失敗しました。", {"WWW-Authenticate": "Bearer"})
 

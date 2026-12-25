@@ -1,7 +1,8 @@
 import pytest
+from google.auth.exceptions import GoogleAuthError, TransportError
 
 from infrastructure import google_id_token_verifier as verifier
-from presentation.http.auth import InvalidIdToken
+from presentation.http.auth import IdTokenUnavailable, InvalidIdToken
 
 _AUDIENCE = "client.apps.googleusercontent.com"
 
@@ -30,6 +31,38 @@ def test_rejects_token_that_google_rejects(monkeypatch, reason):
 
     with pytest.raises(InvalidIdToken):
         verifier.GoogleIdTokenVerifier(_AUDIENCE).verify("token")
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (GoogleAuthError("Wrong issuer."), InvalidIdToken),
+        (TransportError("connection timed out"), IdTokenUnavailable),
+    ],
+)
+def test_converts_google_auth_errors(monkeypatch, error, expected):
+    def fake_verify(token, request, audience):
+        raise error
+
+    monkeypatch.setattr(verifier.id_token, "verify_oauth2_token", fake_verify)
+
+    with pytest.raises(expected):
+        verifier.GoogleIdTokenVerifier(_AUDIENCE).verify("token")
+
+
+def test_requests_certs_with_short_timeout(monkeypatch):
+    timeouts = []
+
+    def fake_request(url, method="GET", **kwargs):
+        timeouts.append(kwargs.get("timeout"))
+        return _Response(200)
+
+    cached = verifier._CachingRequest()
+    monkeypatch.setattr(cached, "_request", fake_request)
+
+    cached("https://certs")
+
+    assert timeouts == [verifier._CERTS_TIMEOUT_SECONDS]
 
 
 class _Response:

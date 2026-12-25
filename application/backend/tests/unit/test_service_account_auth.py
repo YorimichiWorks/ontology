@@ -1,8 +1,10 @@
 import time
 
 import pytest
+import structlog
 from cryptography.fernet import Fernet
 from fastmcp.server.auth import MultiAuth
+from google.auth.exceptions import TransportError
 from key_value.aio.stores.memory import MemoryStore
 from starlette.testclient import TestClient
 from test_mcp_server import _container
@@ -101,6 +103,19 @@ def test_service_account_stays_read_only_when_listed_as_user():
 @pytest.mark.parametrize("token", ["other@project.iam.gserviceaccount.com", "broken"])
 def test_rejects_other_tokens(token):
     assert _rpc(token, "tools/list", {}).status_code == 401
+
+
+def test_rejects_and_logs_when_certs_are_unavailable(monkeypatch):
+    def verify(token, request, audience):
+        raise TransportError("connection timed out")
+
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", verify)
+
+    with structlog.testing.capture_logs() as logs:
+        response = _rpc(_AGENT, "tools/list", {})
+
+    assert response.status_code == 401
+    assert "id_token_verification_unavailable" in [log["event"] for log in logs]
 
 
 def test_keeps_oauth_endpoints():

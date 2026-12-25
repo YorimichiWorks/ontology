@@ -24,7 +24,11 @@ from domain.knowledge_graph.errors import (
     TagReferencedError,
 )
 from main import build_http_middleware
-from presentation.http.auth import IdTokenAuthenticator, InvalidIdToken
+from presentation.http.auth import (
+    IdTokenAuthenticator,
+    IdTokenUnavailable,
+    InvalidIdToken,
+)
 from presentation.http.knowledge import register_knowledge_routes
 
 _ORIGIN = "https://app.example.com"
@@ -53,6 +57,8 @@ class _FakeVerifier:
     def verify(self, token: str) -> dict:
         if token == "invalid":
             raise InvalidIdToken("invalid")
+        if token == "unavailable":
+            raise IdTokenUnavailable("certs")
         return {"email": f"{token}@example.com", "email_verified": True}
 
 
@@ -447,3 +453,9 @@ def test_maps_every_knowledge_error_to_status(error, status):
 
     assert response.status_code == status
     assert response.json() == {"message": str(error)}
+
+
+def test_returns_503_when_token_cannot_be_verified():
+    response = _call(_container(), "GET", "/api/v1/notes", token="unavailable")
+
+    assert response.status_code == 503
