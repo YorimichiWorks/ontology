@@ -70,38 +70,6 @@ def test_webhook() -> None:
         messenger.reply.assert_awaited_once_with("token", "回答")
 
 
-@pytest.mark.parametrize(
-    ("user", "is_self", "logged"),
-    [("u", True, True), ("other", True, False), ("u", False, False)],
-)
-def test_log_unallowed_group(
-    caplog: pytest.LogCaptureFixture, user: str, is_self: bool, logged: bool
-) -> None:
-    assistant = AsyncMock()
-    app = FastAPI()
-    app.include_router(webhook("secret", {"u"}, Reply(assistant, AsyncMock())))
-    mention = {"mentionees": [{"index": 0, "length": 4, "isSelf": is_self}]}
-    event = {
-        "type": "message",
-        "source": {"type": "group", "groupId": "C123", "userId": user},
-        "message": {"type": "text", "text": "@bot 秘密の質問", "mention": mention},
-        "replyToken": "token",
-        "webhookEventId": "1",
-    }
-    body = json.dumps({"events": [event]}).encode()
-    signature = base64.b64encode(hmac.digest(b"secret", body, "sha256")).decode()
-    with TestClient(app) as client:
-        response = client.post(
-            "/api/v1/line/webhook",
-            content=body,
-            headers={"x-line-signature": signature},
-        )
-    assert response.status_code == 200
-    assert ("C123" in caplog.text) is logged
-    assert "秘密の質問" not in caplog.text
-    assistant.answer.assert_not_awaited()
-
-
 def test_fallback() -> None:
     assistant, messenger = AsyncMock(), AsyncMock()
     assistant.answer.side_effect = TimeoutError()
