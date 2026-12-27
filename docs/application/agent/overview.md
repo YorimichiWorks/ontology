@@ -29,6 +29,10 @@
 グループでは `LINE_ALLOWED_GROUP_IDS` に許可する groupId をカンマ区切りで設定する。
 本番では Secret Manager の `agent-line-allowed-group-ids` に登録する。
 未設定なら個別トークのみ受け付ける。回答は参加者全員に見えるため、共有可能なグループだけを指定する。
+groupId を調べるには、許可した送信者がそのグループで Bot にメンションして質問を送る。
+未許可のグループなら、返信せずに `Unallowed LINE group` と groupId を警告ログに出す
+（本文は出さない）。本番では Cloud Logging で確認し、シークレットに登録して
+`Deploy agent` を再実行する。
 送信者も許可リストに必要。Bot 宛てのメンションを除いた本文が空の場合は返信しない。
 個別トークと各グループの履歴は送信者ごとに独立し、「リセット」はその会話だけに適用する。
 LINE Developers ではグループ参加を有効にし、Webhook URL は agent に統一する。
