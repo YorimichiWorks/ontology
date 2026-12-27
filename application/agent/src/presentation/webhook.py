@@ -3,7 +3,6 @@ import base64
 import hashlib
 import hmac
 import json
-import logging
 from time import time
 
 from cachetools import TTLCache
@@ -12,8 +11,6 @@ from google.api_core.exceptions import GoogleAPIError
 
 from domain.chat.ports.delivery import Job, Queue
 from domain.chat.use_cases.reply import Reply
-
-logger = logging.getLogger(__name__)
 
 
 def group_question(message: dict) -> str:
@@ -114,12 +111,10 @@ def webhook(
                 continue
             if source.get("type") == "group":
                 group = source.get("groupId")
-                text = group_question(message)
-                if not text or not isinstance(group, str):
+                if not groups or not isinstance(group, str) or group not in groups:
                     continue
-                if not groups or group not in groups:
-                    # groupId は LINE の画面で確認できないため、登録用に残す。
-                    logger.warning("Unallowed LINE group: %r", group)
+                text = group_question(message)
+                if not text:
                     continue
                 user = f"group_{group}_{user}"
             elif source.get("type") != "user":
