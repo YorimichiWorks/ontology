@@ -19,6 +19,7 @@ from core.config import get_settings, mcp_connection
 from domain.chat.use_cases.reply import Reply
 from infrastructure.adk_assistant import AdkAssistant
 from infrastructure.line_messenger import LineMessenger
+from infrastructure.prompt_store import PromptStore
 from presentation.webhook import webhook
 
 
@@ -310,7 +311,11 @@ def test_gemini_request(
         async with Runner(
             app_name="knowledge",
             agent=agent.clone(
-                update={"model": RecordingModel(model="fake"), "tools": []}
+                update={
+                    "model": RecordingModel(model="fake"),
+                    "instruction": PromptStore(AsyncMock(return_value="指示の本文")),
+                    "tools": [],
+                }
             ),
             session_service=InMemorySessionService(),
             auto_create_session=True,
@@ -319,6 +324,7 @@ def test_gemini_request(
 
     asyncio.run(run())
     config = requests[0].config
+    assert "指示の本文" in config.system_instruction
     assert config.temperature == temperature
     thinking = config.thinking_config
     assert (thinking.thinking_level if thinking else None) == level

@@ -10,6 +10,7 @@ locals {
   runtime_secrets = [
     "agent-mcp-url",
     "agent-gemini-config",
+    "agent-prompt-id",
   ]
 }
 
@@ -70,7 +71,16 @@ resource "google_secret_manager_secret_version" "gemini_config" {
   }
 }
 
-# Gemini の推論と、会話のセッションの操作。
+resource "google_secret_manager_secret_version" "prompt_id" {
+  secret      = google_secret_manager_secret.agent["agent-prompt-id"].id
+  secret_data = var.prompt_id
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Gemini の推論、プロンプトの取得と、会話のセッションの操作。
 # roles/aiplatform.user にはセッションの権限が含まれない。
 resource "google_project_iam_member" "runtime" {
   for_each = toset(["roles/aiplatform.user", "roles/aiplatform.sessionUser"])

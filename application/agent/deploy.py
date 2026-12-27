@@ -20,6 +20,7 @@ def runtime_config() -> dict:
             "core/config.py",
             "infrastructure/adk_assistant.py",
             "infrastructure/id_token_provider.py",
+            "infrastructure/prompt_store.py",
         ],
         "entrypoint_module": "runtime",
         "entrypoint_object": "app",
@@ -33,6 +34,7 @@ def runtime_config() -> dict:
             "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
             "GEMINI_CONFIG": {"secret": "agent-gemini-config", "version": "latest"},
             "MCP_URL": {"secret": "agent-mcp-url", "version": "latest"},
+            "AGENT_PROMPT_ID": {"secret": "agent-prompt-id", "version": "latest"},
         },
         "class_methods": [
             {

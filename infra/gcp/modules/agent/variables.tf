@@ -33,3 +33,8 @@ variable "gemini_config" {
     thinking_level = optional(string)
   })
 }
+
+variable "prompt_id" {
+  description = "agent の指示を管理する Prompt Management のプロンプト ID"
+  type        = string
+}

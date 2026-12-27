@@ -135,10 +135,12 @@ read -rs VALUE && printf '%s' "$VALUE" |
 `gcp/modules/agent/` で作る。Agent Runtime(`ontology-knowledge`)の本体だけは、
 `Deploy agent` が作成・更新する。
 
-1. 必要なら `terraform.tfvars` の `agent_gemini_config` を指定し、
-   `terraform apply` する。項目名を誤るとエラーにならず無視されるため、
-   `terraform plan` で反映を確認する。`agent-mcp-url` と `agent-gemini-config` は
-   値も登録される。
+1. [指示の管理](../docs/application/agent/overview.md#指示の管理)に沿って
+   プロンプトを作り、その ID を `terraform.tfvars` の `agent_prompt_id` に指定する。
+   必要なら `agent_gemini_config` も指定し、`terraform apply` する。
+   `agent_gemini_config` は項目名を誤るとエラーにならず無視されるため、
+   `terraform plan` で反映を確認する。`agent-mcp-url`、`agent-gemini-config`、
+   `agent-prompt-id` は値も登録される。
 2. 残りのシークレットを登録する(入力は表示されない)。
 
 ```bash

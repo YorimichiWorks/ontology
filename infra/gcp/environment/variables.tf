@@ -211,3 +211,13 @@ variable "agent_gemini_config" {
     error_message = "location は global や us-central1 の形式で指定してください。"
   }
 }
+
+variable "agent_prompt_id" {
+  description = "agent の指示を管理する Prompt Management のプロンプト ID"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.agent_prompt_id))
+    error_message = "agent_prompt_id は数字の ID を指定してください。"
+  }
+}
