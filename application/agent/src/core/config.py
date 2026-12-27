@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     runtime_project: str | None = None
     runtime_location: str | None = None
     google_cloud_agent_engine_id: str | None = None
+    # Prompt Management のプロンプト ID
+    agent_prompt_id: str | None = None
 
     def require(self, name: str) -> str:
         value = getattr(self, name)

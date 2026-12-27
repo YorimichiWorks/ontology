@@ -37,3 +37,6 @@ backup_retention_days = 30
 #   temperature    = 1.0
 #   thinking_level = "low" # Gemini 3 以降のモデルのみ
 # }
+
+# agent の指示を管理する Prompt Management のプロンプト ID(必須。README.md 参照)
+agent_prompt_id = "1234567890123456789"

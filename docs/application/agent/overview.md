@@ -11,6 +11,8 @@
    ローカルでは `http://127.0.0.1:8000/mcp` を使う。
 2. 以下を実行し、`.env` の `GOOGLE_API_KEY` に Gemini API キーを設定する。
    モデルの変更には `GEMINI_CONFIG` を使う（[Gemini の設定](#gemini-の設定)）。
+   回答の指示は Prompt Management から読むため、[指示の管理](#指示の管理)の
+   ローカルの設定も行う。
 
    ```sh
    cd application/agent
@@ -62,6 +64,48 @@ LINE Developers ではグループ参加を有効にし、Webhook URL は agent 
 
 `thinking_level` は Gemini 3 以降のモデルで指定する。2.5 系では省略する。
 対応する値はモデルごとに異なる。上記以外のキーや範囲外の値は起動時にエラーになる。
+
+## 指示の管理
+
+`knowledge` のシステム指示は、Agent Platform の Prompt Management で管理する。
+コードに指示の予備は持たない。モデルや温度などは `GEMINI_CONFIG` で指定し、
+プロンプト側の設定は使わない。
+
+### プロンプトの作成と編集
+
+1. Google Cloud コンソールの Agent Studio で、Agent Runtime と同じリージョンに
+   プロンプトを作り、システム指示を入力して保存する。
+2. プロンプト ID(数字)を `agent_prompt_id` に指定する
+   ([infra の手順](../../../infra/README.md#agent-の設定))。
+
+**保存した内容は、確認の工程なしで本番に反映される。** `roles/aiplatform.user`
+を持つ利用者とサービスアカウントは指示を変更できる。検索結果中の命令を
+実行しないといった安全上の指示も、プロンプトに含めて管理する。
+戻すときは、Agent Studio で以前の版を復元する(SDK では `client.prompts.restore_version`)。
+復元した本文が、そのまま最新版として本番に反映される。
+プロンプトを削除すると全ての版が消え、復元できない。
+`{...}` は置換されず、そのままモデルに渡る。
+
+### 反映と失敗時の動作
+
+- Agent Runtime はインスタンスごとに指示を30秒キャッシュし、期限が切れた後の
+  最初の質問で取得し直す。1回の回答の中では同じ版を使う。
+- 取得の失敗、2秒のタイムアウト、本文が空の場合は、直前に取得した指示を使い、
+  30秒後に再取得する。
+- 一度も取得できていない間は、タイムアウトを30秒にする。初回は認証情報の探索に
+  時間がかかることがある(WSL から Windows 版の `gcloud` を呼ぶと約16秒)。
+- 一度も取得できていない場合は回答せず、エラー案内を返す。次の質問で再取得する。
+- 失敗と指示の変更(本文の SHA-256 の先頭12桁)は、警告ログに出る。
+
+### ローカルの設定
+
+`gcloud auth application-default login` を実行し、`.env` に次を設定する。
+
+```sh
+AGENT_PROMPT_ID=<プロンプト ID>
+RUNTIME_PROJECT=<プロジェクト ID>
+RUNTIME_LOCATION=<プロンプトのリージョン>
+```
 
 ## 認証と運用
 

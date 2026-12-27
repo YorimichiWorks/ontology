@@ -196,6 +196,7 @@ module "agent" {
   deploy_service_account_email = module.deploy.service_account_email
   mcp_url                      = "${local.backend_url}/mcp"
   gemini_config                = var.agent_gemini_config
+  prompt_id                    = var.agent_prompt_id
 
   depends_on = [google_project_service.required]
 }

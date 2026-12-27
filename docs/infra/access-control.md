@@ -30,7 +30,7 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
 | | | `ontology-backend`、`ontology-frontend` サービスアカウント | `iam.serviceAccountUser` |
 | `ontology-agent` | Cloud Run | agent の LINE の4つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクトの Agent Runtime | `ontologyAgentCaller`(取得と呼び出しだけ) |
-| `ontology-agent-runtime` | Agent Runtime | agent の残りの2つのシークレット | `secretmanager.secretAccessor` |
+| `ontology-agent-runtime` | Agent Runtime | agent の残りの3つのシークレット | `secretmanager.secretAccessor` |
 | | | プロジェクト | `aiplatform.user`、`aiplatform.sessionUser` |
 | `ontology-deploy` | `Deploy agent` | プロジェクト | `aiplatform.user` |
 | | | Cloud Run の `ontology-agent` | `run.developer` |
@@ -88,6 +88,7 @@ backend は公開されているため、呼び出しに IAM ロールは付け�
 | `agent-line-allowed-group-ids` | 許可する LINE の groupId | agent |
 | `agent-mcp-url` | backend の MCP の URL(Terraform が登録) | Agent Runtime |
 | `agent-gemini-config` | Gemini の設定(Terraform が登録) | Agent Runtime |
+| `agent-prompt-id` | 指示を管理するプロンプトの ID(Terraform が登録) | Agent Runtime |
 
 - 機密値は Terraform の外で登録し、state に残さない。
 - Cloud Run は `latest` の版を参照する。値を更新したら、新しいリビジョンを
