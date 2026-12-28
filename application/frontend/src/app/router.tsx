@@ -1,6 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { InspectionPage } from '@/features/inspection'
-import { KnowledgePage } from '@/features/knowledge'
+import { KnowledgeCreatePage, KnowledgePage } from '@/features/knowledge'
 import { ScreenCapturePage } from '@/features/screen-capture'
 import { AppShell } from './layout/AppShell'
 import { RequireAuth } from './RequireAuth'
@@ -21,8 +21,7 @@ export const routes = [
         element: <AppShell />,
         children: [
           { path: '/', element: <HomePage /> },
-          { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
-          { path: '/knowledge/import/:type', element: <KnowledgePage importing /> },
+          { path: '/knowledge/new/:type', element: <KnowledgeCreatePage /> },
           { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
           { path: '/inspection', element: <InspectionPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },

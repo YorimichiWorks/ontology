@@ -36,7 +36,7 @@ const GROUPS = [
 ] as const
 
 /** JSON ファイルから、資料とノートをまとめて作成する。内容を確認してから登録する。 */
-export function ImportPane({ type }: { type: 'notes' | 'sources' }) {
+export function ImportPane() {
   const { search } = useLocation()
   const navigate = useNavigate()
   const inputId = useId()
@@ -69,7 +69,6 @@ export function ImportPane({ type }: { type: 'notes' | 'sources' }) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-semibold">JSON から一括作成</h2>
       {save.data === undefined ? (
         <>
           <p className="text-sm text-muted-foreground">
@@ -115,7 +114,7 @@ export function ImportPane({ type }: { type: 'notes' | 'sources' }) {
               type="button"
               variant="outline"
               disabled={save.isPending}
-              onClick={() => navigate(listPath(type, search))}
+              onClick={() => navigate(listPath('notes', search))}
             >
               キャンセル
             </Button>

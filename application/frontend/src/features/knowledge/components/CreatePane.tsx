@@ -9,17 +9,9 @@ export function CreatePane({ type }: { type: 'notes' | 'sources' }) {
   const navigate = useNavigate()
   const cancel = () => navigate(listPath(type, search))
 
-  return (
-    <div className="space-y-4">
-      <h2 className="text-xl font-semibold">{type === 'notes' ? 'ノート' : '資料'}の新規作成</h2>
-      {type === 'notes' ? (
-        <NoteForm onSaved={(id) => navigate(detailPath('note', id, search))} onCancel={cancel} />
-      ) : (
-        <SourceForm
-          onSaved={(id) => navigate(detailPath('source', id, search))}
-          onCancel={cancel}
-        />
-      )}
-    </div>
+  return type === 'notes' ? (
+    <NoteForm onSaved={(id) => navigate(detailPath('note', id, search))} onCancel={cancel} />
+  ) : (
+    <SourceForm onSaved={(id) => navigate(detailPath('source', id, search))} onCancel={cancel} />
   )
 }

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { ApiClientContext, ApiError } from '@/api'
 import type { HttpClient } from '@/api'
-import { KnowledgePage } from '@/features/knowledge'
+import { KnowledgeCreatePage, KnowledgePage } from '@/features/knowledge'
 import type { NoteDetail, SourceDetail } from '@/features/knowledge/types'
 
 const NOTE: NoteDetail = {
@@ -66,8 +66,7 @@ function fakeClient(routes: Record<string, Handler | unknown>) {
 function renderAt(client: ReturnType<typeof fakeClient>, path: string) {
   const router = createMemoryRouter(
     [
-      { path: '/knowledge/new/:type', element: <KnowledgePage creating /> },
-      { path: '/knowledge/import/:type', element: <KnowledgePage importing /> },
+      { path: '/knowledge/new/:type', element: <KnowledgeCreatePage /> },
       { path: '/knowledge/:type?/:id?', element: <KnowledgePage /> },
     ],
     { initialEntries: [path] },
@@ -451,9 +450,8 @@ describe('ナレッジの画面: 新規作成', () => {
       'POST /api/v1/notes': { id: 'note-9' },
       'GET /api/v1/notes/note-9': { ...NOTE, id: 'note-9', title: '新しいノート' },
     })
-    const router = renderAt(client, '/knowledge/notes')
+    const router = renderAt(client, '/knowledge/new/notes')
 
-    await userEvent.click(await screen.findByRole('link', { name: '新規作成' }))
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
     await userEvent.type(screen.getByRole('textbox', { name: /タイトル/ }), '新しいノート')
     await userEvent.type(screen.getByRole('textbox', { name: /^種類\s*\*/ }), '主張')
@@ -497,6 +495,20 @@ describe('ナレッジの画面: 新規作成', () => {
 
     expect(router.state.location.pathname).toBe('/knowledge/notes')
     expect(client.post).not.toHaveBeenCalled()
+  })
+
+  it('一覧を出さない作成ページで、タブを切り替え、検索条件を保って一覧へ戻る', async () => {
+    const router = renderAt(fakeClient(baseRoutes), '/knowledge/new/notes?kind=book')
+
+    expect(screen.queryByRole('region', { name: '検索と一覧' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: '資料' }))
+
+    expect(router.state.location.pathname).toBe('/knowledge/new/sources')
+    expect(screen.getByRole('form', { name: '資料の新規作成' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '一覧に戻る' })).toHaveAttribute(
+      'href',
+      '/knowledge/sources?kind=book',
+    )
   })
 
   it('タグは新規作成できない', async () => {
@@ -579,9 +591,9 @@ describe('ナレッジの画面: JSON から一括作成', () => {
         notes: [{ id: 'note-9', title: '新しいノート', key: null }],
       },
     })
-    renderAt(client, '/knowledge/notes')
+    renderAt(client, '/knowledge/new/notes')
 
-    await userEvent.click(await screen.findByRole('link', { name: 'JSON から一括作成' }))
+    await userEvent.click(screen.getByRole('link', { name: 'JSON から一括作成' }))
     expect(screen.getByRole('button', { name: '登録する' })).toBeDisabled()
     await upload(JSON.stringify(BATCH))
 
@@ -604,7 +616,7 @@ describe('ナレッジの画面: JSON から一括作成', () => {
       ...baseRoutes,
       'POST /api/v1/imports': new ApiError(409, 'notes[0]: Same title already exists: note-1'),
     })
-    renderAt(client, '/knowledge/import/notes')
+    renderAt(client, '/knowledge/new/json')
 
     await upload(JSON.stringify(BATCH))
     await userEvent.click(await screen.findByRole('button', { name: '登録する' }))
@@ -626,7 +638,7 @@ describe('ナレッジの画面: JSON から一括作成', () => {
     ['1 MiB 超', JSON.stringify({ notes: [{ title: 'a'.repeat(1024 * 1024) }] }), '1 MiB'],
   ])('%s は送らない', async (_, content, message) => {
     const client = fakeClient(baseRoutes)
-    renderAt(client, '/knowledge/import/notes')
+    renderAt(client, '/knowledge/new/json')
 
     await upload(content)
 
