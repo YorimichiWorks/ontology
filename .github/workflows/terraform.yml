@@ -1,0 +1,221 @@
+name: Terraform
+
+on:
+  workflow_dispatch:  # 手動実行のみ
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-ontology
+  cancel-in-progress: false
+
+# このリポジトリのログは公開される。接続先や設定値はすべて Secrets から渡し、
+# terraform と gcloud の出力は表示せず、非公開の plan バケットに保存する。
+jobs:
+  plan:
+    name: Plan
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      plan_path: ${{ steps.plan.outputs.plan_path }}
+      plan_sha256: ${{ steps.plan.outputs.plan_sha256 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity 連携に使う
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/gcp/environment
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      STATE_BUCKET: ${{ secrets.GCP_TERRAFORM_STATE_BUCKET }}
+      PLAN_BUCKET: ${{ secrets.GCP_TERRAFORM_PLAN_BUCKET }}
+    steps:
+      - name: Check required secrets
+        working-directory: .
+        run: |
+          for name in PROJECT_ID STATE_BUCKET PLAN_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::GitHub の Secrets が未設定です: ${name}"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          # 指定しないと、サービスアカウントから取り出した値がマスクされずに出る。
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_TERRAFORM_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Save Terraform plan for review
+        id: plan
+        env:
+          TERRAFORM_TFVARS_JSON: ${{ secrets.TERRAFORM_TFVARS_JSON }}
+        run: |
+          umask 077
+          work_dir="$(mktemp -d "${RUNNER_TEMP}/terraform.XXXXXX")"
+          trap 'rm -rf "$work_dir"' EXIT
+          vars_file="$work_dir/terraform.tfvars.json"
+          plan_file="$work_dir/terraform.tfplan"
+          plan_path="ontology/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          plan_uri="gs://$PLAN_BUCKET/$plan_path"
+
+          upload() {
+            gcloud storage cp --if-generation-match=0 "$1" \
+              "$plan_uri/$(basename "$1")" >/dev/null 2>&1
+          }
+          # 失敗の詳細は値を含み得るため、非公開バケットに保存する。
+          fail() {
+            if upload "$work_dir/$2"; then
+              echo "::error::$1 詳細は plan バケットの ${plan_path}/$2 を確認してください。"
+            else
+              echo "::error::$1 詳細を保存できませんでした。手元で再現してください。"
+            fi
+            exit 1
+          }
+
+          if [[ -z "$TERRAFORM_TFVARS_JSON" ]] ||
+             ! jq -e 'type == "object"' >/dev/null 2>&1 <<< "$TERRAFORM_TFVARS_JSON"; then
+            echo "::error::TERRAFORM_TFVARS_JSON には JSON オブジェクトを登録してください。"
+            exit 1
+          fi
+          printf '%s\n' "$TERRAFORM_TFVARS_JSON" > "$vars_file"
+          unset TERRAFORM_TFVARS_JSON
+
+          terraform init -no-color -lockfile=readonly \
+            -backend-config="bucket=${STATE_BUCKET}" \
+            > "$work_dir/init.log" 2>&1 || fail "terraform init が失敗しました。" init.log
+          terraform plan -no-color -lock-timeout=5m -var-file="$vars_file" \
+            -out="$plan_file" \
+            > "$work_dir/plan.log" 2>&1 || fail "terraform plan が失敗しました。" plan.log
+          terraform show -no-color "$plan_file" \
+            > "$work_dir/plan.txt" 2> "$work_dir/show.log" ||
+            fail "plan を表示用に変換できませんでした。" show.log
+
+          # 公開する要約は、リソースのアドレスと操作だけにする。値は含めない。
+          terraform show -json "$plan_file" 2> "$work_dir/show.log" |
+            jq -r '.resource_changes // [] | .[]
+              | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+              | "| \(.change.actions | join(" → ")) | `\(.address)` |"' \
+            > "$work_dir/changes.md" 2>> "$work_dir/show.log" ||
+            fail "plan の要約を作成できませんでした。" show.log
+
+          upload "$plan_file" && upload "$work_dir/plan.txt" || {
+            echo "::error::plan を保存できませんでした。"
+            exit 1
+          }
+          plan_sha256="$(sha256sum "$plan_file" | cut -d ' ' -f 1)"
+          printf 'plan_path=%s\nplan_sha256=%s\n' "$plan_path" "$plan_sha256" >> "$GITHUB_OUTPUT"
+
+          {
+            echo '### Terraform plan の確認'
+            echo
+            if [ -s "$work_dir/changes.md" ]; then
+              echo '| 操作 | リソース |'
+              echo '| --- | --- |'
+              cat "$work_dir/changes.md"
+            else
+              echo 'リソースの変更はありません。'
+            fi
+            echo
+            echo '値を含む詳しい差分は、次のコマンドで確認します。'
+            echo
+            printf '    gcloud storage cat gs://<PLAN_BUCKET>/%s/plan.txt\n' "$plan_path"
+            echo
+            echo '確認後、**Review deployments** で apply を承認または却下してください。'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply reviewed plan
+    needs: plan
+    environment: terraform-apply  # 承認が必要
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read  # 承認記録の確認に使う
+      contents: read
+      id-token: write  # Workload Identity 連携に使う
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/gcp/environment
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      STATE_BUCKET: ${{ secrets.GCP_TERRAFORM_STATE_BUCKET }}
+      PLAN_BUCKET: ${{ secrets.GCP_TERRAFORM_PLAN_BUCKET }}
+    steps:
+      # Environment に承認者がいないと待たずに進むため、承認記録を確かめる。
+      - name: Verify deployment approval
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state == "approved" and any(.environments[]; .name == "terraform-apply"))' >/dev/null; then
+            echo "::error::terraform-apply の承認記録がありません。Required reviewers を設定して、実行し直してください。"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_TERRAFORM_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Apply saved Terraform plan
+        env:
+          PLAN_PATH: ${{ needs.plan.outputs.plan_path }}
+          PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+        run: |
+          umask 077
+          work_dir="$(mktemp -d "${RUNNER_TEMP}/terraform.XXXXXX")"
+          trap 'rm -rf "$work_dir"' EXIT
+          plan_file="$work_dir/terraform.tfplan"
+          # apply のログは、再実行のたびに別の名前にする。
+          log_path="${PLAN_PATH}/apply-${GITHUB_RUN_ATTEMPT}"
+
+          fail() {
+            if gcloud storage cp --if-generation-match=0 "$work_dir/$2" \
+              "gs://$PLAN_BUCKET/$log_path/$2" >/dev/null 2>&1; then
+              echo "::error::$1 詳細は plan バケットの ${log_path}/$2 を確認してください。"
+            else
+              echo "::error::$1 詳細を保存できませんでした。"
+            fi
+            exit 1
+          }
+
+          if ! gcloud storage cp "gs://$PLAN_BUCKET/$PLAN_PATH/terraform.tfplan" \
+            "$plan_file" >/dev/null 2>&1; then
+            echo "::error::保存した plan を取得できません。新しい実行で確認し直してください。"
+            exit 1
+          fi
+          if ! printf '%s  %s\n' "$PLAN_SHA256" "$plan_file" | sha256sum --check --status; then
+            echo "::error::保存した plan のハッシュが一致しません。"
+            exit 1
+          fi
+          terraform init -no-color -lockfile=readonly \
+            -backend-config="bucket=${STATE_BUCKET}" \
+            > "$work_dir/init.log" 2>&1 || fail "terraform init が失敗しました。" init.log
+          terraform apply -no-color -lock-timeout=5m "$plan_file" \
+            > "$work_dir/apply.log" 2>&1 ||
+            fail "terraform apply が失敗しました。新しい plan を確認してから再実行してください。" apply.log
+          echo "Terraform の適用が完了しました。" >> "$GITHUB_STEP_SUMMARY"
