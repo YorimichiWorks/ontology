@@ -194,8 +194,8 @@ agent をデプロイして URL を切り替えてから旧 Webhook と backend 
 | 種類 | 名前 | 値 |
 | --- | --- | --- |
 | Secret | `NEO4J_URI` | AuraDB の接続 URI |
-| Variable | `NEO4J_USERNAME` | `terraform.tfvars` の `neo4j_username` |
-| Variable | `NEO4J_DATABASE` | `terraform.tfvars` の `neo4j_database` |
+| Secret | `NEO4J_USERNAME` | `terraform.tfvars` の `neo4j_username` |
+| Secret | `NEO4J_DATABASE` | `terraform.tfvars` の `neo4j_database` |
 | Secret | `BACKUP_BUCKET` | `terraform output -raw backup_bucket` |
 | Secret | `GCP_BACKUP_SERVICE_ACCOUNT` | `terraform output -raw backup_service_account` |
 | Secret | `GCP_RESTORE_SERVICE_ACCOUNT` | `terraform output -raw restore_service_account` |
