@@ -169,6 +169,18 @@ def test_searches_summary_and_note_body(driver):
     assert names("豆腐") == ["ノートB"]
 
 
+def test_searches_by_exact_id(driver):
+    driver.execute_query(
+        "CREATE (:Note {id: 'note-abc', name: 'ノートA'}), "
+        "(:Source {id: 'book-abc', name: '資料B'}), "
+        "(:Note {id: 'note-xyz', name: 'note のメモ'})"
+    )
+
+    assert _search_names(driver, "note-abc") == ["ノートA"]
+    assert _search_names(driver, "book-abc") == ["資料B"]
+    assert "ノートA" not in _search_names(driver, "note-ab")
+
+
 def _search_names(driver, keyword: str, limit: int = 20) -> list[str]:
     search = Neo4jNodeSearch(Neo4jSearchRepository(Neo4jExecutor(driver, "neo4j")))
     return [node.properties["name"] for node in search.search(keyword, limit)]

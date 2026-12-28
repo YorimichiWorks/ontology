@@ -34,7 +34,7 @@ def _field_query(field: str, terms: str, boost: int = 1) -> str:
 
 
 class Neo4jNodeSearch:
-    """Neo4j の全文インデックスで起点ノードを探す。"""
+    """ID の完全一致か、Neo4j の全文インデックスで起点ノードを探す。"""
 
     def __init__(self, repository: Neo4jSearchRepository) -> None:
         self._repository = repository
@@ -42,6 +42,10 @@ class Neo4jNodeSearch:
         self._prepared = False
 
     def search(self, name: str, limit: int) -> list[Node]:
+        # ID は記号で区切ると無関係なノードも一致するため、全文検索より先に照合する。
+        identified = self._repository.find_by_id(name)
+        if identified:
+            return identified[:limit]
         words = _words(name)
         if not words:
             return []

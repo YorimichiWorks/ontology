@@ -36,6 +36,15 @@ ORDER BY score DESC, node.name, key
 LIMIT $limit
 """
 
+# 一意制約の索引で引けるよう、ラベルごとに分ける。
+_FIND_BY_ID = """
+MATCH (node:Note {id: $id})
+RETURN elementId(node) AS key, labels(node) AS labels, properties(node) AS properties
+UNION
+MATCH (node:Source {id: $id})
+RETURN elementId(node) AS key, labels(node) AS labels, properties(node) AS properties
+"""
+
 _FIND_NEIGHBORS = """
 MATCH (s)--(n)
 WHERE elementId(s) IN $keys AND NOT elementId(n) IN $excluded_keys
@@ -74,6 +83,10 @@ class Neo4jSearchRepository:
             limit=limit,
         )
         return [_to_node(record) for record in records]
+
+    def find_by_id(self, node_id: str) -> list[Node]:
+        """ID が完全に一致するノートと資料を返す。"""
+        return [_to_node(record) for record in self._executor.read(_FIND_BY_ID, id=node_id)]
 
     def find_neighbors(
         self, keys: Collection[str], excluded_keys: Collection[str], limit: int

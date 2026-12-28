@@ -61,7 +61,7 @@ export function KnowledgeToolbar({ type }: { type: KnowledgeType }) {
             aria-label="検索語"
             value={draft.q}
             maxLength={200}
-            placeholder="キーワードで検索"
+            placeholder="キーワードまたは ID で検索"
             onChange={(event) => setDraft({ ...draft, q: event.target.value })}
           />
           <Button type="submit">
