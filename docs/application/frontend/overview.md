@@ -137,6 +137,10 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
   展開時はツールチップを `open={false}` で開かないようにする(見た目だけ隠すと、ツールチップが
   `Esc` を先に処理し、ドロワーが閉じなくなる)。
 - 現在のページは、Motion の `layoutId` で動くハイライトで示す。
+- 「ナレッジ」の下には、サブ項目の「一覧・検索」(`/knowledge`)と「新規作成」
+  (`/knowledge/new/notes`)を小さく並べる。作成ページでは「新規作成」、それ以外のナレッジの画面では
+  「一覧・検索」を選択中にし、親の項目はアイコンの色だけで示す。サイドバーを折りたたむと、
+  `icon` を持つサブ項目(「新規作成」)だけをアイコンで出し、ほかの画面では親の項目を選択中にする。
 - サイドバーの `NavLink` はツールチップのトリガー(`asChild`)を兼ねる。Radix の `Slot` は
   `className` を文字列として結合するため、`NavLink` の `className` に関数を渡さない。選択中の
   見た目は `aria-[current=page]:` で切り替える。
@@ -165,7 +169,8 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
 1. ページのコンポーネントを作る(機能のページは `features/<機能>/pages/`)。
 2. `app/router.tsx` の `AppShell` の子にルートを追加する。
 3. `app/layout/nav-items.ts` に、パス、ラベル、説明、アイコン(lucide-react)を追加する。
-   ホームのショートカットカードにも自動で並ぶ。
+   ホームのショートカットカードにも自動で並ぶ。下にサブ項目を出すときは `children` に指定する
+   (ホームには並ばない)。
 
 ## 機能の追加手順
 

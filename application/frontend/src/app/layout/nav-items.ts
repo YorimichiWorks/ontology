@@ -1,4 +1,4 @@
-import { BookOpen, Camera, ClipboardCheck, FileText, House, Settings } from 'lucide-react'
+import { BookOpen, Camera, ClipboardCheck, FileText, House, Plus, Settings } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem {
@@ -7,6 +7,17 @@ export interface NavItem {
   /** ホームのカードに出す一言の説明。 */
   description: string
   icon: LucideIcon
+  /** 下に並べるサブ項目。 */
+  children?: NavSubItem[]
+}
+
+export interface NavSubItem {
+  path: string
+  label: string
+  /** 選択中とみなすパスの先頭。省略すると path。 */
+  match?: string
+  /** 指定した項目は、サイドバーを折りたたんだときもアイコンで出す。 */
+  icon?: LucideIcon
 }
 
 /** サイドバーに並べるページ。ページ自体は router.tsx にも登録する。 */
@@ -17,6 +28,15 @@ export const navItems: NavItem[] = [
     label: 'ナレッジ',
     description: 'ノート、資料、タグを検索して更新する',
     icon: BookOpen,
+    children: [
+      { path: '/knowledge', label: '一覧・検索' },
+      {
+        path: '/knowledge/new/notes',
+        label: '新規作成',
+        match: '/knowledge/new',
+        icon: Plus,
+      },
+    ],
   },
   {
     path: '/inspection',
