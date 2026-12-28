@@ -25,13 +25,11 @@ export function listPath(type: KnowledgeType, search = ''): string {
   return `/knowledge/${type}${search}`
 }
 
-export function createPath(type: 'notes' | 'sources', search = ''): string {
-  return `/knowledge/new/${type}${search}`
-}
+/** 作成ページのタブ。json は一括作成。 */
+export type CreateType = 'notes' | 'sources' | 'json'
 
-/** 一括作成の画面。type は、左に出す一覧の種別。 */
-export function importPath(type: 'notes' | 'sources', search = ''): string {
-  return `/knowledge/import/${type}${search}`
+export function createPath(type: CreateType, search = ''): string {
+  return `/knowledge/new/${type}${search}`
 }
 
 /** http(s) 以外(javascript: など)は、リンクにしない。 */
