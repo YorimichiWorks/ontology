@@ -569,6 +569,107 @@ describe('ナレッジの画面: ノートと資料の削除', () => {
   })
 })
 
+describe('ナレッジの画面: まとめて削除', () => {
+  const sourceRoutes = {
+    ...baseRoutes,
+    'GET /api/v1/sources?limit=20&offset=0': {
+      sources: [summary('source-1', '睡眠の本', 'book'), summary('source-2', '別の本', 'book')],
+    },
+  }
+  const check = async (title: string) =>
+    userEvent.click(await screen.findByRole('checkbox', { name: `「${title}」を選択` }))
+  const confirmDelete = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'まとめて削除' }))
+    await userEvent.click(screen.getByRole('button', { name: '削除する' }))
+  }
+
+  it('選択した項目を削除し、開いていた詳細は閉じて取り直さない', async () => {
+    const client = fakeClient({
+      ...baseRoutes,
+      'DELETE /api/v1/notes/note-1': { id: 'note-1', status: 'deleted' },
+      // すでに削除されていた項目は、削除できたものとする。
+      'DELETE /api/v1/notes/note-2': new ApiError(404, 'ノートがありません。'),
+    })
+    const router = renderAt(client, '/knowledge/notes/note-1')
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: '表示中をすべて選択' }))
+    expect(screen.getByText('2件選択中')).toBeInTheDocument()
+    expect(client.delete).not.toHaveBeenCalled()
+    await confirmDelete()
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/knowledge/notes'))
+    expect(client.delete).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const detailFetches = client.get.mock.calls.filter(([p]) => p === '/api/v1/notes/note-1')
+    expect(detailFetches).toHaveLength(1)
+  })
+
+  it('キャンセルすると削除せず、選択は残る', async () => {
+    const client = fakeClient(baseRoutes)
+    renderAt(client, '/knowledge/notes')
+
+    await check('運動の効果')
+    await userEvent.click(screen.getByRole('button', { name: 'まとめて削除' }))
+    expect(screen.getByRole('checkbox', { name: '「運動の効果」を選択' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+
+    expect(client.delete).not.toHaveBeenCalled()
+    expect(screen.getByRole('checkbox', { name: '「運動の効果」を選択' })).toBeChecked()
+  })
+
+  it('使用中の項目は残し、確認のあと force で削除する', async () => {
+    const client = fakeClient({
+      ...sourceRoutes,
+      'DELETE /api/v1/sources/source-1': new ApiError(409, '参照されています。'),
+      'DELETE /api/v1/sources/source-1?force=true': { id: 'source-1', status: 'deleted' },
+      'DELETE /api/v1/sources/source-2': { id: 'source-2', status: 'deleted' },
+    })
+    renderAt(client, '/knowledge/sources')
+
+    await check('睡眠の本')
+    await check('別の本')
+    await confirmDelete()
+
+    const group = await screen.findByRole('group', { name: '使用中の項目の削除の確認' })
+    expect(group).toHaveTextContent('1件はノートから参照されているため')
+    expect(group).toHaveTextContent('睡眠の本')
+    expect(group).not.toHaveTextContent('別の本')
+    expect(client.delete).not.toHaveBeenCalledWith('/api/v1/sources/source-1?force=true')
+
+    await userEvent.click(within(group).getByRole('button', { name: '参照を外して削除' }))
+
+    await waitFor(() => expect(group).not.toBeInTheDocument())
+    expect(client.delete).toHaveBeenLastCalledWith('/api/v1/sources/source-1?force=true')
+  })
+
+  it('一部が失敗したら理由を表示し、失敗した項目の選択を残す', async () => {
+    const client = fakeClient({
+      ...sourceRoutes,
+      'DELETE /api/v1/sources/source-1': new ApiError(503, '接続できません。'),
+      'DELETE /api/v1/sources/source-2': { id: 'source-2', status: 'deleted' },
+    })
+    renderAt(client, '/knowledge/sources')
+
+    await check('睡眠の本')
+    await check('別の本')
+    await confirmDelete()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('睡眠の本: 接続できません。')
+    expect(screen.getByRole('checkbox', { name: '「睡眠の本」を選択' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '「別の本」を選択' })).not.toBeChecked()
+  })
+
+  it('種別を切り替えると、選択を解除する', async () => {
+    renderAt(fakeClient(sourceRoutes), '/knowledge/notes')
+
+    await check('運動の効果')
+    await userEvent.click(screen.getByRole('link', { name: '資料' }))
+    await userEvent.click(screen.getByRole('link', { name: 'ノート' }))
+
+    expect(await screen.findByRole('checkbox', { name: '「運動の効果」を選択' })).not.toBeChecked()
+  })
+})
+
 describe('ナレッジの画面: JSON から一括作成', () => {
   const BATCH = {
     sources: [{ key: 's1', title: '新しい本', kind: 'book' }],

@@ -1,8 +1,17 @@
 import { ArrowLeft } from 'lucide-react'
-import { useLayoutEffect } from 'react'
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import { PageHeader } from '@/shared/ui'
 import { cn } from '@/shared/lib/utils'
+import { BulkDeleteBar, useBulkDeleteFlow } from '../components/BulkDeleteBar'
 import { EntryList } from '../components/EntryList'
 import { KnowledgeToolbar } from '../components/KnowledgeToolbar'
 import { NotePane } from '../components/NotePane'
@@ -10,7 +19,7 @@ import { SourcePane } from '../components/SourcePane'
 import { TagPane } from '../components/TagPane'
 import { useEntries } from '../hooks/use-entries'
 import { isKnowledgeType, listPath } from '../lib/paths'
-import type { KnowledgeType } from '../types'
+import type { Entry, KnowledgeType } from '../types'
 
 export function KnowledgePage() {
   const { type, id } = useParams()
@@ -25,14 +34,7 @@ export function KnowledgePage() {
  * 狭い画面では、詳細を開いている間は詳細だけを出し、ページ全体をスクロールする。
  */
 function KnowledgeView({ type, id }: { type: KnowledgeType; id: string | undefined }) {
-  const [params] = useSearchParams()
   const { search } = useLocation()
-  const list = useEntries({
-    type,
-    q: params.get('q') ?? '',
-    tag: params.get('tag') ?? '',
-    kind: params.get('kind') ?? '',
-  })
   const selected = id !== undefined
 
   // 項目を切り替えてもページは作り直さないため、狭い画面で下の方から選んでも先頭を出す。
@@ -53,19 +55,8 @@ function KnowledgeView({ type, id }: { type: KnowledgeType; id: string | undefin
           className={cn('space-y-4 lg:flex lg:min-h-0 lg:flex-col', selected && 'hidden')}
         >
           <KnowledgeToolbar key={search} type={type} />
-          {/* 負の余白と内側の余白で、フォーカスの枠が切れないようにする。 */}
-          <div className="lg:-m-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-1">
-            <EntryList
-              entries={list.entries}
-              selectedId={id}
-              loading={list.loading}
-              errorMessage={list.errorMessage}
-              truncated={list.truncated}
-              hasMore={list.hasMore}
-              loadingMore={list.loadingMore}
-              onLoadMore={list.loadMore}
-            />
-          </div>
+          {/* 種別や検索条件が変わったら、選択を解除する。 */}
+          <SelectableEntries key={`${type}${search}`} type={type} selectedId={id} />
         </section>
 
         {/* 項目ごとに作り直して、前の項目のスクロール位置を残さない。 */}
@@ -100,5 +91,85 @@ function KnowledgeView({ type, id }: { type: KnowledgeType; id: string | undefin
         </section>
       </div>
     </div>
+  )
+}
+
+/** 一覧と、まとめて削除する項目の選択。 */
+function SelectableEntries({
+  type,
+  selectedId,
+}: {
+  type: KnowledgeType
+  selectedId: string | undefined
+}) {
+  const [params] = useSearchParams()
+  const { search } = useLocation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const list = useEntries({
+    type,
+    q: params.get('q') ?? '',
+    tag: params.get('tag') ?? '',
+    kind: params.get('kind') ?? '',
+  })
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const selected = list.entries.filter((entry) => checked.has(entry.id))
+
+  // 削除の実行中に別の項目を開くことがあるため、終了時点で開いている項目を参照する。
+  const openId = useRef(selectedId)
+  useEffect(() => {
+    openId.current = selectedId
+  }, [selectedId])
+
+  async function onDeleted(deleted: Entry[]) {
+    const ids = new Set(deleted.map((entry) => entry.id))
+    setChecked((current) => new Set([...current].filter((id) => !ids.has(id))))
+    if (openId.current !== undefined && ids.has(openId.current)) {
+      await navigate(listPath(type, search), { flushSync: true })
+    }
+    for (const entry of deleted) {
+      if (entry.type !== 'tag') {
+        queryClient.removeQueries({ queryKey: ['knowledge', entry.type, entry.id] })
+      }
+    }
+  }
+
+  const flow = useBulkDeleteFlow((deleted) => void onDeleted(deleted))
+
+  function toggle(id: string) {
+    setChecked((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  return (
+    <>
+      <BulkDeleteBar
+        entries={list.entries}
+        selected={selected}
+        onSelectAll={(all) => setChecked(new Set(all ? list.entries.map((entry) => entry.id) : []))}
+        flow={flow}
+      />
+      {/* 負の余白と内側の余白で、フォーカスの枠が切れないようにする。 */}
+      <div className="lg:-m-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-1">
+        <EntryList
+          entries={list.entries}
+          selectedId={selectedId}
+          loading={list.loading}
+          errorMessage={list.errorMessage}
+          truncated={list.truncated}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+          checkedIds={checked}
+          onToggle={toggle}
+          locked={flow.locked}
+        />
+      </div>
+    </>
   )
 }

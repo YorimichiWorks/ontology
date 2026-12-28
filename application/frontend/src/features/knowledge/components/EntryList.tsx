@@ -15,6 +15,9 @@ export function EntryList({
   hasMore,
   loadingMore,
   onLoadMore,
+  checkedIds,
+  onToggle,
+  locked,
 }: {
   entries: Entry[]
   selectedId: string | undefined
@@ -24,6 +27,10 @@ export function EntryList({
   hasMore: boolean
   loadingMore: boolean
   onLoadMore: () => void
+  /** まとめて削除の対象に選んだ項目の ID。 */
+  checkedIds: ReadonlySet<string>
+  onToggle: (id: string) => void
+  locked: boolean
 }) {
   const { search } = useLocation()
 
@@ -42,12 +49,22 @@ export function EntryList({
     <div className="space-y-3">
       <ul className="divide-y rounded-xl border bg-card" aria-label="一覧">
         {entries.map((entry) => (
-          <li key={`${entry.type}:${entry.id}`}>
+          <li key={`${entry.type}:${entry.id}`} className="flex">
+            <label className="flex items-center pl-4">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                aria-label={`「${entry.title}」を選択`}
+                checked={checkedIds.has(entry.id)}
+                disabled={locked}
+                onChange={() => onToggle(entry.id)}
+              />
+            </label>
             <Link
               to={detailPath(entry.type, entry.id, search)}
               aria-current={entry.id === selectedId ? 'true' : undefined}
               className={cn(
-                'block px-4 py-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent',
+                'block min-w-0 flex-1 px-3 py-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent',
                 entry.id === selectedId && 'bg-accent',
               )}
             >
