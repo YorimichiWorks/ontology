@@ -303,6 +303,110 @@ gh workflow run deploy-frontend.yml --ref main -f branch=main
 backend の `FRONTEND_ORIGIN` には frontend の URL を、`ID_TOKEN_AUDIENCE` には
 `google_client_id` を Terraform が設定する。frontend に埋め込むクライアント ID も同じ値にする。
 
+## GitHub Actions で Terraform を実行する
+
+`Terraform` ワークフローは `main` から手動で実行する。`Plan` ジョブが差分を作り、
+`Apply reviewed plan` ジョブは承認を待ってから、保存した同じ plan を適用する。
+仕組みは [CI、デプロイ、バックアップ](../docs/infra/delivery-and-backup.md#terraform)
+を参照する。
+
+### 初回の認証設定
+
+「初回セットアップ」と各シークレットの登録を手元で済ませた後、GCP の管理者が
+一度だけ実行する。このサービスアカウントとプールは Terraform の管理外にする。
+
+```bash
+PROJECT_ID=<PROJECT_ID>
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+PLAN_BUCKET="${PROJECT_ID}-tfplans"
+POOL=ontology-terraform
+SA="ontology-terraform@${PROJECT_ID}.iam.gserviceaccount.com"
+
+gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
+  --project="$PROJECT_ID"
+gcloud iam service-accounts create ontology-terraform --project="$PROJECT_ID"
+gcloud iam workload-identity-pools create "$POOL" \
+  --project="$PROJECT_ID" --location=global
+gcloud iam workload-identity-pools providers create-oidc github \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool="$POOL" \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+  --attribute-condition="assertion.repository_id == '1443089082' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == 'YorimichiWorks/ontology/.github/workflows/terraform.yml@refs/heads/main' && assertion.event_name == 'workflow_dispatch'"
+
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+  --project="$PROJECT_ID" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL}/attribute.repository_id/1443089082"
+
+for role in \
+  serviceusage.serviceUsageAdmin artifactregistry.admin run.admin \
+  datastore.owner secretmanager.admin storage.admin cloudtasks.admin \
+  documentai.admin dns.reader iam.serviceAccountAdmin iam.serviceAccountUser \
+  iam.workloadIdentityPoolAdmin iam.roleAdmin resourcemanager.projectIamAdmin; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:${SA}" --role="roles/${role}" --condition=None >/dev/null
+done
+
+# plan 専用の非公開バケット。保存したファイルは7日で削除する。
+lifecycle_file=$(mktemp)
+printf '%s\n' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":7}}]}' > "$lifecycle_file"
+gcloud storage buckets create "gs://${PLAN_BUCKET}" \
+  --project="$PROJECT_ID" --location=asia-northeast1 \
+  --uniform-bucket-level-access --public-access-prevention \
+  --lifecycle-file="$lifecycle_file"
+rm -f "$lifecycle_file"
+```
+
+このアカウントはプロジェクトの IAM とすべてのバケットを操作できる。
+上記の OIDC の条件を緩めない。`dns.reader` は、state に残る旧構成の
+DNS ゾーンを管理対象から外すために使う。
+
+### GitHub の設定
+
+Settings → Environments で `terraform-apply` を作る。
+
+- **Required reviewers** に承認者を登録する。承認者が実行者本人だけの場合は、
+  **Prevent self-review** を無効にする。
+- **Allow administrators to bypass configured protection rules** を無効にする。
+- Deployment branches を `main` だけにする。
+
+承認者の Google Cloud アカウントには、plan バケットの `roles/storage.objectViewer`
+が必要である。
+
+Settings → Secrets and variables → Actions の Secrets に次の値を登録する。
+ログは公開されるため、Variables には登録しない。
+
+| Secret | 値 |
+| --- | --- |
+| `GCP_PROJECT_ID` | プロジェクト ID(デプロイと共通) |
+| `GCP_TERRAFORM_WORKLOAD_IDENTITY_PROVIDER` | `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/ontology-terraform/providers/github` |
+| `GCP_TERRAFORM_SERVICE_ACCOUNT` | `ontology-terraform@<PROJECT_ID>.iam.gserviceaccount.com` |
+| `GCP_TERRAFORM_STATE_BUCKET` | state バケット名(`gs://` を除く) |
+| `GCP_TERRAFORM_PLAN_BUCKET` | plan 専用バケット名(`gs://` を除く) |
+| `TERRAFORM_TFVARS_JSON` | `terraform.tfvars` と同じ値を入れた JSON オブジェクト |
+
+`TERRAFORM_TFVARS_JSON` には、手元の `terraform.tfvars` で指定しているすべての変数を
+書く。必須の変数は `project_id`、`google_client_id`、`allowed_emails`、`neo4j_uri`、
+`github_repository`、`agent_prompt_id` である。書き忘れた任意の変数は既定値に戻るため、
+初回は plan で差分を確認する。複数行で登録すると `{` などの行までマスクされ、
+ログが読めなくなるので、1行にして登録する。
+
+```bash
+jq -c . <JSON ファイル> | gh secret set TERRAFORM_TFVARS_JSON
+```
+
+`terraform.tfvars` を変えた場合は、この Secret も更新する。
+
+### 実行
+
+1. `gh workflow run terraform.yml --ref main`、または Actions の `Terraform` の
+   **Run workflow** で開始する。
+2. `Plan` ジョブの Summary で、変更されるリソースと操作を確認する。値を含む差分は、
+   Summary に表示されるコマンドの `<PLAN_BUCKET>` を置き換えて確認する。
+3. 同じ画面の **Review deployments** → `terraform-apply` で承認するか却下する。
+
+失敗の詳細はログに出さず、plan バケットに保存する。state が更新されて plan が
+拒否された場合や、plan の保存期間が過ぎた場合は、新しい実行で確認し直す。
+
 ## ロードバランサ構成からの移行
 
 ALB と Cloud Armor を使っていた環境は、次の順で切り替える。
