@@ -43,7 +43,7 @@ describe('サイドバーとレイアウト', () => {
 
     expect(router.state.location.pathname).toBe('/knowledge/notes')
     expect(await screen.findByRole('heading', { name: 'ナレッジ' })).toBeInTheDocument()
-    expect(within(sidebar()).getByRole('link', { name: 'ナレッジ' })).toHaveAttribute(
+    expect(within(sidebar()).getByRole('link', { name: '一覧・検索' })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -62,6 +62,38 @@ describe('サイドバーとレイアウト', () => {
     for (const name of ['ホーム', 'ナレッジ', '検査', '設定']) {
       expect(within(sidebar()).getByRole('link', { name })).toHaveClass('relative', 'flex')
     }
+  })
+
+  it('ナレッジのサブ項目で移動し、開いている画面の項目を選択中にする', async () => {
+    const router = renderLoggedIn()
+    const link = (name: string) => within(sidebar()).getByRole('link', { name })
+
+    await userEvent.click(link('新規作成'))
+
+    expect(router.state.location.pathname).toBe('/knowledge/new/notes')
+    expect(link('新規作成')).toHaveAttribute('aria-current', 'page')
+    expect(link('一覧・検索')).not.toHaveAttribute('aria-current')
+
+    await userEvent.click(link('一覧・検索'))
+
+    expect(router.state.location.pathname).toBe('/knowledge/notes')
+    expect(link('一覧・検索')).toHaveAttribute('aria-current', 'page')
+    expect(link('新規作成')).not.toHaveAttribute('aria-current')
+  })
+
+  it('折りたたんでも新規作成のアイコンだけは出し、そこから作成ページへ移動できる', async () => {
+    const router = renderLoggedIn('/knowledge/notes')
+    const link = (name: string) => within(sidebar()).getByRole('link', { name })
+    await userEvent.click(screen.getByRole('button', { name: 'サイドバーを閉じる' }))
+
+    expect(within(sidebar()).queryByRole('link', { name: '一覧・検索' })).not.toBeInTheDocument()
+    expect(link('ナレッジ')).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(link('新規作成'))
+
+    expect(router.state.location.pathname).toBe('/knowledge/new/notes')
+    expect(link('新規作成')).toHaveAttribute('aria-current', 'page')
+    expect(link('ナレッジ')).not.toHaveAttribute('aria-current', 'page')
   })
 
   it('開閉ボタンでサイドバーを折りたたみ、再び展開できる', async () => {

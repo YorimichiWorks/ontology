@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronsUpDown, LogOut, Moon, Sun, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '@/shared/lib/utils'
 import { Avatar, AvatarFallback } from '@/shared/ui/avatar'
 import {
@@ -15,6 +15,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import { useAuth, useTheme } from '../providers'
 import { navItems } from './nav-items'
+import type { NavSubItem } from './nav-items'
 
 /** 展開時だけ表示する文字。折りたたむと、フェードしながら消える。 */
 function Reveal({ show, children }: { show: boolean; children: ReactNode }) {
@@ -57,6 +58,68 @@ function WithTooltip({
   )
 }
 
+/** 選択中の項目の背景。項目の間を移動するアニメーションのため、layoutId を共有する。 */
+function ActiveIndicator() {
+  return (
+    <motion.span
+      layoutId="sidebar-active"
+      className="absolute inset-0 rounded-lg bg-sidebar-accent shadow-xs ring-1 ring-sidebar-border"
+      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+    >
+      <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-gradient-to-b from-brand-from to-brand-to" />
+    </motion.span>
+  )
+}
+
+/** /knowledge と /knowledge/new のように重なるので、長く一致した項目を選ぶ。 */
+function currentSubPath(items: NavSubItem[], pathname: string) {
+  return items
+    .map((item) => ({ path: item.path, match: item.match ?? item.path }))
+    .filter(({ match }) => pathname === match || pathname.startsWith(`${match}/`))
+    .sort((a, b) => b.match.length - a.match.length)[0]?.path
+}
+
+/** 親の項目の下に並べるリンク。展開時は小さな文字で、折りたたみ時はアイコンで出す。 */
+function SubItems({
+  items,
+  current,
+  expanded,
+  onNavigate,
+}: {
+  items: NavSubItem[]
+  current: string | undefined
+  expanded: boolean
+  onNavigate?: () => void
+}) {
+  return (
+    <ul className="mt-1 space-y-0.5">
+      {items.map(({ path, label, icon: Icon }) => (
+        <li key={path}>
+          <WithTooltip label={label} enabled={!expanded}>
+            <Link
+              to={path}
+              aria-label={label}
+              onClick={onNavigate}
+              aria-current={path === current ? 'page' : undefined}
+              className={cn(
+                'relative flex items-center rounded-lg outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground',
+                expanded ? 'h-8 pr-3 pl-[42px] text-[13px]' : 'h-8 px-3',
+              )}
+            >
+              {path === current && <ActiveIndicator />}
+              {expanded ? (
+                <span className="relative truncate">{label}</span>
+              ) : (
+                Icon && <Icon className="relative size-[18px] shrink-0" />
+              )}
+            </Link>
+          </WithTooltip>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const itemClass =
   'relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-[18px] [&_svg]:shrink-0'
 
@@ -75,6 +138,7 @@ export function SidebarContent({
   /** 渡すと閉じるボタンを出す(ドロワー用)。 */
   onClose?: () => void
 }) {
+  const { pathname } = useLocation()
   const { session, signOut } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
   const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
@@ -109,43 +173,50 @@ export function SidebarContent({
 
       <nav aria-label="メイン" className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-2">
         <ul className="space-y-1">
-          {navItems.map(({ path, label, icon: Icon }) => (
-            <li key={path}>
-              <WithTooltip label={label} enabled={!expanded}>
-                <NavLink
-                  to={path}
-                  end={path === '/'}
-                  aria-label={label}
-                  onClick={onNavigate}
-                  // TooltipTrigger(asChild) が className を文字列結合するため、
-                  // 関数ではなく文字列で渡し、選択中は aria-current で切り替える。
-                  className={cn(
-                    itemClass,
-                    'hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-                    'aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:hover:bg-transparent',
-                  )}
-                >
-                  {({ isActive }) => (
-                    <>
-                      {isActive && (
-                        <motion.span
-                          layoutId="sidebar-active"
-                          className="absolute inset-0 rounded-lg bg-sidebar-accent shadow-xs ring-1 ring-sidebar-border"
-                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        >
-                          <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-gradient-to-b from-brand-from to-brand-to" />
-                        </motion.span>
-                      )}
-                      <Icon className={cn('relative', isActive && 'text-primary')} />
-                      <span className="relative flex min-w-0">
-                        <Reveal show={expanded}>{label}</Reveal>
-                      </span>
-                    </>
-                  )}
-                </NavLink>
-              </WithTooltip>
-            </li>
-          ))}
+          {navItems.map(({ path, label, icon: Icon, children }) => {
+            const subItems = expanded ? children : children?.filter((item) => item.icon)
+            const current = currentSubPath(subItems ?? [], pathname)
+            // 選択中のサブ項目が出ている間は、選択中の表示をそちらに任せる。
+            const delegated = current !== undefined
+            return (
+              <li key={path}>
+                <WithTooltip label={label} enabled={!expanded}>
+                  <NavLink
+                    to={path}
+                    end={path === '/'}
+                    aria-label={label}
+                    aria-current={delegated ? 'false' : 'page'}
+                    onClick={onNavigate}
+                    // TooltipTrigger(asChild) が className を文字列結合するため、
+                    // 関数ではなく文字列で渡し、選択中は aria-current で切り替える。
+                    className={cn(
+                      itemClass,
+                      'hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+                      'aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:hover:bg-transparent',
+                    )}
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && !delegated && <ActiveIndicator />}
+                        <Icon className={cn('relative', isActive && 'text-primary')} />
+                        <span className="relative flex min-w-0">
+                          <Reveal show={expanded}>{label}</Reveal>
+                        </span>
+                      </>
+                    )}
+                  </NavLink>
+                </WithTooltip>
+                {subItems !== undefined && (
+                  <SubItems
+                    items={subItems}
+                    current={current}
+                    expanded={expanded}
+                    onNavigate={onNavigate}
+                  />
+                )}
+              </li>
+            )
+          })}
         </ul>
       </nav>
 
