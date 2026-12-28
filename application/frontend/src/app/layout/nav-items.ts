@@ -18,6 +18,8 @@ export interface NavSubItem {
   match?: string
   /** 指定した項目は、サイドバーを折りたたんだときもアイコンで出す。 */
   icon?: LucideIcon
+  /** 親の項目の画面から移るときに、URL の検索条件を引き継ぐ。 */
+  keepSearch?: boolean
 }
 
 /** サイドバーに並べるページ。ページ自体は router.tsx にも登録する。 */
@@ -35,6 +37,7 @@ export const navItems: NavItem[] = [
         label: '新規作成',
         match: '/knowledge/new',
         icon: Plus,
+        keepSearch: true,
       },
     ],
   },

@@ -141,6 +141,8 @@ ESLint の `no-restricted-imports`([eslint.config.js](../../../application/front
   (`/knowledge/new/notes`)を小さく並べる。作成ページでは「新規作成」、それ以外のナレッジの画面では
   「一覧・検索」を選択中にし、親の項目はアイコンの色だけで示す。サイドバーを折りたたむと、
   `icon` を持つサブ項目(「新規作成」)だけをアイコンで出し、ほかの画面では親の項目を選択中にする。
+  `keepSearch` を持つサブ項目(「新規作成」)は、親の項目の画面から移るときに、URL の検索条件を
+  引き継ぐ。
 - サイドバーの `NavLink` はツールチップのトリガー(`asChild`)を兼ねる。Radix の `Slot` は
   `className` を文字列として結合するため、`NavLink` の `className` に関数を渡さない。選択中の
   見た目は `aria-[current=page]:` で切り替える。

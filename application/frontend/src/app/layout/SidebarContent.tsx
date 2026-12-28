@@ -82,22 +82,25 @@ function currentSubPath(items: NavSubItem[], pathname: string) {
 /** 親の項目の下に並べるリンク。展開時は小さな文字で、折りたたみ時はアイコンで出す。 */
 function SubItems({
   items,
+  search,
   current,
   expanded,
   onNavigate,
 }: {
   items: NavSubItem[]
+  /** 親の項目の画面にいるときの検索条件。それ以外は空。 */
+  search: string
   current: string | undefined
   expanded: boolean
   onNavigate?: () => void
 }) {
   return (
     <ul className="mt-1 space-y-0.5">
-      {items.map(({ path, label, icon: Icon }) => (
+      {items.map(({ path, label, icon: Icon, keepSearch }) => (
         <li key={path}>
           <WithTooltip label={label} enabled={!expanded}>
             <Link
-              to={path}
+              to={keepSearch ? `${path}${search}` : path}
               aria-label={label}
               onClick={onNavigate}
               aria-current={path === current ? 'page' : undefined}
@@ -138,7 +141,7 @@ export function SidebarContent({
   /** 渡すと閉じるボタンを出す(ドロワー用)。 */
   onClose?: () => void
 }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { session, signOut } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
   const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
@@ -209,6 +212,8 @@ export function SidebarContent({
                 {subItems !== undefined && (
                   <SubItems
                     items={subItems}
+                    // ほかの画面の検索条件は持ち込まない。
+                    search={pathname.startsWith(`${path}/`) ? search : ''}
                     current={current}
                     expanded={expanded}
                     onNavigate={onNavigate}

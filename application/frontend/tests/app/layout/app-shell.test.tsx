@@ -96,6 +96,35 @@ describe('サイドバーとレイアウト', () => {
     expect(link('ナレッジ')).not.toHaveAttribute('aria-current', 'page')
   })
 
+  it.each([
+    ['展開した', false],
+    ['折りたたんだ', true],
+  ])('%sサイドバーの新規作成は、ナレッジの検索条件を引き継ぐ', async (_, collapse) => {
+    const search = `?${new URLSearchParams({ q: '睡眠', tag: '健康' })}`
+    const router = renderLoggedIn(`/knowledge/notes${search}`)
+    if (collapse) {
+      await userEvent.click(screen.getByRole('button', { name: 'サイドバーを閉じる' }))
+    }
+
+    await userEvent.click(within(sidebar()).getByRole('link', { name: '新規作成' }))
+
+    expect(router.state.location.pathname).toBe('/knowledge/new/notes')
+    expect(router.state.location.search).toBe(search)
+    expect(screen.getByRole('link', { name: '一覧に戻る' })).toHaveAttribute(
+      'href',
+      `/knowledge/notes${search}`,
+    )
+  })
+
+  it('ナレッジ以外の画面の検索条件は、新規作成に引き継がない', async () => {
+    const router = renderLoggedIn('/settings?q=other')
+
+    await userEvent.click(within(sidebar()).getByRole('link', { name: '新規作成' }))
+
+    expect(router.state.location.pathname).toBe('/knowledge/new/notes')
+    expect(router.state.location.search).toBe('')
+  })
+
   it('開閉ボタンでサイドバーを折りたたみ、再び展開できる', async () => {
     renderLoggedIn()
     expect(sidebar()).toHaveAttribute('data-state', 'expanded')
