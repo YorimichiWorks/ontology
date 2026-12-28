@@ -1,3 +1,4 @@
+import { onTestFinished } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -79,6 +80,26 @@ describe('サイドバーとレイアウト', () => {
     expect(router.state.location.pathname).toBe('/knowledge/notes')
     expect(link('一覧・検索')).toHaveAttribute('aria-current', 'page')
     expect(link('新規作成')).not.toHaveAttribute('aria-current')
+  })
+
+  it('ナレッジの一覧で項目を選んでも、一覧を作り直さない', async () => {
+    // テストではモック API が起動しないため、応答を差し替える。
+    const note = { id: 'note-1', title: 'ノート', kind: '主張', updated_at: null }
+    const detail = { ...note, body: '本文', references: [], tags: [], related_notes: [] }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      Response.json(String(input).endsWith('/note-1') ? detail : { notes: [note], tags: [] }),
+    )
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const router = renderLoggedIn('/knowledge/notes')
+    const list = await screen.findByRole('list', { name: '一覧' })
+
+    await userEvent.click(within(list).getByRole('link', { name: /ノート/ }))
+
+    expect(router.state.location.pathname).toBe('/knowledge/notes/note-1')
+    // 作り直すと、一覧のスクロール位置が先頭に戻る。
+    expect(screen.getByRole('list', { name: '一覧' })).toBe(list)
   })
 
   it('折りたたんでも新規作成のアイコンだけは出し、そこから作成ページへ移動できる', async () => {
