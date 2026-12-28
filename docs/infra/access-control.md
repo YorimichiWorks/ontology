@@ -39,6 +39,7 @@ agent の `ontology-agent` も公開する。LINE の署名と許可リストを
 | | | Neo4j のパスワード | `secretmanager.secretAccessor` |
 | `ontology-restore` | `Restore Neo4j` | バックアップ用バケット | `storage.objectCreator`、`storage.objectViewer` |
 | | | Neo4j のパスワード | `secretmanager.secretAccessor` |
+| `ontology-terraform` | `Terraform` | プロジェクト | [管理用のロール](../../infra/README.md#初回の認証設定) |
 
 - `datastore.user` はプロジェクトに付与し、IAM の条件で対象のデータベースに絞る。
 - `documentai.apiUser` は、プロセッサの処理の呼び出しだけができる。プロセッサの作成や削除はできない。
@@ -65,6 +66,11 @@ backend は公開されているため、呼び出しに IAM ロールは付け�
 | `ontology-deploy` | リポジトリが一致する |
 | `ontology-backup` | リポジトリが一致する |
 | `ontology-restore` | Environment が `neo4j-restore` である |
+
+`ontology-terraform` は、Terraform の管理外の専用プロバイダを使う。`main` の
+`terraform.yml` を手動で実行した場合だけ受け付ける。プロジェクトの IAM を変更できるため、
+ワークフローと Terraform の変更はレビューで確認する。`Plan` ジョブは承認の前に
+このアカウントを使う。承認が守るのは適用の操作である。
 
 - デプロイ用とバックアップ用は、ワークフローを限定しない。`main` に
   取り込まれたワークフローはどれも使えるため、ワークフローの変更は

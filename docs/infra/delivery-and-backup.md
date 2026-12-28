@@ -16,7 +16,24 @@ PR と `main` への push で、次を検査する。
 - backend のイメージのビルド
 - Terraform の書式と構文
 
-Terraform の `plan` と `apply` は CI では行わず、運用者が手元で実行する。
+CI は Terraform の `plan` と `apply` を行わない。[Terraform](#terraform) のワークフローで行う。
+
+## Terraform
+
+`Terraform` を手動で実行する。`main` からのみ実行できる。
+[設定と実行の手順](../../infra/README.md#github-actions-で-terraform-を実行する)。
+
+1. `Plan` ジョブが差分を作り、plan のファイルと詳しい差分を非公開バケットに保存する。
+2. Summary に、変更されるリソースのアドレスと操作を表示する。
+3. 承認者が確認し、`terraform-apply` の Environment で承認する。
+4. `Apply reviewed plan` ジョブが、承認記録と plan のハッシュを確かめて、
+   保存した同じ plan を適用する。
+
+- 承認の対象と適用の内容を一致させるため、apply では plan を作り直さない。
+- Environment に承認者がいないと GitHub は待たずに進むため、承認記録がなければ止める。
+- 値を含む差分と失敗の詳細は、公開ログに出さず非公開バケットに置く。7日で削除する。
+- Summary にはリソースのアドレスを出すため、`for_each` のキーに個人情報や
+  秘密の値を使わない。
 
 ## デプロイ
 
