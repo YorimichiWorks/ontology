@@ -353,23 +353,27 @@ export const knowledgeHandlers = [
     return HttpResponse.json({ name, status: 'deleted' })
   }),
 
-  // 起点ノードだけを返す。モックでは、タイトルへの部分一致で選ぶ。
+  // 起点ノードだけを返す。モックでは、ID の完全一致か、文字列への部分一致で選ぶ。
   http.get('*/api/v1/search', async ({ request }) => {
-    const q = (new URL(request.url).searchParams.get('q') ?? '').trim().toLowerCase()
+    const raw = (new URL(request.url).searchParams.get('q') ?? '').trim()
+    const q = raw.toLowerCase()
     if (q === '') {
       return HttpResponse.json({ message: 'name must not be blank' }, { status: 422 })
     }
     await delay(200)
     const hit = (title: string) => title.toLowerCase().includes(q)
+    // ID が一致したら、その項目だけを返す。
+    const isId = [...notes, ...sources].some((item) => item.id === raw)
+    const matches = (id: string, ...texts: string[]) => (isId ? id === raw : texts.some(hit))
     const results = [
       ...notes
-        .filter((n) => hit(n.title) || hit(n.body))
+        .filter((n) => matches(n.id, n.title, n.body))
         .map((n) => ({ type: 'note', id: n.id, title: n.title, kind: n.kind })),
       ...sources
-        .filter((s) => hit(s.title) || hit(s.summary ?? ''))
+        .filter((s) => matches(s.id, s.title, s.summary ?? ''))
         .map((s) => ({ type: 'source', id: s.id, title: s.title, kind: s.kind })),
       ...tagCounts()
-        .filter((t) => hit(t.name))
+        .filter((t) => !isId && hit(t.name))
         .map((t) => ({ type: 'tag', id: t.name, title: t.name, kind: null })),
     ]
     return HttpResponse.json({ results: results.slice(0, 20), truncated: results.length > 20 })

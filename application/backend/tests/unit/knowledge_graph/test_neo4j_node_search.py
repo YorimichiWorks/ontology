@@ -8,6 +8,7 @@ from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchReposi
 
 def _search() -> tuple[Neo4jNodeSearch, Mock]:
     repository = Mock(spec=Neo4jSearchRepository)
+    repository.find_by_id.return_value = []
     repository.search_nodes.return_value = [node("a")]
     return Neo4jNodeSearch(repository), repository
 
@@ -65,3 +66,14 @@ def test_prepares_indexes_once():
     search.search("読書", 20)
 
     repository.ensure_search_indexes.assert_called_once_with()
+
+
+def test_id_match_returns_only_that_node():
+    search, repository = _search()
+    repository.find_by_id.return_value = [node("b")]
+
+    assert search.search("note-3f2a", 20) == [node("b")]
+
+    repository.find_by_id.assert_called_once_with("note-3f2a")
+    repository.ensure_search_indexes.assert_not_called()
+    repository.search_nodes.assert_not_called()
