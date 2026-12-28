@@ -24,11 +24,13 @@ RETURN elementId(a) AS start_key, type(r) AS type, elementId(b) AS end_key,
 """
 
 
-_UNIQUE_CONSTRAINTS = """
+_CONSTRAINTS = """
 SHOW CONSTRAINTS YIELD type, labelsOrTypes, properties
-WHERE type IN ['UNIQUENESS', 'NODE_KEY']
-RETURN labelsOrTypes, properties
+RETURN type, labelsOrTypes, properties
 """
+
+# Neo4j の版によって、一意制約の種類名が異なる。
+_UNIQUE_CONSTRAINT_TYPES = frozenset({"UNIQUENESS", "NODE_PROPERTY_UNIQUENESS", "NODE_KEY"})
 
 
 class Neo4jSnapshotRepository:
@@ -42,8 +44,10 @@ class Neo4jSnapshotRepository:
         """1つのプロパティだけに掛かる一意制約を返す。"""
         return frozenset(
             (r["labelsOrTypes"][0], r["properties"][0])
-            for r in self._executor.read(_UNIQUE_CONSTRAINTS)
-            if len(r["labelsOrTypes"]) == 1 and len(r["properties"]) == 1
+            for r in self._executor.read(_CONSTRAINTS)
+            if r["type"] in _UNIQUE_CONSTRAINT_TYPES
+            and len(r["labelsOrTypes"]) == 1
+            and len(r["properties"]) == 1
         )
 
     def restore_snapshot(self, snapshot: GraphSnapshot, replace: bool) -> None:
