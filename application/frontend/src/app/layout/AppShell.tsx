@@ -14,6 +14,14 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 const shortcut = isMac ? '⌘B' : 'Ctrl+B'
 
 /**
+ * ページを作り直す単位。ナレッジの一覧と詳細は、項目を選んでも同じページのままにして、
+ * 一覧のスクロール位置を保つ。
+ */
+function pageKey(pathname: string): string {
+  return /^\/knowledge\/(notes|sources|tags)(?=\/|$)/.exec(pathname)?.[0] ?? pathname
+}
+
+/**
  * ログイン後の画面全体。左にサイドバー、右に選んだページを表示する。
  * 狭い画面では、サイドバーを隠し、上部バーのボタンからドロワーとして開く。
  */
@@ -90,7 +98,7 @@ export function AppShell() {
         <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={location.pathname}
+              key={pageKey(location.pathname)}
               className="mx-auto w-full max-w-6xl"
               initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
