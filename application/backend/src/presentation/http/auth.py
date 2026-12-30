@@ -1,6 +1,8 @@
 import asyncio
 from typing import Protocol
 
+from presentation.auth.access_policy import AccessPolicy, Role, verified_email
+
 
 class Unauthorized(Exception):
     """認証に失敗した。トークンがない、不正、期限切れ、または利用が許可されていない。"""
@@ -30,9 +32,14 @@ class IdTokenVerifier(Protocol):
 class IdTokenAuthenticator:
     """ID トークンの検証結果から、許可メールの利用者だけを通す。"""
 
-    def __init__(self, verifier: IdTokenVerifier, allowed_emails: list[str]) -> None:
+    def __init__(
+        self,
+        verifier: IdTokenVerifier,
+        allowed_emails: list[str],
+        service_account_emails: list[str] | None = None,
+    ) -> None:
         self._verifier = verifier
-        self._allowed = {email.lower() for email in allowed_emails}
+        self._policy = AccessPolicy(allowed_emails, service_account_emails or ())
 
     async def authenticate(self, authorization: str | None) -> str:
         """Authorization ヘッダーの値を検証し、利用者のメールアドレスを返す。"""
@@ -44,9 +51,7 @@ class IdTokenAuthenticator:
             claims = await asyncio.to_thread(self._verifier.verify, token.strip())
         except InvalidIdToken as e:
             raise Unauthorized("invalid token") from e
-        if claims.get("email_verified") is not True:
-            raise Forbidden("email is not verified")
-        email = str(claims.get("email", "")).lower()
-        if email not in self._allowed:
-            raise Forbidden("email is not allowed")
+        email = verified_email(claims)
+        if email is None or self._policy.role(email) is not Role.USER:
+            raise Forbidden("verified user required")
         return email

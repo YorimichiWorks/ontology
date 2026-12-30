@@ -17,7 +17,7 @@ sequenceDiagram
     G-->>FE: ID トークン
     FE->>BE: GET /api/v1/me + Bearer ID トークン
     BE->>BE: 署名・aud・exp と許可メールを確認
-    BE-->>FE: 200(許可しない場合は 401 / 403)
+    BE-->>FE: 200(トークン不正は 401、権限不足は 403)
     FE->>FE: セッションを sessionStorage に保存
     FE->>BE: REST + Bearer ID トークン
     BE->>BE: 同じ確認をする

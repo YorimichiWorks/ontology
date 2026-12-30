@@ -61,7 +61,7 @@
 
 `POST /api/v1/inspections` が検査を実行し、結果を返す。結果は保存しない。
 認証は[frontend からの REST 呼び出し](access-control.md#frontend-からの-rest-呼び出し)と同じで、
-トークンがない、不正、または許可しない利用者は 401 を返す。
+トークンがない場合や不正な場合は 401、利用者に権限がない場合は 403 を返す。
 公開鍵を取得できず、トークンを検証できない場合は 503 を返す。
 形式は [api-contract.md](../frontend/api-contract.md#エンドポイント) を参照する。
 

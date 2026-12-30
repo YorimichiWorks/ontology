@@ -88,8 +88,8 @@ def test_returns_counts_and_findings():
     assert inspect_graph.calls == 1
 
 
-@pytest.mark.parametrize("token", [None, "invalid", "mallory"])
-def test_rejects_unauthenticated_and_unallowed_users_without_inspecting(token):
+@pytest.mark.parametrize("token", [None, "invalid"])
+def test_rejects_unauthenticated_users_without_inspecting(token):
     inspect_graph = _FakeInspectGraph()
 
     response = _post(inspect_graph, token)
@@ -148,4 +148,12 @@ def test_returns_503_without_inspecting_when_token_cannot_be_verified():
     response = _post(inspect_graph, token="unavailable")
 
     assert response.status_code == 503
+    assert inspect_graph.calls == 0
+
+
+def test_forbidden_user_cannot_start_inspection():
+    inspect_graph = _FakeInspectGraph()
+    response = _post(inspect_graph, "mallory")
+    assert response.status_code == 403
+    assert "www-authenticate" not in response.headers
     assert inspect_graph.calls == 0

@@ -3,6 +3,7 @@ import asyncio
 import structlog
 from fastmcp.server.auth import AccessToken, TokenVerifier
 
+from presentation.auth.access_policy import AccessPolicy, Role, verified_email
 from presentation.http.auth import IdTokenUnavailable, IdTokenVerifier, InvalidIdToken
 
 logger = structlog.get_logger(__name__)
@@ -19,7 +20,7 @@ class ServiceAccountTokenVerifier(TokenVerifier):
     ) -> None:
         super().__init__()
         self._verifier = verifier
-        self._allowed = {email.lower() for email in service_account_emails}
+        self._policy = AccessPolicy(users=(), agents=service_account_emails)
         # OAuth と併用するため、OAuth が要求するスコープを持つものとして扱う。
         self._scopes = scopes
 
@@ -33,8 +34,8 @@ class ServiceAccountTokenVerifier(TokenVerifier):
             # MCP の認証は 503 を返せないため、401 にして原因をログに残す。
             logger.warning("id_token_verification_unavailable", cause=type(e.__cause__).__name__)
             return None
-        email = str(claims.get("email", "")).lower()
-        if claims.get("email_verified") is not True or email not in self._allowed:
+        email = verified_email(claims)
+        if email is None or self._policy.role(email) is not Role.AGENT:
             return None
         return AccessToken(
             token=token,
