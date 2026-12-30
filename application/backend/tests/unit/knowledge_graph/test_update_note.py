@@ -1,6 +1,7 @@
 import pytest
 
 from domain.knowledge_graph.entities.note import Note, NoteLinkChanges, NoteUpdate, Reference
+from domain.knowledge_graph.entities.note_detail import NoteDetail
 from domain.knowledge_graph.errors import InvalidKnowledgeError
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 
@@ -17,8 +18,10 @@ class InMemoryNoteEditor:
     def find_existing_note_ids(self, ids):
         return self.note_ids & set(ids)
 
-    def update_note(self, id, changes, links):
+    def update_note(self, id, changes, links, validate):
+        validate(self)
         self.calls.append((id, changes, links))
+        return NoteDetail(id, changes.get("title", "題"), "本", "本文", None, (), (), ())
 
 
 def test_replaces_only_specified_links():
@@ -163,3 +166,10 @@ def test_treats_none_link_diff_as_unchanged():
     UpdateNote(editor).execute("note-1", NoteUpdate(title="新題"))
 
     assert editor.calls == [("note-1", {"title": "新題"}, NoteLinkChanges())]
+
+
+def test_returns_updated_note():
+    editor = InMemoryNoteEditor()
+    result = UpdateNote(editor).execute("note-1", NoteUpdate(title=" 新題 "))
+    assert result.title == "新題"
+    assert result.id == "note-1"

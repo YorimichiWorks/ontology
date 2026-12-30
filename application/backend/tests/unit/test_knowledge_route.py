@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import fields, replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -82,8 +82,8 @@ def _container() -> SimpleNamespace:
         create_note=MagicMock(),
         create_source=MagicMock(),
         create_knowledge_batch=MagicMock(),
-        update_note=MagicMock(),
-        update_source=MagicMock(),
+        update_note=MagicMock(execute=MagicMock(return_value=_NOTE)),
+        update_source=MagicMock(execute=MagicMock(return_value=_SOURCE)),
         delete_note=MagicMock(),
         delete_source=MagicMock(),
         delete_tag=MagicMock(),
@@ -176,6 +176,7 @@ _DIFF_FIELDS = (
 
 def test_updates_note_and_returns_latest():
     container = _container()
+    container.update_note.execute.return_value = replace(_NOTE, title="新", related_notes=())
 
     response = _call(
         container,
@@ -191,6 +192,9 @@ def test_updates_note_and_returns_latest():
 
     assert response.status_code == 200
     assert response.json()["id"] == "note-1"
+    assert response.json()["title"] == "新"
+    assert response.json()["related_notes"] == []
+    container.get_note.execute.assert_not_called()
     container.update_note.execute.assert_called_once_with(
         "note-1",
         NoteUpdate(
@@ -233,6 +237,7 @@ def test_note_update_leaves_unspecified_links_untouched():
 
     _call(container, "PATCH", "/api/v1/notes/note-1", json={"body": "本文"})
 
+    container.get_note.execute.assert_not_called()
     container.update_note.execute.assert_called_once_with(
         "note-1",
         NoteUpdate(body="本文"),
@@ -257,6 +262,7 @@ def test_note_update_passes_link_diff():
     )
 
     assert response.status_code == 200
+    container.get_note.execute.assert_not_called()
     container.update_note.execute.assert_called_once_with(
         "note-1",
         NoteUpdate(
@@ -277,6 +283,7 @@ def test_note_update_treats_null_link_diff_as_unchanged(name):
     response = _call(container, "PATCH", "/api/v1/notes/note-1", json={"title": "新", name: None})
 
     assert response.status_code == 200
+    container.get_note.execute.assert_not_called()
     container.update_note.execute.assert_called_once_with(
         "note-1",
         NoteUpdate(title="新"),
@@ -292,12 +299,16 @@ def test_note_update_rejects_malformed_link_diff():
 
 def test_updates_source():
     container = _container()
+    container.update_source.execute.return_value = replace(_SOURCE, summary="新")
 
     response = _call(
         container, "PATCH", "/api/v1/sources/source-1", json={"url": "", "summary": "新"}
     )
 
     assert response.status_code == 200
+    assert response.json()["summary"] == "新"
+    assert response.json()["url"] is None
+    container.get_source.execute.assert_not_called()
     container.update_source.execute.assert_called_once_with("source-1", None, None, "", "新")
 
 

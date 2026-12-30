@@ -1,13 +1,16 @@
+from collections.abc import Callable
 from typing import Literal, Protocol
 
 from domain.knowledge_graph.entities.note import NoteLinkChanges
+from domain.knowledge_graph.entities.note_detail import NoteDetail
+from domain.knowledge_graph.entities.source_detail import SourceDetail
 from domain.knowledge_graph.ports.note_targets import NoteTargetFinder
 
 KnowledgeLabel = Literal["Note", "Source"]
 
 
 class KnowledgeEditor(Protocol):
-    def update(self, label: KnowledgeLabel, id: str, changes: dict[str, str | None]) -> None: ...
+    def update_source(self, id: str, changes: dict[str, str | None]) -> SourceDetail: ...
 
     def delete_note(self, id: str) -> None: ...
 
@@ -16,9 +19,15 @@ class KnowledgeEditor(Protocol):
     def delete_tag(self, name: str, force: bool) -> None: ...
 
 
-class NoteEditor(NoteTargetFinder, Protocol):
-    def update_note(self, id: str, changes: dict[str, str | None], links: NoteLinkChanges) -> None:
-        """プロパティと、指定された種類のリレーションを1回で置き換える。
+class NoteEditor(Protocol):
+    def update_note(
+        self,
+        id: str,
+        changes: dict[str, str | None],
+        links: NoteLinkChanges,
+        validate: Callable[[NoteTargetFinder], None],
+    ) -> NoteDetail:
+        """同一トランザクションで validate による関連先の確認、更新、詳細取得を行う。
 
         None の種類は変更せず、空タプルの種類は全件削除する。
         add_* と remove_* は差分として適用し、追加済みの追加と未付与の削除は何もしない。

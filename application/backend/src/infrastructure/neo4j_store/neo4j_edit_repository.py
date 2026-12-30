@@ -1,12 +1,15 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict
 from typing import Any, LiteralString
 
 from neo4j import ManagedTransaction
 
 from domain.knowledge_graph.entities.note import Note, NoteLinkChanges
+from domain.knowledge_graph.entities.note_detail import NoteDetail
 from domain.knowledge_graph.entities.source import Source
+from domain.knowledge_graph.entities.source_detail import SourceDetail
 from domain.knowledge_graph.errors import (
+    DuplicateKnowledgeError,
     InvalidKnowledgeError,
     KnowledgeNotFoundError,
     SourceReferencedError,
@@ -14,6 +17,7 @@ from domain.knowledge_graph.errors import (
 )
 from domain.knowledge_graph.limits import MAX_REFERENCES, MAX_RELATED_NOTES, MAX_TAGS
 from domain.knowledge_graph.ports.knowledge_editor import KnowledgeLabel
+from domain.knowledge_graph.ports.note_targets import NoteTargetFinder
 from infrastructure.neo4j_store.knowledge_writes import (
     SAVE_REFERENCES,
     SAVE_RELATED_NOTES,
@@ -21,6 +25,12 @@ from infrastructure.neo4j_store.knowledge_writes import (
     note_row,
     source_row,
     with_name,
+)
+from infrastructure.neo4j_store.neo4j_detail_repository import (
+    GET_NOTE,
+    GET_SOURCE,
+    note_detail,
+    source_detail,
 )
 from infrastructure.neo4j_store.neo4j_executor import Neo4jExecutor
 
@@ -202,14 +212,19 @@ class Neo4jEditRepository:
     def add_batch(self, sources: Sequence[Source], notes: Sequence[Note]) -> None:
         self._executor.write(_create_batch, sources, notes)
 
-    def update(self, label: KnowledgeLabel, id: str, changes: dict[str, str | None]) -> None:
-        query = _UPDATE_NOTE if label == "Note" else _UPDATE_SOURCE
+    def update_source(self, id: str, changes: dict[str, str | None]) -> SourceDetail:
         row = with_name(dict(changes)) if "title" in changes else changes
-        self._executor.write(_change_node, query, label, id, {"changes": row})
+        return self._executor.write(_update_source, id, row)
 
-    def update_note(self, id: str, changes: dict[str, str | None], links: NoteLinkChanges) -> None:
+    def update_note(
+        self,
+        id: str,
+        changes: dict[str, str | None],
+        links: NoteLinkChanges,
+        validate: Callable[[NoteTargetFinder], None],
+    ) -> NoteDetail:
         row = with_name(dict(changes)) if "title" in changes else changes
-        self._executor.write(_update_note, id, row, links)
+        return self._executor.write(_update_note, id, row, links, validate)
 
     def delete_note(self, id: str) -> None:
         self._executor.write(_change_node, _DELETE_NOTE, "Note", id, {})
@@ -249,13 +264,52 @@ def _change_node(
         )
 
 
-def _update_note(
-    tx: ManagedTransaction, id: str, changes: dict[str, Any], links: NoteLinkChanges
+class _TransactionTargets:
+    def __init__(self, tx: ManagedTransaction) -> None:
+        self._tx = tx
+
+    def find_existing_source_ids(self, ids: Collection[str]) -> set[str]:
+        return {r["id"] for r in self._tx.run(_FIND_EXISTING_SOURCE_IDS, ids=list(ids))}
+
+    def find_existing_note_ids(self, ids: Collection[str]) -> set[str]:
+        return {r["id"] for r in self._tx.run(_FIND_EXISTING_NOTE_IDS, ids=list(ids))}
+
+
+def _update_properties(
+    tx: ManagedTransaction, label: KnowledgeLabel, id: str, changes: dict[str, Any]
 ) -> None:
-    """プロパティと、指定された種類のリレーションを1つのトランザクションで置き換える。"""
-    _change_node(tx, _UPDATE_NOTE, "Note", id, {"changes": changes})
+    # リンクだけの更新でも updated_at の SET で対象をロックし、詳細取得まで保持する。
+    query = _UPDATE_NOTE if label == "Note" else _UPDATE_SOURCE
+    _change_node(tx, query, label, id, {"changes": changes})
+    if "name" in changes:
+        duplicate = tx.run(
+            "MATCH (n:Note {name: $title}) WHERE n.id <> $id RETURN n.id AS id LIMIT 1"
+            if label == "Note"
+            else "MATCH (n:Source {name: $title}) WHERE n.id <> $id RETURN n.id AS id LIMIT 1",
+            title=changes["name"],
+            id=id,
+        ).single()
+        if duplicate is not None:
+            raise DuplicateKnowledgeError(duplicate["id"])
+
+
+def _update_source(tx: ManagedTransaction, id: str, changes: dict[str, Any]) -> SourceDetail:
+    _update_properties(tx, "Source", id, changes)
+    return source_detail(tx.run(GET_SOURCE, id=id).single(strict=True))
+
+
+def _update_note(
+    tx: ManagedTransaction,
+    id: str,
+    changes: dict[str, Any],
+    links: NoteLinkChanges,
+    validate: Callable[[NoteTargetFinder], None],
+) -> NoteDetail:
+    _update_properties(tx, "Note", id, changes)
+    validate(_TransactionTargets(tx))
     _save_note_links(tx, id, links, replace=True)
     _apply_link_diff(tx, id, links)
+    return note_detail(tx.run(GET_NOTE, id=id).single(strict=True))
 
 
 def _save_note_links(

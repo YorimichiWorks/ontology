@@ -1,6 +1,8 @@
 """空の Neo4j に対して実行する。NEO4J_TEST_URI が未設定ならスキップする。"""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 from neo4j import GraphDatabase
@@ -277,8 +279,13 @@ def test_edit_knowledge_preserves_neighbors(driver):
     delete_note = DeleteNote(editor)
     delete_source = DeleteSource(editor)
 
-    update_note.execute(note_id, NoteUpdate(title="更新後のノート"))
-    update_source.execute(source_id, None, None, "", "新概要")
+    result = update_note.execute(note_id, NoteUpdate(title="更新後のノート"))
+    updated = update_source.execute(source_id, None, None, "", "新概要")
+    reader = Neo4jDetailRepository(executor)
+    assert result == reader.get_note(note_id)
+    assert updated == reader.get_source(source_id)
+    assert updated.url is None and updated.summary == "新概要"
+    assert updated.referenced_by[0].title == result.title == "更新後のノート"
     nodes = _all_nodes(driver)
     by_id = {node.properties.get("id"): dict(node.properties) for node in nodes}
     note, source = by_id[note_id], by_id[source_id]
@@ -425,10 +432,14 @@ def test_update_note_replaces_only_specified_links(driver):
         related_notes=[related_id],
     )
 
-    UpdateNote(editor).execute(
+    result = UpdateNote(editor).execute(
         note_id, NoteUpdate(references=[Reference(second_id, "第2章")], tags=["新タグ"])
     )
 
+    assert result.tags == ("新タグ",)
+    assert result.references[0].source_id == second_id
+    assert result.related_notes[0].id == related_id
+    assert result == Neo4jDetailRepository(executor).get_note(note_id)
     records, _, _ = driver.execute_query(
         "MATCH (n:Note {id: $id})-[r]->(m) "
         "RETURN type(r) AS type, coalesce(m.id, m.name) AS target ORDER BY type, target",
@@ -475,7 +486,7 @@ def test_update_note_applies_link_diff(driver):
     )
     update = UpdateNote(editor)
 
-    update.execute(
+    result = update.execute(
         note_id,
         NoteUpdate(
             add_references=[Reference(first_id, "第1章"), Reference(first_id, "第3章")],
@@ -486,6 +497,9 @@ def test_update_note_applies_link_diff(driver):
             remove_related_notes=[drop_id, "note-unknown"],
         ),
     )
+    assert result.tags == ("新", "残す")
+    assert [item.id for item in result.related_notes] == [keep_id]
+    assert {ref.location for ref in result.references} == {"第1章", "第2章", "第3章"}
     update.execute(note_id, NoteUpdate(add_references=[Reference(first_id, "第1章")]))
 
     assert _links(driver, note_id) == [
@@ -523,7 +537,7 @@ def test_update_note_diff_rolls_back_when_target_is_missing(driver):
     links = NoteLinkChanges(remove_tags=("残す",), add_related_notes=("note-gone",))
 
     with pytest.raises(KnowledgeNotFoundError):
-        editor.update_note(note_id, {}, links)
+        editor.update_note(note_id, {}, links, lambda _: None)
 
     assert _links(driver, note_id) == [("TAGGED", "残す", None)]
 
@@ -718,3 +732,61 @@ def test_get_note_and_source_with_links(driver):
     assert other.related_notes == ()
     assert reader.get_note("none") is None
     assert reader.get_source("none") is None
+
+
+@pytest.mark.parametrize("kind", ["note", "source"])
+def test_detail_failure_rolls_back_update(driver, monkeypatch, kind):
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    reader = Neo4jDetailRepository(executor)
+    note = CreateNote(editor).execute("題", "本", "本文", tags=["旧"])
+    source = CreateSource(editor).execute("資料", "本")
+    before = (reader.get_note(note), reader.get_source(source))
+
+    def fail(record):
+        assert record["title"] == "新"
+        raise RuntimeError("detail failed")
+
+    monkeypatch.setattr(f"infrastructure.neo4j_store.neo4j_edit_repository.{kind}_detail", fail)
+    with pytest.raises(RuntimeError, match="detail failed"):
+        if kind == "note":
+            UpdateNote(editor).execute(note, NoteUpdate(title="新", tags=["新"]))
+        else:
+            UpdateSource(editor).execute(source, title="新")
+    assert (reader.get_note(note), reader.get_source(source)) == before
+
+
+@pytest.mark.parametrize("kind", ["note", "source"])
+def test_concurrent_edits_return_own_details(driver, kind):
+    editor = Neo4jEditRepository(Neo4jExecutor(driver, "neo4j"))
+    note = CreateNote(editor).execute("題", "本", "本文")
+    source = CreateSource(editor).execute("資料", "本")
+    ready = Barrier(4)
+
+    def edit(value):
+        ready.wait(timeout=10)
+        if kind == "note":
+            detail = UpdateNote(editor).execute(note, NoteUpdate(body=value, tags=[value]))
+            assert detail.tags == (value,)
+            return detail.body
+        return UpdateSource(editor).execute(source, summary=value).summary
+
+    values = ["a", "b", "c", "d"]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(edit, values)) == values
+
+
+def test_duplicate_rename_rolls_back(driver):
+    executor = Neo4jExecutor(driver, "neo4j")
+    editor = Neo4jEditRepository(executor)
+    reader = Neo4jDetailRepository(executor)
+    note = CreateNote(editor).execute("題", "本", "本文")
+    source = CreateSource(editor).execute("資料", "本")
+    CreateNote(editor).execute("既存", "本", "本文")
+    CreateSource(editor).execute("既存", "本")
+    with pytest.raises(DuplicateKnowledgeError):
+        UpdateNote(editor).execute(note, NoteUpdate(title=" 既存 "))
+    with pytest.raises(DuplicateKnowledgeError):
+        UpdateSource(editor).execute(source, title="既存")
+    assert reader.get_note(note).title == "題"
+    assert reader.get_source(source).title == "資料"
