@@ -1,13 +1,14 @@
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
 from datetime import UTC, datetime
 
 import structlog
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from domain.knowledge_graph.entities.finding import Severity
 from domain.knowledge_graph.errors import GraphUnavailableError, InvalidSnapshotError
 from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from presentation.http.auth import IdTokenAuthenticator
@@ -20,6 +21,26 @@ logger = structlog.get_logger(__name__)
 _RETRY_AFTER_SECONDS = 5
 
 _Handler = Callable[[Request], Awaitable[Response]]
+
+
+class FindingResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    rule: str
+    severity: Severity
+    targets: tuple[str, ...]
+    message: str
+
+
+class CountsResponse(BaseModel):
+    notes: int
+    sources: int
+    tags: int
+
+
+class InspectionResponse(BaseModel):
+    generated_at: str
+    counts: CountsResponse
+    findings: list[FindingResponse]
 
 
 def _error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
@@ -50,15 +71,17 @@ def create_inspection_handler(inspect_graph: InspectGraph) -> _Handler:
                 return _error(503, "検査に失敗しました。時間をおいて再試行してください。")
 
         return JSONResponse(
-            {
-                "generated_at": datetime.now(UTC).isoformat(),
-                "counts": {
-                    "notes": report.note_count,
-                    "sources": report.source_count,
-                    "tags": report.tag_count,
-                },
-                "findings": [asdict(finding) for finding in report.findings],
-            }
+            InspectionResponse.model_validate(
+                {
+                    "generated_at": datetime.now(UTC).isoformat(),
+                    "counts": {
+                        "notes": report.note_count,
+                        "sources": report.source_count,
+                        "tags": report.tag_count,
+                    },
+                    "findings": report.findings,
+                }
+            ).model_dump(mode="json")
         )
 
     return handler
@@ -72,5 +95,6 @@ def register_inspection_route(
         create_inspection_handler(inspect_graph),
         methods=["POST"],
         name="inspection",
+        response_model=InspectionResponse,
         dependencies=[Depends(require_user(authenticator))],
     )

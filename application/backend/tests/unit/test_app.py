@@ -37,6 +37,12 @@ def test_rest_and_mcp_share_app(monkeypatch):
         paths = client.get("/openapi.json").json()["paths"]
         assert paths["/api/v1/me"]["get"]["security"] == [{"HTTPBearer": []}]
         assert "/api/v1/notes/{id}" in paths
+        for path, operations in paths.items():
+            if path.startswith("/api/v1/"):
+                for operation in operations.values():
+                    responses = operation["responses"]
+                    success = responses.get("200") or responses["201"]
+                    assert "$ref" in success["content"]["application/json"]["schema"]
         assert settings.mcp_path not in paths
         assert client.get("/missing").text == "Not Found"
         wrong_method = client.post("/api/v1/me")
