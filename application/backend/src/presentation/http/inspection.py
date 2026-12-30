@@ -14,6 +14,7 @@ from domain.knowledge_graph.use_cases.inspect_graph import InspectGraph
 from presentation.http.auth import IdTokenAuthenticator
 from presentation.http.paths import INSPECTIONS_PATH
 from presentation.http.require_user import require_user
+from presentation.http.validation import ErrorResponse
 
 logger = structlog.get_logger(__name__)
 
@@ -96,5 +97,6 @@ def register_inspection_route(
         methods=["POST"],
         name="inspection",
         response_model=InspectionResponse,
+        responses={429: {"model": ErrorResponse}},
         dependencies=[Depends(require_user(authenticator))],
     )
