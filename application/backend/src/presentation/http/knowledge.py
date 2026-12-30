@@ -238,15 +238,15 @@ def register_knowledge_routes(
             add_related_notes=patch.add_related_notes,
             remove_related_notes=patch.remove_related_notes,
         )
-        await asyncio.to_thread(container.update_note.execute, id, update)
-        return await get_note(id)
+        note = await asyncio.to_thread(container.update_note.execute, id, update)
+        return dto.NoteResponse.model_validate(note)
 
     @api.patch(f"{SOURCES_PATH}/{{id:path}}")
     async def update_source(id: str, patch: SourcePatch) -> dto.SourceResponse:
-        await asyncio.to_thread(
+        source = await asyncio.to_thread(
             container.update_source.execute, id, patch.title, patch.kind, patch.url, patch.summary
         )
-        return await get_source(id)
+        return dto.SourceResponse.model_validate(source)
 
     @api.delete(f"{NOTES_PATH}/{{id:path}}")
     async def delete_note(id: str) -> dto.DeletedResponse:

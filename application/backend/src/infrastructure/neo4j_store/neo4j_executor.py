@@ -59,7 +59,7 @@ class Neo4jExecutor:
         except (Neo4jError, DriverError) as e:
             raise GraphUnavailableError("Failed to prepare Neo4j indexes") from e
 
-    def write(self, work: Callable[..., None], *args: Any) -> None:
+    def write[T](self, work: Callable[..., T], *args: Any) -> T:
         """一意制約を用意してから、work を1つのトランザクションで実行する。"""
         try:
             self._ensure_constraints()
@@ -68,7 +68,7 @@ class Neo4jExecutor:
                 database=self._database,
                 bookmark_manager=self._driver.execute_query_bookmark_manager,
             ) as session:
-                session.execute_write(work, *args)
+                return session.execute_write(work, *args)
         except (Neo4jError, DriverError) as e:
             raise GraphUnavailableError("Failed to write to Neo4j") from e
 

@@ -63,6 +63,8 @@ frontend の[ナレッジ画面](../frontend/knowledge.md)が、ノート、資�
 
 ## 更新
 
+- タイトルが同じ種類の別のノードと重複する場合は 409 を返す。
+- 更新結果はコミット前に同一トランザクションで取得し、成功時に GET と同じ形式で返す。
 - 本文は JSON。省略した項目と `null` の項目は変更しない。未知の項目と、文字列でない値は 422 とする。
 - ノートは `title`、`kind`、`body`、`references`(`source_id`、`location`)、`tags`、`related_notes` を指定できる。
   `references`、`tags`、`related_notes` は、指定した種類の一覧全体で置き換える。
