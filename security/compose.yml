@@ -26,6 +26,7 @@ services:
       AUTH_ALLOWED_EMAILS: '["review@example.invalid"]'
       GOOGLE_CLIENT_ID: review
       AUTH_BASE_URL: https://backend:8000
+      FASTAPI_PUBLIC_URL: https://backend:8000
       FIRESTORE_DATABASE: review
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_PASSWORD: review-only

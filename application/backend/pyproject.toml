@@ -16,6 +16,8 @@ dependencies = [
     "google-cloud-documentai>=3.17.0",
     "python-multipart>=0.0.37",
     "google-cloud-storage>=3.18.2",
+    "fastapi[mcp]==0.170.3",
+    "uvicorn>=0.54.0",
 ]
 
 [dependency-groups]

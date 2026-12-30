@@ -199,8 +199,7 @@ flowchart LR
 - **ID トークンの検証:** `google-auth` の `verify_oauth2_token` を使う。
   `aud`、有効期限、`email_verified` を確認し、メールを `AUTH_ALLOWED_EMAILS`
   と大文字小文字を区別せず照合する。MCP 側と同じ許可リストを使う。
-- **ルートの登録:** FastMCP の `custom_route` で登録する想定。ただし、
-  FastMCP の認証が掛かるか、ミドルウェアの順序がどうなるかは実装時に確認する。
+- **ルートの登録:** FastAPI の `APIRouter` に登録し、REST 用の認証を適用する。
   CORS のプリフライト(OPTIONS)は認証の前に処理する。
 - **本文の上限:** `BodyLimitMiddleware` は MCP とそれ以外の 2 段階のみ。
   2 つの REST パスを個別の上限で扱えるようにする。`Content-Length` がない場合に、
@@ -430,8 +429,7 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
   サイズの順に検証する。`execute` は `async`。
 - 同時実行の上限は `DocumentAiRecognizer` が持つ。上限に達したら待たせず
   `RecognitionRateLimited` を送出し、429 になる。`Retry-After` は 10 秒の固定値。
-- ルートは `custom_route` で登録した。FastMCP の OAuth は `custom_route` に掛からないため、
-  ルートの先頭で `IdTokenAuthenticator` を呼ぶ。OAuth が有効なアプリでも、MCP のトークンなしで
+- ルートは `APIRouter` に登録し、`Depends` 経由で `IdTokenAuthenticator` を呼ぶ。OAuth が有効なアプリでも、MCP のトークンなしで
   ID トークンだけで呼べることをテストで確認した。CORS と本文の上限(6 MiB)も、このルートに掛かる。
 - multipart は `request.form(max_files=1, max_fields=1)` で読む。`image` がファイルでない、
   形式が不正、multipart でない場合は 422。
@@ -488,7 +486,7 @@ CLAUDE.md の運用に従い、`main` を pull してから、1 PR 1 目的で�
 | --- | --- |
 | 縦書きの読み順と、行頭の空白の扱い | 事前の検証 |
 | 受け付ける画像形式、1 分あたりの上限、1000 ページあたりの料金 | 公式ドキュメント |
-| `custom_route` に認証とミドルウェアがどう掛かるか | 順 3 で確認済み(上記)。ミドルウェア(CORS、本文の上限)は、ルートがない状態でも `http_app(middleware=...)` で効くことをテストで確認済み。認証は `custom_route` に掛からない前提で、ルート内で `IdTokenAuthenticator` を呼ぶ |
+| REST の認証とミドルウェア | FastAPI アプリで CORS と本文の上限を適用し、REST の依存関係で ID トークンを検証する。 |
 | frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | デプロイの手順は同じ Secrets を使う前提。実環境の値は未確認 |
 | 仮想スクロールのライブラリ | 既存の依存の確認 |
 | frontend の Google クライアント ID と、MCP 側の `GOOGLE_CLIENT_ID` が同じかどうか | `auth.md` と設定の確認 |

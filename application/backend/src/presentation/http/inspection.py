@@ -4,7 +4,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 import structlog
-from fastmcp import FastMCP
+from fastapi import APIRouter, Depends
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -26,13 +26,11 @@ def _error(status: int, message: str, headers: dict[str, str] | None = None) -> 
     return JSONResponse({"message": message}, status_code=status, headers=headers)
 
 
-def create_inspection_handler(
-    authenticator: IdTokenAuthenticator, inspect_graph: InspectGraph
-) -> _Handler:
+def create_inspection_handler(inspect_graph: InspectGraph) -> _Handler:
     """グラフ全体の検査を実行する。全件を読むため、同時には1つだけ実行する。"""
     running = asyncio.Lock()
 
-    async def handler(request: Request, _email: str) -> Response:
+    async def handler(request: Request) -> Response:
         if running.locked():
             return _error(
                 429,
@@ -63,12 +61,16 @@ def create_inspection_handler(
             }
         )
 
-    return require_user(authenticator, handler)
+    return handler
 
 
 def register_inspection_route(
-    mcp: FastMCP, authenticator: IdTokenAuthenticator, inspect_graph: InspectGraph
+    router: APIRouter, authenticator: IdTokenAuthenticator, inspect_graph: InspectGraph
 ) -> None:
-    mcp.custom_route(INSPECTIONS_PATH, methods=["POST"])(
-        create_inspection_handler(authenticator, inspect_graph)
+    router.add_api_route(
+        INSPECTIONS_PATH,
+        create_inspection_handler(inspect_graph),
+        methods=["POST"],
+        name="inspection",
+        dependencies=[Depends(require_user(authenticator))],
     )

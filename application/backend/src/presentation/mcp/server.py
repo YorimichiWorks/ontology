@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 import structlog
 import yaml
+from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
@@ -68,7 +69,9 @@ def _to_dict(subgraph: Subgraph) -> dict[str, Any]:
 
 
 def create_mcp_server(
+    app: FastAPI,
     container: Container,
+    path: str = "/mcp",
     auth: AuthProvider | None = None,
     allowed_emails: list[str] | None = None,
     service_account_emails: list[str] | None = None,
@@ -82,7 +85,14 @@ def create_mcp_server(
         check = allow_emails(allowed_emails or [], service_account_emails or [])
         middleware.append(AuthMiddleware(auth=check))
     # 想定外の例外の内容は返さない。ToolError のメッセージはそのまま返る。
-    mcp = FastMCP("knowledge-hub", auth=auth, middleware=middleware, mask_error_details=True)
+    mcp = app.mcp(
+        path=path,
+        name="knowledge-hub",
+        version=None,
+        auth=auth,
+        middleware=middleware,
+        mask_error_details=True,
+    )
 
     @mcp.tool(description=descriptions["search_graph"], annotations={"readOnlyHint": True})
     def search_graph(

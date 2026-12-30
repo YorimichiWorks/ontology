@@ -1,8 +1,7 @@
-from fastmcp import FastMCP
 from starlette.testclient import TestClient
 
 from core.config import Settings
-from main import build_http_middleware
+from main import build_http_app
 from presentation.http.paths import TRANSCRIPTIONS_PATH
 
 _ORIGIN = "https://app.example.com"
@@ -10,11 +9,8 @@ _ORIGIN = "https://app.example.com"
 
 def _client(frontend_origin: str | None) -> TestClient:
     settings = Settings(_env_file=None, frontend_origin=frontend_origin)
-    app = FastMCP("test").http_app(
-        path=settings.mcp_path,
-        stateless_http=True,
-        middleware=build_http_middleware(settings, auth_enabled=False),
-    )
+    app = build_http_app(settings, False)
+    app.mcp()
     return TestClient(app, base_url="http://localhost:8000")
 
 

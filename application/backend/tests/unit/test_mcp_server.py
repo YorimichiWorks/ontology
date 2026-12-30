@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import yaml
+from fastapi import FastAPI
 from fastmcp import Client
 
 from core.container import Container
@@ -46,7 +47,7 @@ def _call(
     tool: str = "search_graph",
     name: str = "search_related_nodes",
 ):
-    server = create_mcp_server(_container(**{name: use_case}))
+    server = create_mcp_server(FastAPI(), _container(**{name: use_case}))
 
     async def call():
         async with Client(server) as client:
@@ -56,7 +57,7 @@ def _call(
 
 
 def test_lists_tool_descriptions_from_yaml():
-    server = create_mcp_server(_container())
+    server = create_mcp_server(FastAPI(), _container())
     path = Path(mcp_server.__file__).with_name("tool_descriptions.yaml")
     descriptions = yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -71,7 +72,7 @@ def test_lists_tool_descriptions_from_yaml():
 
 
 def test_exposes_only_read_only_tools():
-    server = create_mcp_server(_container())
+    server = create_mcp_server(FastAPI(), _container())
 
     tools = asyncio.run(server.list_tools())
 

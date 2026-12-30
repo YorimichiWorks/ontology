@@ -14,7 +14,8 @@
 
 ```mermaid
 graph LR
-    C[MCP クライアント] -->|HTTP| S[MCP サーバー]
+    C[MCP クライアント] -->|/mcp| S[FastAPI + FastMCP]
+    R[frontend] -->|/api/v1| S
     S --> N[(Neo4j<br>ナレッジグラフ)]
     S -->|認証が有効な場合| F[(Firestore<br>OAuth の登録情報とトークン)]
     S -->|認証が有効な場合| G[Google OAuth]
@@ -26,6 +27,23 @@ graph LR
 - Cloud Run のインスタンスは入れ替わるため、OAuth の登録情報とトークンは
   サーバー内に置かず、暗号化して Firestore に置く。
 - MCP サーバーはステートレスな HTTP で動作する。
+
+## HTTP サーバー
+
+Uvicorn が `main.create_app` で組み立てた FastAPI アプリを起動する。
+REST は `APIRouter` に登録し、`Depends` で Google ID トークンを検証する。
+認証前に本文の検証エラーを返さないように、JSON 本文は認証後に読み、
+Pydantic で検証する。multipart の画像はファイル数とフィールド数も制限する。
+
+MCP は `app.mcp()` で登録する。既定のパスは `/mcp` で、`MCP_PATH` で変更できる。
+REST の依存関係は MCP に適用されない。FastMCP の認証プロバイダーと
+ツール認可を使用する。Cloud Run では `FASTAPI_PUBLIC_URL` に
+`AUTH_BASE_URL` と同じ公開 URL を指定し、MCP のホスト検証を有効に保つ。
+
+`APP_ENV=local` かつ `HOST` が `127.0.0.1`、`localhost`、`::1` の場合のみ、
+Swagger UI (`/docs`)、ReDoc (`/redoc`)、OpenAPI (`/openapi.json`) を利用できる。
+REST の呼び出しにはローカルでも ID トークンが必要。MCP ツールは
+OpenAPI に含まれないため、MCP の `tools/list` で確認する。
 
 ## 仕様書
 

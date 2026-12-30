@@ -1,9 +1,9 @@
 import pytest
-from fastmcp import FastMCP
+from fastapi import APIRouter
 from starlette.testclient import TestClient
 
 from core.config import Settings
-from main import build_http_middleware
+from main import build_http_app
 from presentation.http.auth import (
     IdTokenAuthenticator,
     IdTokenUnavailable,
@@ -25,14 +25,11 @@ class _FakeVerifier:
 
 
 def _client() -> TestClient:
-    server = FastMCP("test")
-    register_me_route(server, IdTokenAuthenticator(_FakeVerifier(), ["alice@example.com"]))
+    router = APIRouter()
+    register_me_route(router, IdTokenAuthenticator(_FakeVerifier(), ["alice@example.com"]))
     settings = Settings(_env_file=None, frontend_origin=_ORIGIN)
-    app = server.http_app(
-        path=settings.mcp_path,
-        stateless_http=True,
-        middleware=build_http_middleware(settings, auth_enabled=False),
-    )
+    app = build_http_app(settings, False)
+    app.include_router(router)
     return TestClient(app, base_url="http://localhost:8000")
 
 

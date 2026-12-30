@@ -13,7 +13,7 @@ from infrastructure.google_id_token_verifier import GoogleIdTokenVerifier
 from presentation.http.auth import IdTokenAuthenticator
 from presentation.mcp.service_token_verifier import ServiceAccountTokenVerifier
 
-_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def build_firestore_store(database: str) -> FirestoreStore:
@@ -29,7 +29,7 @@ def build_firestore_store(database: str) -> FirestoreStore:
 def build_auth(settings: Settings) -> AuthProvider | None:
     """OAuth の設定を組み立てる。認証なしはローカル起動の場合だけ許可する。"""
     if settings.google_client_id is None:
-        if settings.host not in _LOOPBACK_HOSTS:
+        if settings.host not in LOOPBACK_HOSTS:
             raise ValueError("OAuth must be configured when listening on a non-loopback host")
         return None
 

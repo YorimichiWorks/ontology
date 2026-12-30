@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from fastmcp import FastMCP
+from fastapi import APIRouter
 from starlette.testclient import TestClient
 
 from core.config import Settings
@@ -32,7 +32,7 @@ from domain.knowledge_graph.use_cases.create_knowledge_batch import (
     CreatedBatch,
     CreatedKnowledge,
 )
-from main import build_http_middleware
+from main import build_http_app
 from presentation.http.auth import (
     IdTokenAuthenticator,
     IdTokenUnavailable,
@@ -91,15 +91,12 @@ def _container() -> SimpleNamespace:
 
 
 def _call(container, method, path, token="alice", **kwargs):
-    server = FastMCP("test")
+    router = APIRouter()
     authenticator = IdTokenAuthenticator(_FakeVerifier(), ["alice@example.com"])
-    register_knowledge_routes(server, authenticator, container)
+    register_knowledge_routes(router, authenticator, container)
     settings = Settings(_env_file=None, frontend_origin=_ORIGIN)
-    app = server.http_app(
-        path=settings.mcp_path,
-        stateless_http=True,
-        middleware=build_http_middleware(settings, auth_enabled=False),
-    )
+    app = build_http_app(settings, False)
+    app.include_router(router)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     headers.update(kwargs.pop("headers", {}))
     with TestClient(app, base_url="http://localhost:8000") as client:
