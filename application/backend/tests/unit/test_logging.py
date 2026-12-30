@@ -45,9 +45,9 @@ def _call(tool, arguments, use_case, name=None):
 
     async def call():
         async with Client(server) as client:
-            await client.call_tool(tool, arguments, raise_on_error=False)
+            return await client.call_tool(tool, arguments, raise_on_error=False)
 
-    asyncio.run(call())
+    return asyncio.run(call())
 
 
 def _tool_call(logs):
@@ -134,14 +134,24 @@ def test_records_invalid_arguments_without_values(read_logs):
 
 def test_links_connection_failure_to_tool_call(read_logs):
     use_case = MagicMock()
-    use_case.execute.side_effect = GraphUnavailableError("x")
+    error = GraphUnavailableError("private-query")
+    error.__cause__ = RuntimeError("bolt://private-host private-token")
+    use_case.execute.side_effect = error
 
-    _call("list_tags", {}, use_case)
+    result = _call("list_notes", {"tag": "private-tag"}, use_case)
     logs = read_logs()
     [failure] = [log for log in logs if log["message"] == "graph_access_failed"]
 
     assert failure["request_id"] == _tool_call(logs)["request_id"]
-    assert "GraphUnavailableError" in failure["exception"]
+    assert failure["error_type"] == "GraphUnavailableError"
+    assert failure["cause"] == "RuntimeError"
+    assert failure["severity"] == "ERROR"
+    assert result.is_error
+    assert (
+        result.content[0].text == "ナレッジグラフに接続できません。時間をおいて再試行してください。"
+    )
+    assert "private-" not in json.dumps(logs) + str(result)
+    assert all("exception" not in entry for entry in logs)
 
 
 def test_records_authorization_denial(read_logs):

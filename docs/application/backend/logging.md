@@ -16,7 +16,7 @@ MCP サーバーは、1行1JSON のログを標準出力に出す。Cloud Run �
 | `message` | 出すとき | 主な項目 |
 | --- | --- | --- |
 | `tool_call` | ツールの呼び出しごとに1件 | `tool`、`outcome`、`error_type`、`duration_ms`、`user_id`、`request_id` |
-| `graph_access_failed` | Neo4j を利用できない | `error_type`、`exception`、`user_id`、`request_id` |
+| `graph_access_failed` | Neo4j を利用できない | `error_type`、`cause`、`user_id`、`request_id` |
 | `rate_limited` | [回数の制限](access-control.md#回数の制限)で拒否した | `path`、`status`、`retry_after` |
 
 FastMCP や uvicorn などのログも同じ形式で出す。
@@ -39,7 +39,7 @@ FastMCP や uvicorn などのログも同じ形式で出す。
 記録しない。ノートの本文や検索語は利用者の知識そのもので、ログに複製しない。
 アクセスログのパスは、認可コードなどが載り得るクエリ文字列を除く。
 
-例外はスタックトレースを残し、ローカル変数の値は出さない。原因を追うためで
+MCP の接続障害は例外と原因の型名だけを記録する。その他の予期しない例外はスタックトレースを残し、ローカル変数の値は出さない。原因を追うためで
 ある。例外の文面には、接続先などが含まれ得る。
 
 ライブラリが出すログの文面は制御していない。FastMCP は、保存先にない認可コードで
