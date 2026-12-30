@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi import APIRouter
+from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 from core.config import Settings
@@ -733,3 +734,16 @@ def test_import_body_limit(size, status):
     response = _call(container, "POST", "/api/v1/imports", json=body)
 
     assert response.status_code == status
+
+
+def test_whitelists_detail_and_nested_fields():
+    container = _container()
+    detail = {f.name: getattr(_NOTE, f.name) for f in fields(_NOTE)}
+    detail["related_notes"] = (SimpleNamespace(id="note-2", title="運動", secret="private"),)
+    container.get_note.execute.return_value = SimpleNamespace(**detail, secret="private")
+    response = _call(container, "GET", "/api/v1/notes/note-1")
+    assert response.json()["related_notes"] == [{"id": "note-2", "title": "運動"}]
+    assert "private" not in response.text
+    container.get_note.execute.return_value.title = 123
+    with pytest.raises(ValidationError):
+        _call(container, "GET", "/api/v1/notes/note-1")

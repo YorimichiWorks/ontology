@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +12,6 @@ from core.container import Container
 from domain.knowledge_graph.entities.knowledge_summary import KnowledgeSummary
 from domain.knowledge_graph.entities.node import Node
 from domain.knowledge_graph.entities.subgraph import Subgraph
-from domain.knowledge_graph.entities.tag_count import TagCount
 from domain.knowledge_graph.errors import (
     GraphUnavailableError,
     InvalidSearchError,
@@ -170,7 +170,7 @@ def test_list_tools_pass_arguments_and_convert_result(tool, arguments, expected_
 
 def test_list_tags_converts_result():
     use_case = MagicMock()
-    use_case.execute.return_value = [TagCount("睡眠", 2)]
+    use_case.execute.return_value = [SimpleNamespace(name="睡眠", note_count=2, secret="private")]
 
     result = _call(use_case, {}, "list_tags", "list_tags")
 

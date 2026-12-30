@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Sequence
-from dataclasses import asdict
 from typing import Any
 
 import structlog
@@ -23,6 +22,7 @@ from domain.knowledge_graph.use_cases.create_knowledge_batch import (
     BatchReference,
     BatchSource,
 )
+from presentation import knowledge_responses as dto
 from presentation.http.auth import IdTokenAuthenticator
 from presentation.http.knowledge_schemas import (
     BatchCreate,
@@ -116,7 +116,7 @@ def _to_batch_note(note: BatchNoteBody) -> BatchNote:
     )
 
 
-def _search_results(subgraph: Subgraph) -> dict[str, Any]:
+def _search_results(subgraph: Subgraph) -> dto.SearchResponse:
     """起点ノードだけを、順位順の一覧にする。周辺ノードは詳細の関連で辿る。"""
     by_key = {node.key: node for node in subgraph.nodes}
     results = []
@@ -135,7 +135,7 @@ def _search_results(subgraph: Subgraph) -> dict[str, Any]:
                 "kind": properties.get("kind"),
             }
         )
-    return {"results": results, "truncated": subgraph.truncated}
+    return dto.SearchResponse(results=results, truncated=subgraph.truncated)
 
 
 def register_knowledge_routes(
@@ -149,7 +149,7 @@ def register_knowledge_routes(
         kind: str | None = None,
         limit: str | None = None,
         offset: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dto.NoteListResponse:
         notes = await asyncio.to_thread(
             container.list_notes.execute,
             tag,
@@ -157,37 +157,37 @@ def register_knowledge_routes(
             _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
             _int_param(offset, "offset", 0),
         )
-        return {"notes": [asdict(note) for note in notes]}
+        return dto.NoteListResponse.model_validate({"notes": notes})
 
     @api.get(SOURCES_PATH)
     async def list_sources(
         kind: str | None = None, limit: str | None = None, offset: str | None = None
-    ) -> dict[str, Any]:
+    ) -> dto.SourceListResponse:
         sources = await asyncio.to_thread(
             container.list_sources.execute,
             kind,
             _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
             _int_param(offset, "offset", 0),
         )
-        return {"sources": [asdict(source) for source in sources]}
+        return dto.SourceListResponse.model_validate({"sources": sources})
 
     @api.get(TAGS_PATH)
-    async def list_tags() -> dict[str, Any]:
+    async def list_tags() -> dto.TagListResponse:
         tags = await asyncio.to_thread(container.list_tags.execute)
-        return {"tags": [asdict(tag) for tag in tags]}
+        return dto.TagListResponse.model_validate({"tags": tags})
 
     @api.get(f"{NOTES_PATH}/{{id:path}}")
-    async def get_note(id: str) -> dict[str, Any]:
+    async def get_note(id: str) -> dto.NoteResponse:
         note = await asyncio.to_thread(container.get_note.execute, id)
-        return asdict(note)
+        return dto.NoteResponse.model_validate(note)
 
     @api.get(f"{SOURCES_PATH}/{{id:path}}")
-    async def get_source(id: str) -> dict[str, Any]:
+    async def get_source(id: str) -> dto.SourceResponse:
         source = await asyncio.to_thread(container.get_source.execute, id)
-        return asdict(source)
+        return dto.SourceResponse.model_validate(source)
 
     @api.post(NOTES_PATH, status_code=201)
-    async def create_note(request: Request) -> dict[str, Any]:
+    async def create_note(request: Request) -> dto.CreatedResponse:
         new = parse_body(NoteCreate, await _json_body(request))
         id = await asyncio.to_thread(
             container.create_note.execute,
@@ -198,28 +198,28 @@ def register_knowledge_routes(
             tags=new.tags or [],
             related_notes=new.related_notes or [],
         )
-        return {"id": id}
+        return dto.CreatedResponse(id=id)
 
     @api.post(SOURCES_PATH, status_code=201)
-    async def create_source(request: Request) -> dict[str, Any]:
+    async def create_source(request: Request) -> dto.CreatedResponse:
         new = parse_body(SourceCreate, await _json_body(request))
         id = await asyncio.to_thread(
             container.create_source.execute, new.title, new.kind, new.url, new.summary
         )
-        return {"id": id}
+        return dto.CreatedResponse(id=id)
 
     @api.post(IMPORTS_PATH, status_code=201)
-    async def import_knowledge(request: Request) -> dict[str, Any]:
+    async def import_knowledge(request: Request) -> dto.BatchCreatedResponse:
         batch = parse_body(BatchCreate, await _json_body(request))
         created = await asyncio.to_thread(
             container.create_knowledge_batch.execute,
             [BatchSource(**source.model_dump()) for source in batch.sources or []],
             [_to_batch_note(note) for note in batch.notes or []],
         )
-        return asdict(created)
+        return dto.BatchCreatedResponse.model_validate(created)
 
     @api.patch(f"{NOTES_PATH}/{{id:path}}")
-    async def update_note(id: str, request: Request) -> dict[str, Any]:
+    async def update_note(id: str, request: Request) -> dto.NoteResponse:
         patch = parse_body(NotePatch, await _json_body(request))
         update = NoteUpdate(
             title=patch.title,
@@ -239,7 +239,7 @@ def register_knowledge_routes(
         return await get_note(id)
 
     @api.patch(f"{SOURCES_PATH}/{{id:path}}")
-    async def update_source(id: str, request: Request) -> dict[str, Any]:
+    async def update_source(id: str, request: Request) -> dto.SourceResponse:
         patch = parse_body(SourcePatch, await _json_body(request))
         await asyncio.to_thread(
             container.update_source.execute, id, patch.title, patch.kind, patch.url, patch.summary
@@ -247,22 +247,22 @@ def register_knowledge_routes(
         return await get_source(id)
 
     @api.delete(f"{NOTES_PATH}/{{id:path}}")
-    async def delete_note(id: str) -> dict[str, Any]:
+    async def delete_note(id: str) -> dto.DeletedResponse:
         await asyncio.to_thread(container.delete_note.execute, id)
-        return {"id": id, "status": "deleted"}
+        return dto.DeletedResponse(id=id)
 
     @api.delete(f"{SOURCES_PATH}/{{id:path}}")
-    async def delete_source(id: str, force: str | None = None) -> dict[str, Any]:
+    async def delete_source(id: str, force: str | None = None) -> dto.DeletedResponse:
         await asyncio.to_thread(container.delete_source.execute, id, force == "true")
-        return {"id": id, "status": "deleted"}
+        return dto.DeletedResponse(id=id)
 
     @api.delete(f"{TAGS_PATH}/{{name:path}}")
-    async def delete_tag(name: str, force: str | None = None) -> dict[str, Any]:
+    async def delete_tag(name: str, force: str | None = None) -> dto.DeletedTagResponse:
         await asyncio.to_thread(container.delete_tag.execute, name, force == "true")
-        return {"name": name.strip(), "status": "deleted"}
+        return dto.DeletedTagResponse(name=name.strip())
 
     @api.get(SEARCH_PATH)
-    async def search(q: str = "") -> dict[str, Any]:
+    async def search(q: str = "") -> dto.SearchResponse:
         subgraph = await asyncio.to_thread(container.search_related_nodes.execute, q)
         return _search_results(subgraph)
 

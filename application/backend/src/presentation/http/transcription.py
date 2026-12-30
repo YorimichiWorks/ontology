@@ -28,11 +28,17 @@ from presentation.http.require_user import require_user
 # Document AI の分あたりの上限に当たった場合に、待ってもらう秒数
 _RETRY_AFTER_SECONDS = 10
 
-_Handler = Callable[[Request], Awaitable[Response]]
-
 
 def _error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
     return JSONResponse({"message": message}, status_code=status, headers=headers)
+
+
+class TranscriptionResponse(BaseModel):
+    text: str
+
+
+class TranscriptFormatResponse(TranscriptionResponse):
+    failed_pages: list[int]
 
 
 class _PageInput(BaseModel):
@@ -45,8 +51,11 @@ class _FormatRequest(BaseModel):
     format: TranscriptFormat = TranscriptFormat.TEXT
 
 
+_Handler = Callable[[Request], Awaitable[Response | TranscriptionResponse]]
+
+
 def create_transcription_handler(transcribe_image: TranscribeImage) -> _Handler:
-    async def handler(request: Request) -> Response:
+    async def handler(request: Request) -> Response | TranscriptionResponse:
         try:
             async with request.form(max_files=1, max_fields=1) as form:
                 image = form.get("image")
@@ -73,13 +82,13 @@ def create_transcription_handler(transcribe_image: TranscribeImage) -> _Handler:
             )
         except RecognitionFailed:
             return _error(502, "文字起こしに失敗しました。")
-        return JSONResponse({"text": text})
+        return TranscriptionResponse(text=text)
 
     return handler
 
 
 def create_format_handler(format_transcript: FormatTranscript) -> _Handler:
-    async def handler(request: Request) -> Response:
+    async def handler(request: Request) -> Response | TranscriptionResponse:
         try:
             body = _FormatRequest.model_validate(json.loads(await request.body()))
         except (ValueError, ValidationError):
@@ -93,7 +102,7 @@ def create_format_handler(format_transcript: FormatTranscript) -> _Handler:
             return _error(422, "ページ数が上限を超えています。")
         except InvalidPage:
             return _error(422, "失敗したページに本文は指定できません。")
-        return JSONResponse(
+        return TranscriptFormatResponse.model_validate(
             {
                 "text": transcript.text,
                 "failed_pages": list(transcript.failed_pages),
@@ -114,6 +123,7 @@ def register_transcription_routes(
         create_transcription_handler(transcribe_image),
         methods=["POST"],
         name="transcription",
+        response_model=TranscriptionResponse,
         dependencies=[Depends(require_user(authenticator))],
     )
     router.add_api_route(
@@ -121,5 +131,6 @@ def register_transcription_routes(
         create_format_handler(format_transcript),
         methods=["POST"],
         name="format",
+        response_model=TranscriptFormatResponse,
         dependencies=[Depends(require_user(authenticator))],
     )

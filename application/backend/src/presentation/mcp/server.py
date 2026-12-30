@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -24,6 +23,7 @@ from domain.knowledge_graph.limits import (
     MAX_SEARCH_NAME_LENGTH,
     MAX_TAG_LENGTH,
 )
+from presentation import knowledge_responses as dto
 from presentation.mcp.access import allow_emails
 from presentation.mcp.tool_logging import ToolLoggingMiddleware
 
@@ -51,6 +51,7 @@ def _tool_errors() -> Iterator[None]:
 
 
 def _to_dict(subgraph: Subgraph) -> dict[str, Any]:
+    # properties はドメインが資料本文を除外した後の動的な公開マップ。
     return {
         "start_node_ids": list(subgraph.start_keys),
         "nodes": [
@@ -106,7 +107,9 @@ def create_mcp_server(
     @mcp.tool(description=descriptions["list_tags"], annotations={"readOnlyHint": True})
     def list_tags() -> dict[str, Any]:
         with _tool_errors():
-            return {"tags": [asdict(tag) for tag in container.list_tags.execute()]}
+            return dto.TagListResponse.model_validate(
+                {"tags": container.list_tags.execute()}
+            ).model_dump(mode="json")
 
     @mcp.tool(description=descriptions["list_notes"], annotations={"readOnlyHint": True})
     def list_notes(
@@ -117,7 +120,7 @@ def create_mcp_server(
     ) -> dict[str, Any]:
         with _tool_errors():
             notes = container.list_notes.execute(tag, kind, limit, offset)
-        return {"notes": [asdict(note) for note in notes]}
+        return dto.NoteListResponse.model_validate({"notes": notes}).model_dump(mode="json")
 
     @mcp.tool(description=descriptions["list_sources"], annotations={"readOnlyHint": True})
     def list_sources(
@@ -127,6 +130,6 @@ def create_mcp_server(
     ) -> dict[str, Any]:
         with _tool_errors():
             sources = container.list_sources.execute(kind, limit, offset)
-        return {"sources": [asdict(source) for source in sources]}
+        return dto.SourceListResponse.model_validate({"sources": sources}).model_dump(mode="json")
 
     return mcp
