@@ -1,5 +1,5 @@
 import pytest
-from fastmcp import FastMCP
+from fastapi import APIRouter
 from fastmcp.server.auth.providers.google import GoogleProvider
 from key_value.aio.stores.memory import MemoryStore
 from starlette.testclient import TestClient
@@ -10,7 +10,7 @@ from domain.transcription.errors import RecognitionFailed, RecognitionRateLimite
 from domain.transcription.limits import MAX_IMAGE_BYTES
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
-from main import build_http_middleware
+from main import build_http_app
 from presentation.http.auth import Forbidden, IdTokenUnavailable, Unauthorized
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.http.transcription import register_transcription_routes
@@ -54,14 +54,14 @@ def _client(recognizer: FakeRecognizer, oauth: bool = True) -> TestClient:
             jwt_signing_key="k" * 40,
             client_storage=MemoryStore(),
         )
-    server = FastMCP("test", auth=auth)
+    router = APIRouter()
     register_transcription_routes(
-        server, FakeAuthenticator(), TranscribeImage(recognizer), FormatTranscript()
+        router, FakeAuthenticator(), TranscribeImage(recognizer), FormatTranscript()
     )
     settings = Settings(_env_file=None, auth_rate_limit_per_minute=1000)
-    app = server.http_app(
-        path="/mcp", stateless_http=True, middleware=build_http_middleware(settings, oauth)
-    )
+    app = build_http_app(settings, oauth)
+    app.include_router(router)
+    app.mcp(auth=auth)
     return TestClient(app, base_url="http://localhost:8000")
 
 

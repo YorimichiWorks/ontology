@@ -6,8 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 import structlog
+from fastapi import FastAPI
 from fastmcp import Client
 from fastmcp.server.auth import AccessToken
+from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from test_mcp_server import _container
 
 from core.logging_config import configure_logging
@@ -39,7 +41,7 @@ def read_logs():
 
 
 def _call(tool, arguments, use_case, name=None):
-    server = create_mcp_server(_container(**{name or tool: use_case}))
+    server = create_mcp_server(FastAPI(), _container(**{name or tool: use_case}))
 
     async def call():
         async with Client(server) as client:
@@ -144,7 +146,9 @@ def test_links_connection_failure_to_tool_call(read_logs):
 
 def test_records_authorization_denial(read_logs):
     # インメモリの接続は認可を省くため、ミドルウェアの順序は HTTP と同じ経路で確かめる。
-    server = create_mcp_server(_container(), auth=MagicMock(), allowed_emails=[])
+    server = create_mcp_server(
+        FastAPI(), _container(), auth=StaticTokenVerifier(tokens={}), allowed_emails=[]
+    )
     kinds = [type(m).__name__ for m in server.middleware]
 
     assert kinds.index("ToolLoggingMiddleware") < kinds.index("AuthMiddleware")

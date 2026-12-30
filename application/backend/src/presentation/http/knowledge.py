@@ -1,12 +1,12 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
 
 import structlog
-from fastmcp import FastMCP
+from fastapi import APIRouter, Depends, FastAPI
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 
 from core.container import Container
 from domain.knowledge_graph.entities.note import NoteUpdate, Reference
@@ -46,7 +46,6 @@ from presentation.http.require_user import require_user
 
 logger = structlog.get_logger(__name__)
 
-_Call = Callable[[Request], Awaitable[dict[str, Any]]]
 
 # 業務上の失敗を、HTTP のステータスに対応させる。
 _STATUS_BY_ERROR: tuple[tuple[type[Exception], int], ...] = (
@@ -57,31 +56,28 @@ _STATUS_BY_ERROR: tuple[tuple[type[Exception], int], ...] = (
 )
 
 
-def _error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
-    return JSONResponse({"message": message}, status_code=status, headers=headers)
+def register_knowledge_errors(app: FastAPI) -> None:
+    @app.exception_handler(GraphUnavailableError)
+    async def unavailable(request: Request, error: GraphUnavailableError) -> JSONResponse:
+        # 原因の詳細には接続先が含まれ得るため、型名だけを残す。
+        logger.warning(
+            "knowledge_request_failed",
+            error=type(error).__name__,
+            cause=type(error.__cause__).__name__,
+        )
+        return JSONResponse(
+            {"message": "ナレッジグラフに接続できません。時間をおいて再試行してください。"},
+            status_code=503,
+        )
 
+    def error_handler(status: int):
+        async def handler(request: Request, error: Exception) -> JSONResponse:
+            return JSONResponse({"message": str(error)}, status_code=status)
 
-def _authenticated(
-    authenticator: IdTokenAuthenticator, call: _Call, status_code: int = 200
-) -> Callable:
-    """認証し、call の結果を JSON で返す。業務上の失敗はステータスに変換する。"""
+        return handler
 
-    async def handler(request: Request, _email: str) -> Response:
-        try:
-            return JSONResponse(await call(request), status_code=status_code)
-        except GraphUnavailableError as e:
-            # 原因の詳細には接続先が含まれ得るため、型名だけを残す。
-            logger.warning(
-                "knowledge_request_failed", error=type(e).__name__, cause=type(e.__cause__).__name__
-            )
-            return _error(503, "ナレッジグラフに接続できません。時間をおいて再試行してください。")
-        except Exception as e:
-            for error_type, status in _STATUS_BY_ERROR:
-                if isinstance(e, error_type):
-                    return _error(status, str(e))
-            raise
-
-    return require_user(authenticator, handler)
+    for error_type, status in _STATUS_BY_ERROR:
+        app.add_exception_handler(error_type, error_handler(status))
 
 
 async def _json_body(request: Request) -> Any:
@@ -91,18 +87,13 @@ async def _json_body(request: Request) -> Any:
         raise RequestInvalid("リクエストの本文が JSON ではありません。") from None
 
 
-def _int_param(request: Request, name: str, default: int) -> int:
-    value = request.query_params.get(name)
+def _int_param(value: str | None, name: str, default: int) -> int:
     if value is None:
         return default
     try:
         return int(value)
     except ValueError:
         raise RequestInvalid(f"{name} は整数で指定してください。") from None
-
-
-def _bool_param(request: Request, name: str) -> bool:
-    return request.query_params.get(name) == "true"
 
 
 def _to_references(items: Sequence[ReferenceBody] | None) -> list[Reference] | None:
@@ -148,43 +139,54 @@ def _search_results(subgraph: Subgraph) -> dict[str, Any]:
 
 
 def register_knowledge_routes(
-    mcp: FastMCP, authenticator: IdTokenAuthenticator, container: Container
+    router: APIRouter, authenticator: IdTokenAuthenticator, container: Container
 ) -> None:
-    def route(path: str, method: str, call: _Call, status_code: int = 200) -> None:
-        handler = _authenticated(authenticator, call, status_code)
-        mcp.custom_route(path, methods=[method])(handler)
+    api = APIRouter(dependencies=[Depends(require_user(authenticator))])
 
-    async def list_notes(request: Request) -> dict[str, Any]:
+    @api.get(NOTES_PATH)
+    async def list_notes(
+        tag: str | None = None,
+        kind: str | None = None,
+        limit: str | None = None,
+        offset: str | None = None,
+    ) -> dict[str, Any]:
         notes = await asyncio.to_thread(
             container.list_notes.execute,
-            request.query_params.get("tag"),
-            request.query_params.get("kind"),
-            _int_param(request, "limit", DEFAULT_LIST_LIMIT),
-            _int_param(request, "offset", 0),
+            tag,
+            kind,
+            _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
+            _int_param(offset, "offset", 0),
         )
         return {"notes": [asdict(note) for note in notes]}
 
-    async def list_sources(request: Request) -> dict[str, Any]:
+    @api.get(SOURCES_PATH)
+    async def list_sources(
+        kind: str | None = None, limit: str | None = None, offset: str | None = None
+    ) -> dict[str, Any]:
         sources = await asyncio.to_thread(
             container.list_sources.execute,
-            request.query_params.get("kind"),
-            _int_param(request, "limit", DEFAULT_LIST_LIMIT),
-            _int_param(request, "offset", 0),
+            kind,
+            _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
+            _int_param(offset, "offset", 0),
         )
         return {"sources": [asdict(source) for source in sources]}
 
-    async def list_tags(request: Request) -> dict[str, Any]:
+    @api.get(TAGS_PATH)
+    async def list_tags() -> dict[str, Any]:
         tags = await asyncio.to_thread(container.list_tags.execute)
         return {"tags": [asdict(tag) for tag in tags]}
 
-    async def get_note(request: Request) -> dict[str, Any]:
-        note = await asyncio.to_thread(container.get_note.execute, request.path_params["id"])
+    @api.get(f"{NOTES_PATH}/{{id:path}}")
+    async def get_note(id: str) -> dict[str, Any]:
+        note = await asyncio.to_thread(container.get_note.execute, id)
         return asdict(note)
 
-    async def get_source(request: Request) -> dict[str, Any]:
-        source = await asyncio.to_thread(container.get_source.execute, request.path_params["id"])
+    @api.get(f"{SOURCES_PATH}/{{id:path}}")
+    async def get_source(id: str) -> dict[str, Any]:
+        source = await asyncio.to_thread(container.get_source.execute, id)
         return asdict(source)
 
+    @api.post(NOTES_PATH, status_code=201)
     async def create_note(request: Request) -> dict[str, Any]:
         new = parse_body(NoteCreate, await _json_body(request))
         id = await asyncio.to_thread(
@@ -198,6 +200,7 @@ def register_knowledge_routes(
         )
         return {"id": id}
 
+    @api.post(SOURCES_PATH, status_code=201)
     async def create_source(request: Request) -> dict[str, Any]:
         new = parse_body(SourceCreate, await _json_body(request))
         id = await asyncio.to_thread(
@@ -205,6 +208,7 @@ def register_knowledge_routes(
         )
         return {"id": id}
 
+    @api.post(IMPORTS_PATH, status_code=201)
     async def import_knowledge(request: Request) -> dict[str, Any]:
         batch = parse_body(BatchCreate, await _json_body(request))
         created = await asyncio.to_thread(
@@ -214,8 +218,8 @@ def register_knowledge_routes(
         )
         return asdict(created)
 
-    async def update_note(request: Request) -> dict[str, Any]:
-        id = request.path_params["id"]
+    @api.patch(f"{NOTES_PATH}/{{id:path}}")
+    async def update_note(id: str, request: Request) -> dict[str, Any]:
         patch = parse_body(NotePatch, await _json_body(request))
         update = NoteUpdate(
             title=patch.title,
@@ -232,50 +236,34 @@ def register_knowledge_routes(
             remove_related_notes=patch.remove_related_notes,
         )
         await asyncio.to_thread(container.update_note.execute, id, update)
-        return await get_note(request)
+        return await get_note(id)
 
-    async def update_source(request: Request) -> dict[str, Any]:
-        id = request.path_params["id"]
+    @api.patch(f"{SOURCES_PATH}/{{id:path}}")
+    async def update_source(id: str, request: Request) -> dict[str, Any]:
         patch = parse_body(SourcePatch, await _json_body(request))
         await asyncio.to_thread(
             container.update_source.execute, id, patch.title, patch.kind, patch.url, patch.summary
         )
-        return await get_source(request)
+        return await get_source(id)
 
-    async def delete_note(request: Request) -> dict[str, Any]:
-        id = request.path_params["id"]
+    @api.delete(f"{NOTES_PATH}/{{id:path}}")
+    async def delete_note(id: str) -> dict[str, Any]:
         await asyncio.to_thread(container.delete_note.execute, id)
         return {"id": id, "status": "deleted"}
 
-    async def delete_source(request: Request) -> dict[str, Any]:
-        id = request.path_params["id"]
-        force = _bool_param(request, "force")
-        await asyncio.to_thread(container.delete_source.execute, id, force)
+    @api.delete(f"{SOURCES_PATH}/{{id:path}}")
+    async def delete_source(id: str, force: str | None = None) -> dict[str, Any]:
+        await asyncio.to_thread(container.delete_source.execute, id, force == "true")
         return {"id": id, "status": "deleted"}
 
-    async def delete_tag(request: Request) -> dict[str, Any]:
-        name = request.path_params["name"]
-        force = _bool_param(request, "force")
-        await asyncio.to_thread(container.delete_tag.execute, name, force)
+    @api.delete(f"{TAGS_PATH}/{{name:path}}")
+    async def delete_tag(name: str, force: str | None = None) -> dict[str, Any]:
+        await asyncio.to_thread(container.delete_tag.execute, name, force == "true")
         return {"name": name.strip(), "status": "deleted"}
 
-    async def search(request: Request) -> dict[str, Any]:
-        subgraph = await asyncio.to_thread(
-            container.search_related_nodes.execute, request.query_params.get("q", "")
-        )
+    @api.get(SEARCH_PATH)
+    async def search(q: str = "") -> dict[str, Any]:
+        subgraph = await asyncio.to_thread(container.search_related_nodes.execute, q)
         return _search_results(subgraph)
 
-    route(IMPORTS_PATH, "POST", import_knowledge, 201)
-    route(NOTES_PATH, "GET", list_notes)
-    route(NOTES_PATH, "POST", create_note, 201)
-    route(f"{NOTES_PATH}/{{id:path}}", "GET", get_note)
-    route(f"{NOTES_PATH}/{{id:path}}", "PATCH", update_note)
-    route(f"{NOTES_PATH}/{{id:path}}", "DELETE", delete_note)
-    route(SOURCES_PATH, "GET", list_sources)
-    route(SOURCES_PATH, "POST", create_source, 201)
-    route(f"{SOURCES_PATH}/{{id:path}}", "GET", get_source)
-    route(f"{SOURCES_PATH}/{{id:path}}", "PATCH", update_source)
-    route(f"{SOURCES_PATH}/{{id:path}}", "DELETE", delete_source)
-    route(TAGS_PATH, "GET", list_tags)
-    route(f"{TAGS_PATH}/{{name:path}}", "DELETE", delete_tag)
-    route(SEARCH_PATH, "GET", search)
+    router.include_router(api)

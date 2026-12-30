@@ -1,7 +1,7 @@
 import json
 from collections.abc import Awaitable, Callable
 
-from fastmcp import FastMCP
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
@@ -45,10 +45,8 @@ class _FormatRequest(BaseModel):
     format: TranscriptFormat = TranscriptFormat.TEXT
 
 
-def create_transcription_handler(
-    authenticator: IdTokenAuthenticator, transcribe_image: TranscribeImage
-) -> _Handler:
-    async def handler(request: Request, _email: str) -> Response:
+def create_transcription_handler(transcribe_image: TranscribeImage) -> _Handler:
+    async def handler(request: Request) -> Response:
         try:
             async with request.form(max_files=1, max_fields=1) as form:
                 image = form.get("image")
@@ -77,13 +75,11 @@ def create_transcription_handler(
             return _error(502, "文字起こしに失敗しました。")
         return JSONResponse({"text": text})
 
-    return require_user(authenticator, handler)
+    return handler
 
 
-def create_format_handler(
-    authenticator: IdTokenAuthenticator, format_transcript: FormatTranscript
-) -> _Handler:
-    async def handler(request: Request, _email: str) -> Response:
+def create_format_handler(format_transcript: FormatTranscript) -> _Handler:
+    async def handler(request: Request) -> Response:
         try:
             body = _FormatRequest.model_validate(json.loads(await request.body()))
         except (ValueError, ValidationError):
@@ -104,18 +100,26 @@ def create_format_handler(
             }
         )
 
-    return require_user(authenticator, handler)
+    return handler
 
 
 def register_transcription_routes(
-    mcp: FastMCP,
+    router: APIRouter,
     authenticator: IdTokenAuthenticator,
     transcribe_image: TranscribeImage,
     format_transcript: FormatTranscript,
 ) -> None:
-    mcp.custom_route(TRANSCRIPTIONS_PATH, methods=["POST"])(
-        create_transcription_handler(authenticator, transcribe_image)
+    router.add_api_route(
+        TRANSCRIPTIONS_PATH,
+        create_transcription_handler(transcribe_image),
+        methods=["POST"],
+        name="transcription",
+        dependencies=[Depends(require_user(authenticator))],
     )
-    mcp.custom_route(TRANSCRIPT_FORMAT_PATH, methods=["POST"])(
-        create_format_handler(authenticator, format_transcript)
+    router.add_api_route(
+        TRANSCRIPT_FORMAT_PATH,
+        create_format_handler(format_transcript),
+        methods=["POST"],
+        name="format",
+        dependencies=[Depends(require_user(authenticator))],
     )

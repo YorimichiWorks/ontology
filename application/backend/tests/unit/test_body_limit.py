@@ -1,11 +1,10 @@
 import pytest
-from fastmcp import FastMCP
 from fastmcp.server.auth.providers.google import GoogleProvider
 from key_value.aio.stores.memory import MemoryStore
 from starlette.testclient import TestClient
 
 from core.config import Settings
-from main import build_http_middleware
+from main import build_http_app
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 
 _MCP_LIMIT = 2048
@@ -34,11 +33,8 @@ def _client(auth_enabled: bool) -> TestClient:
         transcription_max_body_bytes=_TRANSCRIPTION_LIMIT,
         transcript_format_max_body_bytes=_FORMAT_LIMIT,
     )
-    app = FastMCP("test", auth=auth).http_app(
-        path=settings.mcp_path,
-        stateless_http=True,
-        middleware=build_http_middleware(settings, auth_enabled),
-    )
+    app = build_http_app(settings, auth_enabled)
+    app.mcp(auth=auth)
     return TestClient(app, base_url="http://localhost:8000")
 
 

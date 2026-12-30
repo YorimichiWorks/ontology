@@ -1,9 +1,11 @@
+import json
 import time
 from types import SimpleNamespace
 
 import pytest
 import structlog
 from cryptography.fernet import Fernet
+from fastapi import FastAPI
 from fastmcp.server.auth import MultiAuth
 from google.auth.exceptions import TransportError
 from key_value.aio.stores.memory import MemoryStore
@@ -37,6 +39,7 @@ def _settings(**overrides) -> Settings:
 @pytest.fixture(autouse=True)
 def fake_google(monkeypatch):
     """トークン文字列をメールアドレスとして扱い、aud が違う場合は拒否する。"""
+    monkeypatch.setenv("FASTAPI_PUBLIC_URL", _BASE_URL)
     monkeypatch.setattr("core.auth.build_firestore_store", lambda _: MemoryStore())
 
     def verify(token, request, audience):
@@ -49,13 +52,15 @@ def fake_google(monkeypatch):
 
 def _rpc(token: str, method: str, params: dict, settings: Settings | None = None):
     settings = settings or _settings()
-    server = create_mcp_server(
+    app = FastAPI()
+    create_mcp_server(
+        app,
         _container(),
         auth=build_auth(settings),
         allowed_emails=settings.auth_allowed_emails,
         service_account_emails=settings.auth_service_account_emails,
     )
-    app = server.http_app(path="/mcp", stateless_http=True, json_response=True)
+
     with TestClient(app, base_url=_BASE_URL) as client:
         return client.post(
             "/mcp",
@@ -67,17 +72,22 @@ def _rpc(token: str, method: str, params: dict, settings: Settings | None = None
         )
 
 
+def _result(response):
+    data = next(line for line in response.text.splitlines() if line.startswith("data: "))
+    return json.loads(data.removeprefix("data: "))["result"]
+
+
 def test_service_account_lists_only_read_tools():
     response = _rpc(_AGENT, "tools/list", {})
 
     assert response.status_code == 200
-    assert {tool["name"] for tool in response.json()["result"]["tools"]} == _READ_TOOLS
+    assert {tool["name"] for tool in _result(response)["tools"]} == _READ_TOOLS
 
 
 def test_service_account_can_call_read_tool():
     response = _rpc(_AGENT, "tools/call", {"name": "list_tags", "arguments": {}})
 
-    assert response.json()["result"]["isError"] is False
+    assert _result(response)["isError"] is False
 
 
 def test_service_account_is_denied_tools_outside_allow_list():
@@ -93,7 +103,7 @@ def test_service_account_stays_read_only_when_listed_as_user():
 
     response = _rpc(_AGENT, "tools/list", {}, settings)
 
-    assert {tool["name"] for tool in response.json()["result"]["tools"]} == _READ_TOOLS
+    assert {tool["name"] for tool in _result(response)["tools"]} == _READ_TOOLS
 
 
 @pytest.mark.parametrize("token", ["other@project.iam.gserviceaccount.com", "broken"])
@@ -124,3 +134,18 @@ def test_keeps_oauth_endpoints():
 
 def test_oauth_only_without_service_accounts():
     assert not isinstance(build_auth(_settings(auth_service_account_emails=[])), MultiAuth)
+
+
+def test_oauth_discovery_through_fastapi():
+    app = FastAPI()
+    create_mcp_server(app, _container(), auth=build_auth(_settings()))
+    with TestClient(app, base_url=_BASE_URL) as client:
+        response = client.get("/.well-known/oauth-authorization-server")
+        assert response.status_code == 200
+        metadata = response.json()
+        assert metadata["token_endpoint"] == f"{_BASE_URL}/token"
+        assert metadata["authorization_endpoint"] == f"{_BASE_URL}/authorize"
+        assert metadata["registration_endpoint"] == f"{_BASE_URL}/register"
+        challenge = client.post("/mcp")
+        assert challenge.status_code == 401
+        assert "resource_metadata" in challenge.headers["www-authenticate"]

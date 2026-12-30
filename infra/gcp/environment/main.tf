@@ -131,6 +131,7 @@ module "backend" {
     HOST                = "0.0.0.0"
     GOOGLE_CLIENT_ID    = var.google_client_id
     AUTH_BASE_URL       = local.backend_url
+    FASTAPI_PUBLIC_URL  = local.backend_url
     AUTH_ALLOWED_EMAILS = jsonencode(var.allowed_emails)
     # agent は、サービスアカウントの ID トークンで MCP を読み取り専用で呼ぶ。
     AUTH_SERVICE_ACCOUNT_EMAILS = jsonencode([module.agent.runtime_service_account_email])

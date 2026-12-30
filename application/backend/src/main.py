@@ -1,7 +1,12 @@
+import uvicorn
+from fastapi import APIRouter, FastAPI
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 
-from core.auth import build_auth, build_id_token_authenticator
+from core.auth import LOOPBACK_HOSTS, build_auth, build_id_token_authenticator
 from core.config import Settings, get_settings
 from core.container import (
     build_container,
@@ -12,7 +17,7 @@ from core.container import (
 )
 from core.logging_config import configure_logging
 from presentation.http.inspection import register_inspection_route
-from presentation.http.knowledge import register_knowledge_routes
+from presentation.http.knowledge import register_knowledge_errors, register_knowledge_routes
 from presentation.http.me import register_me_route
 from presentation.http.paths import (
     IMPORTS_PATH,
@@ -21,6 +26,7 @@ from presentation.http.paths import (
     TRANSCRIPT_FORMAT_PATH,
     TRANSCRIPTIONS_PATH,
 )
+from presentation.http.require_user import register_auth_errors
 from presentation.http.security_headers import SecurityHeadersMiddleware
 from presentation.http.transcription import register_transcription_routes
 from presentation.mcp.body_limit import BodyLimitMiddleware
@@ -74,40 +80,57 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
     return middleware
 
 
-def main() -> None:
-    settings = get_settings()
-    configure_logging(settings.log_level)
+def build_http_app(settings: Settings, auth_enabled: bool) -> FastAPI:
+    local = settings.app_env == "local" and settings.host in LOOPBACK_HOSTS
+    app = FastAPI(
+        title="knowledge-hub",
+        openapi_url="/openapi.json" if local else None,
+        middleware=build_http_middleware(settings, auth_enabled),
+    )
+
+    # FastMCP の Starlette アプリと同じ形式で未登録パス・メソッドを返す。
+    @app.exception_handler(404)
+    @app.exception_handler(405)
+    async def routing_error(request: Request, error: HTTPException) -> PlainTextResponse:
+        return PlainTextResponse(error.detail, status_code=error.status_code, headers=error.headers)
+
+    register_auth_errors(app)
+    register_knowledge_errors(app)
+    return app
+
+
+def create_app(settings: Settings) -> FastAPI:
     auth = build_auth(settings)
     driver = build_neo4j_driver(settings)
     container = build_container(driver, settings)
-    server = create_mcp_server(
+    app = build_http_app(settings, auth_enabled=auth is not None)
+    create_mcp_server(
+        app,
         container,
+        path=settings.mcp_path,
         auth=auth,
         allowed_emails=settings.auth_allowed_emails,
         service_account_emails=settings.auth_service_account_emails,
     )
-    # 認証は FastMCP の外にあるため、ルートの中で ID トークンを検証する。
+    router = APIRouter()
     authenticator = build_id_token_authenticator(settings)
-    register_me_route(server, authenticator)
-    register_knowledge_routes(server, authenticator, container)
+    register_me_route(router, authenticator)
+    register_knowledge_routes(router, authenticator, container)
     register_transcription_routes(
-        server,
+        router,
         authenticator,
         build_transcribe_image(settings),
         build_format_transcript(settings),
     )
-    register_inspection_route(server, authenticator, build_inspect_graph(driver, settings))
-    server.run(
-        transport="http",
-        host=settings.host,
-        port=settings.port,
-        path=settings.mcp_path,
-        stateless_http=True,
-        # バナーと uvicorn 独自の形式を出さず、JSON にそろえる。
-        show_banner=False,
-        uvicorn_config={"log_config": None},
-        middleware=build_http_middleware(settings, auth_enabled=auth is not None),
-    )
+    register_inspection_route(router, authenticator, build_inspect_graph(driver, settings))
+    app.include_router(router)
+    return app
+
+
+def main() -> None:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
 
 
 if __name__ == "__main__":
