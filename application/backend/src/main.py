@@ -1,5 +1,6 @@
 import uvicorn
 from fastapi import APIRouter, FastAPI
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -29,6 +30,7 @@ from presentation.http.paths import (
 from presentation.http.require_user import register_auth_errors
 from presentation.http.security_headers import SecurityHeadersMiddleware
 from presentation.http.transcription import register_transcription_routes
+from presentation.http.validation import ErrorResponse, validation_error
 from presentation.mcp.body_limit import BodyLimitMiddleware
 from presentation.mcp.rate_limit import RateLimitMiddleware
 from presentation.mcp.server import create_mcp_server
@@ -94,6 +96,7 @@ def build_http_app(settings: Settings, auth_enabled: bool) -> FastAPI:
     async def routing_error(request: Request, error: HTTPException) -> PlainTextResponse:
         return PlainTextResponse(error.detail, status_code=error.status_code, headers=error.headers)
 
+    app.add_exception_handler(RequestValidationError, validation_error)
     register_auth_errors(app)
     register_knowledge_errors(app)
     return app
@@ -112,7 +115,15 @@ def create_app(settings: Settings) -> FastAPI:
         allowed_emails=settings.auth_allowed_emails,
         service_account_emails=settings.auth_service_account_emails,
     )
-    router = APIRouter()
+    router = APIRouter(
+        responses={
+            **{code: {"model": ErrorResponse} for code in (401, 403, 422, 503)},
+            413: {
+                "description": "Content Too Large",
+                "content": {"text/plain": {"schema": {"type": "string"}}},
+            },
+        }
+    )
     authenticator = build_id_token_authenticator(settings)
     register_me_route(router, authenticator)
     register_knowledge_routes(router, authenticator, container)

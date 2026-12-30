@@ -1,9 +1,10 @@
 import asyncio
 from collections.abc import Sequence
-from typing import Any
+from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, FastAPI, Query
+from pydantic import BeforeValidator
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -16,7 +17,14 @@ from domain.knowledge_graph.errors import (
     InvalidInputError,
     KnowledgeNotFoundError,
 )
-from domain.knowledge_graph.limits import DEFAULT_LIST_LIMIT
+from domain.knowledge_graph.limits import (
+    DEFAULT_LIST_LIMIT,
+    MAX_KIND_LENGTH,
+    MAX_LIST_LIMIT,
+    MAX_LIST_OFFSET,
+    MAX_SEARCH_NAME_LENGTH,
+    MAX_TAG_LENGTH,
+)
 from domain.knowledge_graph.use_cases.create_knowledge_batch import (
     BatchNote,
     BatchReference,
@@ -30,10 +38,8 @@ from presentation.http.knowledge_schemas import (
     NoteCreate,
     NotePatch,
     ReferenceBody,
-    RequestInvalid,
     SourceCreate,
     SourcePatch,
-    parse_body,
 )
 from presentation.http.paths import (
     IMPORTS_PATH,
@@ -42,14 +48,14 @@ from presentation.http.paths import (
     SOURCES_PATH,
     TAGS_PATH,
 )
-from presentation.http.require_user import require_user
+from presentation.http.require_user import user_api
+from presentation.http.validation import ErrorResponse
 
 logger = structlog.get_logger(__name__)
 
 
 # 業務上の失敗を、HTTP のステータスに対応させる。
 _STATUS_BY_ERROR: tuple[tuple[type[Exception], int], ...] = (
-    (RequestInvalid, 422),
     (InvalidInputError, 422),
     (KnowledgeNotFoundError, 404),
     (ConflictError, 409),
@@ -72,7 +78,14 @@ def register_knowledge_errors(app: FastAPI) -> None:
 
     def error_handler(status: int):
         async def handler(request: Request, error: Exception) -> JSONResponse:
-            return JSONResponse({"message": str(error)}, status_code=status)
+            message = str(error)
+            if isinstance(error, InvalidInputError):
+                # 参照先の存在確認やリンクの検証で入力 ID を含む場合がある。
+                if message.startswith(("Unknown source:", "Unknown note:")):
+                    message = message.partition(":")[0]
+                elif "id" in request.path_params:
+                    message = message.removeprefix(f"{request.path_params['id']}: ")
+            return JSONResponse({"message": message}, status_code=status)
 
         return handler
 
@@ -80,20 +93,13 @@ def register_knowledge_errors(app: FastAPI) -> None:
         app.add_exception_handler(error_type, error_handler(status))
 
 
-async def _json_body(request: Request) -> Any:
-    try:
-        return await request.json()
-    except ValueError:
-        raise RequestInvalid("リクエストの本文が JSON ではありません。") from None
-
-
-def _int_param(value: str | None, name: str, default: int) -> int:
-    if value is None:
-        return default
-    try:
-        return int(value)
-    except ValueError:
-        raise RequestInvalid(f"{name} は整数で指定してください。") from None
+# 旧 API と同じ int 変換で小数表記を拒否する。文字列の長さは空白除去後に判定する。
+_Limit = Annotated[int, Query(ge=1, le=MAX_LIST_LIMIT), BeforeValidator(int)]
+_Offset = Annotated[int, Query(ge=0, le=MAX_LIST_OFFSET), BeforeValidator(int)]
+_Kind = Annotated[str | None, Query(max_length=MAX_KIND_LENGTH), BeforeValidator(str.strip)]
+_Tag = Annotated[str | None, Query(max_length=MAX_TAG_LENGTH), BeforeValidator(str.strip)]
+_Search = Annotated[str, Query(max_length=MAX_SEARCH_NAME_LENGTH), BeforeValidator(str.strip)]
+_Force = Annotated[str | None, Query(description="true のみ強制削除を有効にする")]
 
 
 def _to_references(items: Sequence[ReferenceBody] | None) -> list[Reference] | None:
@@ -141,33 +147,34 @@ def _search_results(subgraph: Subgraph) -> dto.SearchResponse:
 def register_knowledge_routes(
     router: APIRouter, authenticator: IdTokenAuthenticator, container: Container
 ) -> None:
-    api = APIRouter(dependencies=[Depends(require_user(authenticator))])
+    api = user_api(authenticator)
+    api.responses.update({code: {"model": ErrorResponse} for code in (404, 409)})
 
     @api.get(NOTES_PATH)
     async def list_notes(
-        tag: str | None = None,
-        kind: str | None = None,
-        limit: str | None = None,
-        offset: str | None = None,
+        tag: _Tag = None,
+        kind: _Kind = None,
+        limit: _Limit = DEFAULT_LIST_LIMIT,
+        offset: _Offset = 0,
     ) -> dto.NoteListResponse:
         notes = await asyncio.to_thread(
             container.list_notes.execute,
             tag,
             kind,
-            _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
-            _int_param(offset, "offset", 0),
+            limit,
+            offset,
         )
         return dto.NoteListResponse.model_validate({"notes": notes})
 
     @api.get(SOURCES_PATH)
     async def list_sources(
-        kind: str | None = None, limit: str | None = None, offset: str | None = None
+        kind: _Kind = None, limit: _Limit = DEFAULT_LIST_LIMIT, offset: _Offset = 0
     ) -> dto.SourceListResponse:
         sources = await asyncio.to_thread(
             container.list_sources.execute,
             kind,
-            _int_param(limit, "limit", DEFAULT_LIST_LIMIT),
-            _int_param(offset, "offset", 0),
+            limit,
+            offset,
         )
         return dto.SourceListResponse.model_validate({"sources": sources})
 
@@ -187,8 +194,7 @@ def register_knowledge_routes(
         return dto.SourceResponse.model_validate(source)
 
     @api.post(NOTES_PATH, status_code=201)
-    async def create_note(request: Request) -> dto.CreatedResponse:
-        new = parse_body(NoteCreate, await _json_body(request))
+    async def create_note(new: NoteCreate) -> dto.CreatedResponse:
         id = await asyncio.to_thread(
             container.create_note.execute,
             new.title,
@@ -201,16 +207,14 @@ def register_knowledge_routes(
         return dto.CreatedResponse(id=id)
 
     @api.post(SOURCES_PATH, status_code=201)
-    async def create_source(request: Request) -> dto.CreatedResponse:
-        new = parse_body(SourceCreate, await _json_body(request))
+    async def create_source(new: SourceCreate) -> dto.CreatedResponse:
         id = await asyncio.to_thread(
             container.create_source.execute, new.title, new.kind, new.url, new.summary
         )
         return dto.CreatedResponse(id=id)
 
     @api.post(IMPORTS_PATH, status_code=201)
-    async def import_knowledge(request: Request) -> dto.BatchCreatedResponse:
-        batch = parse_body(BatchCreate, await _json_body(request))
+    async def import_knowledge(batch: BatchCreate) -> dto.BatchCreatedResponse:
         created = await asyncio.to_thread(
             container.create_knowledge_batch.execute,
             [BatchSource(**source.model_dump()) for source in batch.sources or []],
@@ -219,8 +223,7 @@ def register_knowledge_routes(
         return dto.BatchCreatedResponse.model_validate(created)
 
     @api.patch(f"{NOTES_PATH}/{{id:path}}")
-    async def update_note(id: str, request: Request) -> dto.NoteResponse:
-        patch = parse_body(NotePatch, await _json_body(request))
+    async def update_note(id: str, patch: NotePatch) -> dto.NoteResponse:
         update = NoteUpdate(
             title=patch.title,
             kind=patch.kind,
@@ -239,8 +242,7 @@ def register_knowledge_routes(
         return await get_note(id)
 
     @api.patch(f"{SOURCES_PATH}/{{id:path}}")
-    async def update_source(id: str, request: Request) -> dto.SourceResponse:
-        patch = parse_body(SourcePatch, await _json_body(request))
+    async def update_source(id: str, patch: SourcePatch) -> dto.SourceResponse:
         await asyncio.to_thread(
             container.update_source.execute, id, patch.title, patch.kind, patch.url, patch.summary
         )
@@ -252,17 +254,17 @@ def register_knowledge_routes(
         return dto.DeletedResponse(id=id)
 
     @api.delete(f"{SOURCES_PATH}/{{id:path}}")
-    async def delete_source(id: str, force: str | None = None) -> dto.DeletedResponse:
+    async def delete_source(id: str, force: _Force = None) -> dto.DeletedResponse:
         await asyncio.to_thread(container.delete_source.execute, id, force == "true")
         return dto.DeletedResponse(id=id)
 
     @api.delete(f"{TAGS_PATH}/{{name:path}}")
-    async def delete_tag(name: str, force: str | None = None) -> dto.DeletedTagResponse:
+    async def delete_tag(name: str, force: _Force = None) -> dto.DeletedTagResponse:
         await asyncio.to_thread(container.delete_tag.execute, name, force == "true")
         return dto.DeletedTagResponse(name=name.strip())
 
     @api.get(SEARCH_PATH)
-    async def search(q: str = "") -> dto.SearchResponse:
+    async def search(q: _Search = "") -> dto.SearchResponse:
         subgraph = await asyncio.to_thread(container.search_related_nodes.execute, q)
         return _search_results(subgraph)
 

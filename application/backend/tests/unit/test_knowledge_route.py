@@ -609,7 +609,16 @@ def test_deletes_note_with_slash_in_id():
     container.delete_note.execute.assert_called_once_with("a/b")
 
 
-@pytest.mark.parametrize(("query", "force"), [("", False), ("?force=true", True)])
+@pytest.mark.parametrize(
+    ("query", "force"),
+    [
+        ("", False),
+        ("?force=true", True),
+        ("?force=1", False),
+        ("?force=True", False),
+        ("?force=yes", False),
+    ],
+)
 def test_deletes_source(query, force):
     container = _container()
 
@@ -747,3 +756,57 @@ def test_whitelists_detail_and_nested_fields():
     container.get_note.execute.return_value.title = 123
     with pytest.raises(ValidationError):
         _call(container, "GET", "/api/v1/notes/note-1")
+
+
+@pytest.mark.parametrize(
+    "query", ["limit=0", "limit=101", "limit=1.0", "offset=-1", "offset=1000001"]
+)
+def test_page_constraints(query):
+    container = _container()
+    response = _call(container, "GET", f"/api/v1/notes?{query}")
+    assert response.status_code == 422
+    container.list_notes.execute.assert_not_called()
+
+
+def test_default_page():
+    container = _container()
+    container.list_notes.execute.return_value = []
+    assert _call(container, "GET", "/api/v1/notes").status_code == 200
+    container.list_notes.execute.assert_called_once_with(None, None, 20, 0)
+
+
+@pytest.mark.parametrize(
+    "token,status", [(None, 401), ("bob", 403), ("unavailable", 503), ("alice", 422)]
+)
+def test_auth_precedes_json(token, status):
+    response = _call(
+        _container(),
+        "POST",
+        "/api/v1/notes",
+        token=token,
+        content=b"{",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == status
+
+
+def test_validation_hides_unknown_keys_and_values(caplog):
+    response = _call(
+        _container(),
+        "POST",
+        "/api/v1/imports",
+        json={"sources": [{"private-key": "private-value", "title": ["private-input"]}]},
+    )
+    assert response.status_code == 422
+    assert "private-" not in response.text + caplog.text
+    assert "Bearer alice" not in response.text + caplog.text
+
+
+def test_invalid_target_id_is_not_echoed():
+    container = _container()
+    container.update_note.execute.side_effect = InvalidKnowledgeError("Unknown source: private-id")
+    response = _call(
+        container, "PATCH", "/api/v1/notes/n", json={"references": [{"source_id": "private-id"}]}
+    )
+    assert response.status_code == 422
+    assert "private-id" not in response.text

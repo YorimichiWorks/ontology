@@ -1,8 +1,7 @@
-import json
 from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -23,7 +22,8 @@ from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from presentation.http.auth import IdTokenAuthenticator
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
-from presentation.http.require_user import require_user
+from presentation.http.require_user import require_user, user_api
+from presentation.http.validation import ErrorResponse
 
 # Document AI の分あたりの上限に当たった場合に、待ってもらう秒数
 _RETRY_AFTER_SECONDS = 10
@@ -87,14 +87,10 @@ def create_transcription_handler(transcribe_image: TranscribeImage) -> _Handler:
     return handler
 
 
-def create_format_handler(format_transcript: FormatTranscript) -> _Handler:
-    async def handler(request: Request) -> Response | TranscriptionResponse:
-        try:
-            body = _FormatRequest.model_validate(json.loads(await request.body()))
-        except (ValueError, ValidationError):
-            # 入力の値は本文を含み得るため、エラーの内容は返さない。
-            return _error(422, "リクエストの形式が正しくありません。")
-
+def create_format_handler(
+    format_transcript: FormatTranscript,
+) -> Callable[[_FormatRequest], Awaitable[Response | TranscriptFormatResponse]]:
+    async def handler(body: _FormatRequest) -> Response | TranscriptFormatResponse:
         try:
             pages = [PageText(page.text, page.failed) for page in body.pages]
             transcript = await format_transcript.execute(pages, body.format)
@@ -124,13 +120,37 @@ def register_transcription_routes(
         methods=["POST"],
         name="transcription",
         response_model=TranscriptionResponse,
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["image"],
+                            "properties": {"image": {"type": "string", "format": "binary"}},
+                        }
+                    }
+                },
+            }
+        },
+        responses={
+            415: {"model": ErrorResponse},
+            429: {"model": ErrorResponse},
+            502: {"model": ErrorResponse},
+            413: {
+                "model": ErrorResponse,
+                "content": {"text/plain": {"schema": {"type": "string"}}},
+            },
+        },
         dependencies=[Depends(require_user(authenticator))],
     )
-    router.add_api_route(
+    api = user_api(authenticator)
+    api.add_api_route(
         TRANSCRIPT_FORMAT_PATH,
         create_format_handler(format_transcript),
         methods=["POST"],
         name="format",
         response_model=TranscriptFormatResponse,
-        dependencies=[Depends(require_user(authenticator))],
     )
+    router.include_router(api)

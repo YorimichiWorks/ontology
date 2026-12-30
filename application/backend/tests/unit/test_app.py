@@ -43,6 +43,19 @@ def test_rest_and_mcp_share_app(monkeypatch):
                     responses = operation["responses"]
                     success = responses.get("200") or responses["201"]
                     assert "$ref" in success["content"]["application/json"]["schema"]
+        notes = paths["/api/v1/notes"]
+        body = notes["post"]["requestBody"]
+        assert body["required"]
+        assert body["content"]["application/json"]["schema"]["$ref"].endswith("/NoteCreate")
+        params = {p["name"]: p["schema"] for p in notes["get"]["parameters"]}
+        assert params["limit"]["minimum"] == 1
+        assert params["limit"]["maximum"] == 100
+        assert params["limit"]["default"] == 20
+        assert params["offset"]["minimum"] == 0
+        error = notes["post"]["responses"]["422"]["content"]["application/json"]
+        assert error["schema"]["$ref"].endswith("/ErrorResponse")
+        upload = paths["/api/v1/transcriptions"]["post"]["requestBody"]
+        assert "multipart/form-data" in upload["content"]
         assert settings.mcp_path not in paths
         assert client.get("/missing").text == "Not Found"
         wrong_method = client.post("/api/v1/me")

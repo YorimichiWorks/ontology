@@ -1,10 +1,4 @@
-from typing import Any
-
-from pydantic import BaseModel, ConfigDict, ValidationError
-
-
-class RequestInvalid(Exception):
-    """リクエストの形式が正しくない。メッセージは利用者に見せてよい。"""
+from pydantic import BaseModel, ConfigDict
 
 
 class _Body(BaseModel):
@@ -86,14 +80,3 @@ class SourcePatch(_Body):
     kind: str | None = None
     url: str | None = None
     summary: str | None = None
-
-
-def parse_body[T: BaseModel](model: type[T], data: Any) -> T:
-    try:
-        return model.model_validate(data)
-    except ValidationError as e:
-        # 入力値には機密が含まれ得るため、項目名と理由の種類だけを伝える。
-        fields = ", ".join(
-            sorted({".".join(str(p) for p in err["loc"]) or "body" for err in e.errors()})
-        )
-        raise RequestInvalid(f"リクエストの内容が正しくありません: {fields}") from None
