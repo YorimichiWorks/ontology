@@ -11,7 +11,7 @@ from domain.transcription.limits import MAX_IMAGE_BYTES
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from main import build_http_middleware
-from presentation.http.auth import IdTokenUnavailable, Unauthorized
+from presentation.http.auth import Forbidden, IdTokenUnavailable, Unauthorized
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
 from presentation.http.transcription import register_transcription_routes
 
@@ -24,6 +24,8 @@ class FakeAuthenticator:
         self.headers.append(authorization)
         if authorization == "Bearer unavailable":
             raise IdTokenUnavailable("certs")
+        if authorization == "Bearer forbidden":
+            raise Forbidden("not allowed")
         if authorization != "Bearer good":
             raise Unauthorized("rejected")
         return "alice@example.com"
@@ -293,4 +295,12 @@ def test_returns_503_when_token_cannot_be_verified(path):
         response = client.post(path, headers={"Authorization": "Bearer unavailable"})
 
     assert response.status_code == 503
+    assert recognizer.calls == []
+
+
+def test_forbidden_user_cannot_transcribe_or_format():
+    recognizer = FakeRecognizer()
+    with _client(recognizer) as client:
+        assert _post(client, _png(), token="forbidden").status_code == 403
+        assert _format(client, {"pages": []}, token="forbidden").status_code == 403
     assert recognizer.calls == []

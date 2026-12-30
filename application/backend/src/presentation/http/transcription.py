@@ -21,9 +21,9 @@ from domain.transcription.errors import (
 )
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
-from presentation.http.auth import IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
-from presentation.http.auth_unavailable import auth_unavailable_response
+from presentation.http.auth import IdTokenAuthenticator
 from presentation.http.paths import TRANSCRIPT_FORMAT_PATH, TRANSCRIPTIONS_PATH
+from presentation.http.require_user import require_user
 
 # Document AI の分あたりの上限に当たった場合に、待ってもらう秒数
 _RETRY_AFTER_SECONDS = 10
@@ -48,14 +48,7 @@ class _FormatRequest(BaseModel):
 def create_transcription_handler(
     authenticator: IdTokenAuthenticator, transcribe_image: TranscribeImage
 ) -> _Handler:
-    async def handler(request: Request) -> Response:
-        try:
-            await authenticator.authenticate(request.headers.get("authorization"))
-        except IdTokenUnavailable as e:
-            return auth_unavailable_response(e)
-        except Unauthorized:
-            return _error(401, "認証に失敗しました。", {"WWW-Authenticate": "Bearer"})
-
+    async def handler(request: Request, _email: str) -> Response:
         try:
             async with request.form(max_files=1, max_fields=1) as form:
                 image = form.get("image")
@@ -84,20 +77,13 @@ def create_transcription_handler(
             return _error(502, "文字起こしに失敗しました。")
         return JSONResponse({"text": text})
 
-    return handler
+    return require_user(authenticator, handler)
 
 
 def create_format_handler(
     authenticator: IdTokenAuthenticator, format_transcript: FormatTranscript
 ) -> _Handler:
-    async def handler(request: Request) -> Response:
-        try:
-            await authenticator.authenticate(request.headers.get("authorization"))
-        except IdTokenUnavailable as e:
-            return auth_unavailable_response(e)
-        except Unauthorized:
-            return _error(401, "認証に失敗しました。", {"WWW-Authenticate": "Bearer"})
-
+    async def handler(request: Request, _email: str) -> Response:
         try:
             body = _FormatRequest.model_validate(json.loads(await request.body()))
         except (ValueError, ValidationError):
@@ -118,7 +104,7 @@ def create_format_handler(
             }
         )
 
-    return handler
+    return require_user(authenticator, handler)
 
 
 def register_transcription_routes(

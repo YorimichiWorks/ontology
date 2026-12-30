@@ -14,6 +14,7 @@ from core.auth import (
     build_id_token_authenticator,
 )
 from core.config import Settings
+from presentation.http.auth import Forbidden
 from presentation.mcp.access import allow_emails
 
 
@@ -139,3 +140,21 @@ def test_build_auth_restricts_redirect_uris(monkeypatch, redirect_uri, allowed):
     else:
         with pytest.raises(RegistrationError):
             asyncio.run(provider.register_client(client))
+
+
+def test_rest_rejects_agent_even_if_listed_as_user(monkeypatch):
+    monkeypatch.setattr(
+        "google.oauth2.id_token.verify_oauth2_token",
+        lambda token, request, audience: {"email": "agent@example.com", "email_verified": True},
+    )
+    authenticator = build_id_token_authenticator(
+        Settings(
+            _env_file=None,
+            id_token_audience="audience",
+            frontend_origin="https://app.example.com",
+            auth_allowed_emails=["agent@example.com"],
+            auth_service_account_emails=["AGENT@example.com"],
+        )
+    )
+    with pytest.raises(Forbidden):
+        asyncio.run(authenticator.authenticate("Bearer token"))

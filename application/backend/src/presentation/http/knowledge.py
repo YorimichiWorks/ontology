@@ -23,8 +23,7 @@ from domain.knowledge_graph.use_cases.create_knowledge_batch import (
     BatchReference,
     BatchSource,
 )
-from presentation.http.auth import Forbidden, IdTokenAuthenticator, IdTokenUnavailable, Unauthorized
-from presentation.http.auth_unavailable import auth_unavailable_response
+from presentation.http.auth import IdTokenAuthenticator
 from presentation.http.knowledge_schemas import (
     BatchCreate,
     BatchNoteBody,
@@ -43,6 +42,7 @@ from presentation.http.paths import (
     SOURCES_PATH,
     TAGS_PATH,
 )
+from presentation.http.require_user import require_user
 
 logger = structlog.get_logger(__name__)
 
@@ -66,15 +66,7 @@ def _authenticated(
 ) -> Callable:
     """認証し、call の結果を JSON で返す。業務上の失敗はステータスに変換する。"""
 
-    async def handler(request: Request) -> Response:
-        try:
-            await authenticator.authenticate(request.headers.get("authorization"))
-        except IdTokenUnavailable as e:
-            return auth_unavailable_response(e)
-        except Forbidden:
-            return _error(403, "このアカウントは利用できません。")
-        except Unauthorized:
-            return _error(401, "認証に失敗しました。", {"WWW-Authenticate": "Bearer"})
+    async def handler(request: Request, _email: str) -> Response:
         try:
             return JSONResponse(await call(request), status_code=status_code)
         except GraphUnavailableError as e:
@@ -89,7 +81,7 @@ def _authenticated(
                     return _error(status, str(e))
             raise
 
-    return handler
+    return require_user(authenticator, handler)
 
 
 async def _json_body(request: Request) -> Any:

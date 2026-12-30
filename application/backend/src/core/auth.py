@@ -81,4 +81,6 @@ def build_id_token_authenticator(settings: Settings) -> IdTokenAuthenticator:
     if missing:
         raise ValueError(f"Missing REST API settings: {', '.join(missing)}")
     verifier = GoogleIdTokenVerifier(settings.id_token_audience)
-    return IdTokenAuthenticator(verifier, settings.auth_allowed_emails)
+    return IdTokenAuthenticator(
+        verifier, settings.auth_allowed_emails, settings.auth_service_account_emails
+    )

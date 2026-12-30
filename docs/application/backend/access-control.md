@@ -1,6 +1,20 @@
 # 認証と保護
 
-## 認証
+## 共通の認可ルール
+
+認証後、MCP と REST は `presentation/auth/access_policy.py` で確認済みメールから
+権限を決める。両方のリストに登録された場合は AGENT を優先する。
+
+| 登録先 | 権限 | MCP | REST |
+| --- | --- | --- | --- |
+| `AUTH_SERVICE_ACCOUNT_EMAILS` | AGENT | 下記の読み取り4ツールのみ | 拒否 |
+| `AUTH_ALLOWED_EMAILS` のみ | USER | 公開中の全ツール（現在は読み取り4つ） | 読み書き可 |
+| 未登録またはメール未確認 | なし | 拒否 | 拒否 |
+
+ID トークンでは `email_verified` に真偽値の true を要求する。
+Google OAuth 経由の MCP では文字列の "true" も受け付ける。
+
+## 利用者の MCP 認証
 
 - Google の OAuth を使う。
 - ツールを使えるのは、確認済みのメールアドレスが `AUTH_ALLOWED_EMAILS` に
@@ -77,8 +91,8 @@ ID トークンで認証する([transcription.md](transcription.md))。
 - Google の公開鍵は 1 時間キャッシュし、トークンの検証のたびに取得しない。
 - `GET /api/v1/me` は、frontend がログイン時に利用の可否を確認する。許可しない利用者
   (メール未確認を含む)は 403、トークンがない・不正な場合は 401 を返す。
-  文字起こしと検査の REST は、どちらの場合も 401 を返す。
-  ノート・資料・タグの REST([knowledge-rest.md](knowledge-rest.md))は、`/me` と同じく 403 と 401 を区別する。
+  文字起こし、検査、ノート・資料・タグも `require_user` で同じ判定を行う。
+  401 の場合のみ `WWW-Authenticate: Bearer` を返す。
 - CORS は `GET`、`POST`、`PATCH`、`DELETE` を許可する。
 - 公開鍵の取得に失敗してトークンを検証できない場合、REST は 503 を返す。
   取得の接続と読み取りのタイムアウトは、それぞれ 5 秒である。
