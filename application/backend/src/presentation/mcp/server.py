@@ -44,7 +44,9 @@ def _tool_errors() -> Iterator[None]:
     except KnowledgeError as e:
         raise ToolError(str(e)) from e
     except GraphUnavailableError as e:
-        logger.exception("graph_access_failed", error_type=type(e.__cause__ or e).__name__)
+        logger.error(
+            "graph_access_failed", error_type=type(e).__name__, cause=type(e.__cause__).__name__
+        )
         raise ToolError("ナレッジグラフに接続できません。時間をおいて再試行してください。") from e
 
 
