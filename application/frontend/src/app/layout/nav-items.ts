@@ -1,4 +1,13 @@
-import { BookOpen, Camera, ClipboardCheck, FileText, House, Plus, Settings } from 'lucide-react'
+import {
+  BookOpen,
+  Camera,
+  ClipboardCheck,
+  FileCode2,
+  FileText,
+  House,
+  Plus,
+  Settings,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem {
@@ -58,6 +67,12 @@ export const navItems: NavItem[] = [
     label: '文字起こし',
     description: '本の画像をテキストにする',
     icon: FileText,
+  },
+  {
+    path: '/markdown-conversion',
+    label: 'Markdown変換',
+    description: '書籍テキストの章見出しをMarkdownに変換する',
+    icon: FileCode2,
   },
   { path: '/settings', label: '設定', description: 'テーマなどの表示設定', icon: Settings },
 ]

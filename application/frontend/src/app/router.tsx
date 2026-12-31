@@ -1,3 +1,4 @@
+import { MarkdownConversionPage } from '@/features/markdown-conversion'
 import { createBrowserRouter } from 'react-router-dom'
 import { InspectionPage } from '@/features/inspection'
 import { KnowledgeCreatePage, KnowledgePage } from '@/features/knowledge'
@@ -26,6 +27,7 @@ export const routes = [
           { path: '/inspection', element: <InspectionPage /> },
           { path: '/capture', element: <ScreenCapturePage /> },
           { path: '/transcription', element: <TranscriptionPage /> },
+          { path: '/markdown-conversion', element: <MarkdownConversionPage /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

@@ -62,6 +62,7 @@ def test_rest_and_mcp_share_app(monkeypatch):
         assert wrong_method.status_code == 405
         assert wrong_method.text == "Method Not Allowed"
         assert client.get("/api/v1/me").status_code == 401
+        assert client.post("/api/v1/markdown-conversions").status_code == 401
         assert client.post("/api/v1/notes", content=b"{").status_code == 401
         response = client.post(
             settings.mcp_path,

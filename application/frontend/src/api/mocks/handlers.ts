@@ -9,6 +9,33 @@ export const handlers = [
   // ログインの確認。モックでは全員を許可する。
   http.get('*/api/v1/me', () => HttpResponse.json({ email: 'dev@example.com' })),
 
+  // 開発用。単独行の章番号だけを変換し、外部サービスは呼ばない。
+  http.post('*/api/v1/markdown-conversions', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File)) {
+      return HttpResponse.json({ message: 'ファイルを選択してください。' }, { status: 422 })
+    }
+    const lines = (await file.text()).split(/\r?\n/)
+    const chapters = lines.flatMap((title, i) =>
+      /^(?:第[0-9０-９]+章|序章|終章|最終章)$/.test(title)
+        ? [{ id: i + 1, title, start_line: i + 1, end_line: i + 1 }]
+        : [],
+    )
+    for (const chapter of chapters) lines[chapter.start_line - 1] = '## ' + chapter.title
+    return HttpResponse.json({
+      status: 'review_required',
+      file_name: file.name.slice(0, -4) + '.md',
+      markdown: chapters.length ? lines.join('\n') : null,
+      chapters,
+      warnings: [
+        'モック表示です。単独行の章番号だけを変換し、Gemini判定とクラウド保存は行いません。',
+      ],
+      candidate_count: chapters.length,
+      llm_calls: 0,
+      archived: false,
+    })
+  }),
+
   // 画像 1 枚の文字起こし。ファイル名に "fail" を含むと 502、"busy" を含むと 429 を返す。
   http.post('*/api/v1/transcriptions', async ({ request }) => {
     const image = (await request.formData()).get('image')

@@ -1,0 +1,162 @@
+import asyncio
+from contextlib import nullcontext
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from fastapi import FastAPI
+from starlette.testclient import TestClient
+
+from domain.markdown_conversion.entities.classification_result import (
+    ClassificationResult,
+    Selection,
+)
+from domain.markdown_conversion.use_cases.convert_book_to_markdown import ConvertBookToMarkdown
+from domain.markdown_conversion.utils.candidates import extract
+from domain.markdown_conversion.utils.markdown import (
+    ChapterHeading,
+    ContentChanged,
+    validate,
+    verify,
+)
+from domain.transcription.entities.transcript_format import TranscriptFormat
+from domain.transcription.errors import ArchiveFailed
+from infrastructure.vertex_chapter_classifier import VertexChapterClassifier
+from presentation.http.markdown_conversion import register_markdown_route
+from presentation.http.paths import MARKDOWN_CONVERSIONS_PATH
+
+BOOK = "書籍\r\n第\r\n\r\n１\r\n章\r\n考える・\r\n力\r\n本文。\r\n　原文  \r\n末尾"
+MARKDOWN = "書籍\r\n\r\n## 第１章 考える・力\r\n\r\n本文。\r\n　原文  \r\n末尾"
+
+
+def converter():
+    classifier = AsyncMock()
+    classifier.classify.return_value = ClassificationResult([Selection(1, 2, 7)], [], [], [])
+    return ConvertBookToMarkdown(classifier, AsyncMock()), classifier
+
+
+def test_preserves_body_and_saves_verified_markdown():
+    convert, classifier = converter()
+    result = asyncio.run(convert.execute(BOOK))
+    assert result.markdown == MARKDOWN
+    assert not result.warnings
+    convert._archive.save.assert_awaited_once_with(MARKDOWN, TranscriptFormat.MARKDOWN)
+    classifier.classify.assert_awaited_once()
+    assert "末尾" not in str(classifier.classify.call_args)
+
+
+@pytest.mark.parametrize("text", ["目次\n本文", "第1章\n本文", "第1章では説明\n第２章のまとめ"])
+def test_no_upload_when_no_candidate_or_full_text(text):
+    convert, classifier = converter()
+    result = asyncio.run(convert.execute(text))
+    assert result.markdown is None and result.warnings
+    classifier.classify.assert_not_called()
+    convert._archive.save.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "label", ["序章", "最終章", "終章", "第一章", "1章", "第 ２ 章", "Chapter 1 Thinking"]
+)
+def test_candidates(label):
+    candidates, error = extract([label, "← Kindle", "23/239ページ 11%", "a", "b", "c", "d"])
+    assert not error
+    assert [x.line for x in candidates[0].following] == [4, 5, 6]
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        Selection(2, 2, 7),
+        Selection(1, 1, 7),
+        Selection(1, 2, 4),
+        Selection(1, 2, 8),
+        Selection(1, 2, 99),
+    ],
+)
+def test_invalid_ranges(selection):
+    convert, classifier = converter()
+    classifier.classify.return_value = ClassificationResult([selection], [], [], [])
+    result = asyncio.run(convert.execute(BOOK))
+    assert result.markdown is None and result.warnings
+    convert._archive.save.assert_not_called()
+
+
+def test_truncated_and_duplicate_candidates():
+    lines = ["第1章" + "a" * 101, "第2章", "本文", "a", "b", "c", "d"]
+    candidates, _ = extract(lines)
+    decision = ClassificationResult([Selection(1, 1, 1), Selection(2, 2, 2)], [], [2], [])
+    headings, warnings = validate(lines, candidates, decision)
+    assert not headings
+    assert [message[:3] for message in warnings[:2]] == ["1行目", "2行目"]
+    assert "確定できた章" in warnings[-1]
+
+
+def test_reject_changed_content():
+    with pytest.raises(ContentChanged):
+        verify(["序章", "a"], [ChapterHeading(1, 1, 1, "序章")], ["## 序章", "b"])
+
+
+def test_retry_schema_error(monkeypatch):
+    client = VertexChapterClassifier("project", "model")
+    session = Mock()
+    session.post.return_value.status_code = 200
+
+    def answer(text):
+        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": text}]}}]}
+
+    session.post.return_value.json.side_effect = [
+        answer("{}"),
+        answer('{"chapters":[],"excluded":[1],"uncertain":[],"missing_chapters":[]}'),
+    ]
+    monkeypatch.setattr("google.auth.default", lambda **kwargs: (None, None))
+
+    monkeypatch.setattr(
+        "infrastructure.vertex_chapter_classifier.AuthorizedSession", lambda _: nullcontext(session)
+    )
+    monkeypatch.setattr("asyncio.sleep", AsyncMock())
+    result = asyncio.run(client.classify(extract(BOOK.splitlines())[0]))
+    assert result.calls == 2 and result.excluded == [1]
+    assert "末尾" not in str(session.post.call_args)
+
+
+def test_http():
+    convert, _ = converter()
+    convert._archive.save.side_effect = ArchiveFailed()
+    app = FastAPI()
+    auth = AsyncMock()
+    register_markdown_route(app, auth, convert)
+    with TestClient(app) as client:
+
+        def upload(name, data):
+            return client.post(MARKDOWN_CONVERSIONS_PATH, files={"file": (name, data)})
+
+        assert upload("x.pdf", b"abc").status_code == 400
+        assert upload("x.txt", b"\xff").status_code == 400
+        assert upload("x.txt", b"").status_code == 422
+        assert upload("x.txt", b"x" * (5 * 1024 * 1024 + 1)).status_code == 413
+        response = upload("本.txt", BOOK.encode())
+        assert response.status_code == 200
+        data = response.json()
+        assert data["file_name"] == "本.md" and data["markdown"] == MARKDOWN
+        assert not data["archived"] and data["status"] == "review_required"
+        auth.authenticate.assert_awaited()
+
+
+def test_partial_conversion_keeps_uncertain_lines():
+    text = "序章\n\nはじめ。\n1\n2\n3\n4\n5\n第1章内容\n本文。\n終章"
+    convert, classifier = converter()
+    classifier.classify.return_value = ClassificationResult(
+        [Selection(2, 9, 9), Selection(1, 1, 1)], [], [3], []
+    )
+    result = asyncio.run(convert.execute(text))
+    assert result.markdown == "## 序章\n\nはじめ。\n1\n2\n3\n4\n5\n\n## 第1章 内容\n\n本文。\n終章"
+    assert result.archived and result.warnings
+
+
+def test_failed_verification_never_saves(monkeypatch):
+    convert, _ = converter()
+    monkeypatch.setattr(
+        "domain.markdown_conversion.utils.markdown.verify", Mock(side_effect=ContentChanged)
+    )
+    with pytest.raises(ContentChanged):
+        asyncio.run(convert.execute(BOOK))
+    convert._archive.save.assert_not_called()

@@ -5,10 +5,11 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、検査、画面キャプチャ、文字起こし、設定)がある。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、検査、画面キャプチャ、文字起こし、Markdown変換、設定)がある。
 設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
 ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索と閲覧、ノートと資料の追加・更新・削除、タグの削除ができる。
+[Markdown変換](../backend/markdown-conversion.md)では、書籍のテキストを送信し、章見出しを付けたファイルを取得できる。
 文字起こし画面([transcription.md](transcription.md))、検査画面([inspection.md](inspection.md))、ナレッジ画面は、backend の REST API で動く。
 開発時は、モックでも動かせる([api-contract.md](api-contract.md))。
 
@@ -56,7 +57,7 @@ flowchart TB
     api -.->|Bearer| BE[(backend)]
 ```
 
-現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`inspection/`([inspection.md](inspection.md))、`knowledge/`([knowledge.md](knowledge.md))。
+現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`markdown-conversion/`、`inspection/`([inspection.md](inspection.md))、`knowledge/`([knowledge.md](knowledge.md))。
 
 ```
 application/frontend/

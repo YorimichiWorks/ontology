@@ -23,6 +23,7 @@ from domain.knowledge_graph.use_cases.restore_graph import RestoreGraph
 from domain.knowledge_graph.use_cases.search_related_nodes import SearchRelatedNodes
 from domain.knowledge_graph.use_cases.update_note import UpdateNote
 from domain.knowledge_graph.use_cases.update_source import UpdateSource
+from domain.markdown_conversion.use_cases.convert_book_to_markdown import ConvertBookToMarkdown
 from domain.transcription.use_cases.format_transcript import FormatTranscript
 from domain.transcription.use_cases.transcribe_image import TranscribeImage
 from infrastructure.document_ai_recognizer import DocumentAiRecognizer
@@ -37,6 +38,7 @@ from infrastructure.neo4j_store.neo4j_import_repository import Neo4jImportReposi
 from infrastructure.neo4j_store.neo4j_list_repository import Neo4jListRepository
 from infrastructure.neo4j_store.neo4j_search_repository import Neo4jSearchRepository
 from infrastructure.neo4j_store.neo4j_snapshot_repository import Neo4jSnapshotRepository
+from infrastructure.vertex_chapter_classifier import VertexChapterClassifier
 from infrastructure.yaml_knowledge_loader import YamlKnowledgeLoader
 
 
@@ -159,4 +161,13 @@ def build_restore_graph(driver: Driver, settings: Settings, path: Path) -> Resto
     return RestoreGraph(
         store=FileSnapshotStore(path),
         restorer=Neo4jSnapshotRepository(Neo4jExecutor(driver, settings.neo4j_database)),
+    )
+
+
+def build_markdown_conversion(settings: Settings) -> ConvertBookToMarkdown:
+    project = settings.document_ai_project_id
+    bucket = settings.document_ai_archive_bucket
+    return ConvertBookToMarkdown(
+        VertexChapterClassifier(project, settings.markdown_vertex_model),
+        GcsTranscriptArchive(project, bucket) if project and bucket else None,
     )
