@@ -20,13 +20,15 @@ class ChapterHeading(Selection):
 
 
 def _title(raw: list[str], number: str) -> str | None:
-    joined = "".join(s.strip() for s in raw)
+    joined = "\n".join(s.strip() for s in raw if s.strip())
     # 正規化で文字数が変わる可能性があるので、原文上の境界を探す。
     for i in range(1, min(len(joined), 100) + 1):
         if normalize(joined[:i]) == number:
             label = "".join(joined[:i].split())
             label = re.sub(r"^(chapter)(?=[0-9０-９])", r"\1 ", label, flags=re.I)
-            return (label + " " + joined[i:].lstrip()).rstrip()
+            # 章番号を除いた後、英数字の間の改行だけを単語の区切りにする。
+            title = re.sub(r"(?<=[A-Za-z0-9])\n(?=[A-Za-z0-9])", " ", joined[i:].lstrip())
+            return (label + " " + title.replace("\n", "")).rstrip()
     return None
 
 

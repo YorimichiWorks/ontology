@@ -15,6 +15,7 @@ from domain.markdown_conversion.utils.candidates import extract
 from domain.markdown_conversion.utils.markdown import (
     ChapterHeading,
     ContentChanged,
+    render,
     validate,
     verify,
 )
@@ -160,3 +161,23 @@ def test_failed_verification_never_saves(monkeypatch):
     with pytest.raises(ContentChanged):
         asyncio.run(convert.execute(BOOK))
     convert._archive.save.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("Chapter 1\nThinking\nFast and Slow", "Chapter 1 Thinking Fast and Slow"),
+        ("Chapter\n1 Thinking  \n\n  Fast\nand Slow", "Chapter 1 Thinking Fast and Slow"),
+        ("第\n１\n章\n考え\nる力", "第１章 考える力"),
+        ("第1章 AI\nToolsの\n使い方", "第1章 AI Toolsの使い方"),
+    ],
+)
+def test_multiline_title_word_boundaries(source, expected):
+    body = "本文。\n続き。\nその次。\n末尾。"
+    lines = (source + "\n" + body).splitlines(keepends=True)
+    candidates, error = extract(lines)
+    assert not error
+    decision = ClassificationResult([Selection(1, 1, len(source.splitlines()))], [], [], [])
+    headings, warnings = validate(lines, candidates, decision)
+    assert not warnings
+    assert render(lines, headings) == f"## {expected}\n\n{body}"
