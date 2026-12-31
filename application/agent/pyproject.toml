@@ -3,7 +3,7 @@ name = "knowledge-agent"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "google-adk>=1.25,<2",
+    "google-adk>=2.5.0,<3",
     "fastapi>=0.115",
     "uvicorn>=0.34",
     "line-bot-sdk>=3.17,<4",
