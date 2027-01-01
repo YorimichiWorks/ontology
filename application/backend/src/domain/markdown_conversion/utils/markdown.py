@@ -32,7 +32,9 @@ def _title(raw: list[str], number: str) -> str | None:
     return None
 
 
-def _validate(lines: list[str], c: ChapterCandidate, s: Selection) -> str | None:
+def _validate(
+    lines: list[str], c: ChapterCandidate, s: Selection, candidate_starts: set[int]
+) -> str | None:
     if s.start_line != c.line_number or not c.end_line <= s.end_line <= len(lines):
         return None
     visible = {x.line for x in c.candidate + c.following if not x.truncated}
@@ -42,7 +44,7 @@ def _validate(lines: list[str], c: ChapterCandidate, s: Selection) -> str | None
     for n, line in enumerate(raw, s.start_line):
         if line.strip() and n not in visible:
             return None
-        if n > c.end_line and CHAPTER.match(normalize(line)):
+        if n > c.end_line and (n in candidate_starts or CHAPTER.match(normalize(line))):
             return None
         if "。" in line or re.search(r"[！？!?].", line.strip()):
             return None
@@ -80,6 +82,7 @@ def validate(
     chosen = {s.id: s for s in result.chapters}
     if set(counts) - {c.id for c in candidates}:
         warnings.append("判定に未知の候補IDが含まれています。")
+    candidate_starts = {c.line_number for c in candidates}
     headings = []
     last_number = 0
     for c in candidates:
@@ -90,7 +93,7 @@ def validate(
         if c.id in result.excluded:
             continue
         s = chosen[c.id]
-        title = _validate(lines, c, s)
+        title = _validate(lines, c, s, candidate_starts)
         if not title or (headings and headings[-1].end_line >= s.start_line):
             warnings.append(f"{at}の見出し範囲を確認してください。")
             continue

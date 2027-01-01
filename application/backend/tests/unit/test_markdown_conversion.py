@@ -205,3 +205,15 @@ def test_chapter_sequence_across_number_formats(labels, warning_lines):
     headings, warnings = validate(lines, candidates, ClassificationResult(selections, [], [], []))
     assert [h.title for h in headings] == labels
     assert warnings == [f"{i}行目の章番号の順序・欠落を確認してください。" for i in warning_lines]
+
+
+@pytest.mark.parametrize("first_end", [2, 3, 4])
+def test_reject_range_overlapping_split_chapter(first_end):
+    body = "本文。\n続き。\nその次。\n末尾。"
+    lines = ("第1章\n第\n2\n章\n" + body).splitlines(keepends=True)
+    candidates, error = extract(lines)
+    assert not error
+    selections = [Selection(1, 1, first_end), Selection(2, 2, 4)]
+    headings, warnings = validate(lines, candidates, ClassificationResult(selections, [], [], []))
+    assert "1行目の見出し範囲を確認してください。" in warnings
+    assert render(lines, headings) == f"第1章\n\n## 第2章\n\n{body}"
