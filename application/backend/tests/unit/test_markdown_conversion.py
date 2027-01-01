@@ -181,3 +181,27 @@ def test_multiline_title_word_boundaries(source, expected):
     headings, warnings = validate(lines, candidates, decision)
     assert not warnings
     assert render(lines, headings) == f"## {expected}\n\n{body}"
+
+
+@pytest.mark.parametrize(
+    ("labels", "warning_lines"),
+    [
+        (["第三章"], [1]),
+        (["第3章"], [1]),
+        (["序章", "第一章", "第２章", "三章", "Chapter 4", "最終章"], []),
+        (["第一章", "第三章", "第4章", "終章"], [2]),
+        (["第一章", "第一章", "第二章", "一章"], [2, 4]),
+        (["第9章", "第十章", "第十一章", "第12章"], [1]),
+        (["第十九章", "第二十章", "第21章"], [1]),
+        (["第九十九章", "第百章", "第百一章", "第一〇二章", "第一零三章"], [1]),
+        (["第一章", "第十十章", "第二章"], [2]),
+    ],
+)
+def test_chapter_sequence_across_number_formats(labels, warning_lines):
+    lines = labels + ["本文。"] * 4
+    candidates, error = extract(lines)
+    assert not error
+    selections = [Selection(i, i, i) for i in range(1, len(labels) + 1)]
+    headings, warnings = validate(lines, candidates, ClassificationResult(selections, [], [], []))
+    assert [h.title for h in headings] == labels
+    assert warnings == [f"{i}行目の章番号の順序・欠落を確認してください。" for i in warning_lines]

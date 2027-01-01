@@ -49,6 +49,29 @@ def _validate(lines: list[str], c: ChapterCandidate, s: Selection) -> str | None
     return _title(raw, c.chapter_number)
 
 
+_DIGITS = str.maketrans("〇零一二三四五六七八九", "00123456789")
+
+
+def _chapter_number(label: str) -> int | None:
+    """抽出済みの章番号を比較用の整数にする。原文の表記は変えない。"""
+    value = label.lower().removeprefix("chapter").removeprefix("第").removesuffix("章")
+    value = value.translate(_DIGITS)
+    if value.isdecimal():
+        return int(value)
+
+    # 十・百の前の一は省略できる（十二、百三、百十など）。
+    match = re.fullmatch(r"(?:([1-9]?)百)?(?:([1-9]?)十)?([0-9]?)", value)
+    if not match or not value:
+        return None
+    hundreds, tens, ones = match.groups()
+    total = int(ones or 0)
+    if hundreds is not None:
+        total += int(hundreds or 1) * 100
+    if tens is not None:
+        total += int(tens or 1) * 10
+    return total
+
+
 def validate(
     lines: list[str], candidates: list[ChapterCandidate], result: ClassificationResult
 ) -> tuple[list[ChapterHeading], list[str]]:
@@ -74,10 +97,12 @@ def validate(
         headings.append(ChapterHeading(c.id, s.start_line, s.end_line, title))
         if len(title) > 100:
             warnings.append(f"{at}の見出しが100文字を超えています。")
-        if match := re.search("[0-9]+", c.chapter_number):
-            number = int(match.group())
-            if number != last_number + 1:
-                warnings.append(f"{at}の章番号の順序・欠落を確認してください。")
+        if c.chapter_number in {"序章", "終章", "最終章"}:
+            continue
+        number = _chapter_number(c.chapter_number)
+        if number != last_number + 1:
+            warnings.append(f"{at}の章番号の順序・欠落を確認してください。")
+        if number is not None:
             last_number = number
     warnings.extend(f"第{n}章が見つかりません。" for n in result.missing_chapters)
     if not headings:
