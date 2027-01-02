@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto'
+import { mockMarkdown } from '@/api/mocks/mock-markdown'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiClientContext, createHttpClient, ApiError } from '@/api'
@@ -11,7 +13,7 @@ function setup() {
   const post = vi.spyOn(client, 'postForm')
   render(
     <ApiClientContext.Provider value={client}>
-      <MarkdownConversionPage />
+      <MarkdownConversionPage owner="test" />
     </ApiClientContext.Provider>,
   )
   return {
@@ -42,7 +44,7 @@ test('変換結果を確認し、Markdownを元の名前でダウンロードで
   expect(await screen.findByText('序章')).toBeVisible()
   expect(screen.getByText(/保存済み/)).toBeVisible()
   await user.click(screen.getByText('Markdownプレビュー'))
-  expect(screen.getByText(/<script>/)).toBeVisible()
+  expect(screen.getAllByText(/<script>/).at(-1)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Markdownをダウンロード' }))
   expect(downloadText).toHaveBeenCalledWith('## 序章\n<script>test</script>', '本.md')
 })
@@ -67,4 +69,9 @@ test('不正なファイルを拒否し、失敗時に再試行できる', async
   await user.click(button)
   expect(await screen.findByText('候補なし')).toBeVisible()
   expect(screen.queryByText('Markdownをダウンロード')).toBeNull()
+})
+
+test('モックでもページ情報を残して同じ行の見出しを変換する', () => {
+  const result = mockMarkdown('ページ8/224.3%第1章 話す技術\n第2章は、解説です。')
+  expect(result.markdown).toBe('ページ8/224.3%\n\n## 第1章 話す技術\n第2章は、解説です。')
 })
