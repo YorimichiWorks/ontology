@@ -8,6 +8,7 @@ from domain.markdown_conversion.entities.classification_result import (
     Selection,
 )
 from domain.markdown_conversion.utils.candidates import CHAPTER, normalize
+from domain.markdown_conversion.utils.preprocess import heading_offset
 
 
 class ContentChanged(Exception):
@@ -25,7 +26,7 @@ def _title(raw: list[str], number: str) -> str | None:
     for i in range(1, min(len(joined), 100) + 1):
         if normalize(joined[:i]) == number:
             label = "".join(joined[:i].split())
-            label = re.sub(r"^(chapter)(?=[0-9０-９])", r"\1 ", label, flags=re.I)
+            label = re.sub(r"^(chapter|part)(?=[0-9０-９])", r"\1 ", label, flags=re.I)
             # 章番号を除いた後、英数字の間の改行だけを単語の区切りにする。
             title = re.sub(r"(?<=[A-Za-z0-9])\n(?=[A-Za-z0-9])", " ", joined[i:].lstrip())
             return (label + " " + title.replace("\n", "")).rstrip()
@@ -41,6 +42,7 @@ def _validate(
     if s.end_line not in visible or c.end_line not in visible:
         return None
     raw = lines[s.start_line - 1 : s.end_line]
+    raw[0] = raw[0][heading_offset(raw[0]) :]
     for n, line in enumerate(raw, s.start_line):
         if line.strip() and n not in visible:
             return None
@@ -100,7 +102,9 @@ def validate(
         headings.append(ChapterHeading(c.id, s.start_line, s.end_line, title))
         if len(title) > 100:
             warnings.append(f"{at}の見出しが100文字を超えています。")
-        if c.chapter_number in {"序章", "終章", "最終章"}:
+        if not re.fullmatch(
+            r"(?:第?.+章|chapter[0-9]+)", c.chapter_number, re.I
+        ) or c.chapter_number in {"序章", "終章", "最終章"}:
             continue
         number = _chapter_number(c.chapter_number)
         if number != last_number + 1:
@@ -120,6 +124,9 @@ def render(lines: list[str], headings: list[ChapterHeading]) -> str:
     for h in reversed(headings):
         start, end = h.start_line - 1, h.end_line
         prefix = newline if start and lines[start - 1].strip() else ""
+        offset = heading_offset(lines[start])
+        if offset:
+            prefix = lines[start][:offset] + newline * 2
         suffix = newline if lines[end - 1].endswith(("\r", "\n")) else ""
         if end < len(lines) and output[end].strip() and not output[end].startswith(newline):
             suffix += newline
@@ -137,8 +144,13 @@ def verify(lines: list[str], headings: list[ChapterHeading], output: list[str]) 
         start, end = h.start_line - 1, h.end_line
         if start < cursor or lines[cursor:start] != output[cursor:start]:
             raise ContentChanged
-        original = "".join(lines[start:end])
+        prefix = lines[start][: heading_offset(lines[start])]
+        original = "".join(lines[start:end])[len(prefix) :]
         replacement = "".join(output[start:end]).strip("\r\n")
+        if prefix:
+            if not replacement.startswith(prefix):
+                raise ContentChanged
+            replacement = replacement[len(prefix) :].lstrip("\r\n")
         if replacement != "## " + h.title or "\n" in h.title or "\r" in h.title:
             raise ContentChanged
         if "".join(original.split()) != "".join(h.title.split()):

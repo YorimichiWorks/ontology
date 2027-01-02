@@ -2,11 +2,16 @@ import re
 import unicodedata
 
 from domain.markdown_conversion.entities.chapter_candidate import ChapterCandidate, Line
+from domain.markdown_conversion.utils.preprocess import heading_offset
 
 _NUM = r"[0-9一二三四五六七八九十百〇零]+"
-CHAPTER = re.compile(rf"^(?:第?{_NUM}章|序章|終章|最終章|chapter[0-9]+)", re.I)
+CHAPTER = re.compile(
+    rf"^(?:第?{_NUM}章|第{_NUM}部|[0-9]+部|[0-9]+年目(?=[「『]|$)|"
+    r"part[0-9]+|序論|あとがき|おわりに|序章|終章|最終章|chapter[0-9]+)",
+    re.I,
+)
 _FRAGMENT = re.compile(rf"(?:第|第?{_NUM}|chapter)", re.I)
-_EXCLUDE = re.compile(r"(?:では|で紹介|について|を参照|のまとめ|の実践|の練習問題)")
+_EXCLUDE = re.compile(r"(?:では|は、|で紹介|について|を参照|のまとめ|の実践|の練習問題)")
 _NOISE = re.compile(r"(?:\d+/\d+ページ(?:\d+%)?|←Kindle)", re.I)
 MAX_LINES = 200_000
 
@@ -38,7 +43,9 @@ def extract(lines: list[str]) -> tuple[list[ChapterCandidate], str | None]:
     i = 0
     while i < len(valid):
         j = i
-        token = normalize(lines[valid[i] - 1].strip()[:256])
+        line = lines[valid[i] - 1]
+        offset = heading_offset(line)
+        token = normalize(line[offset:].strip()[:256])
         while _FRAGMENT.fullmatch(token) and j + 1 < min(i + 3, len(valid)):
             j += 1
             token += normalize(lines[valid[j] - 1].strip()[:256])
@@ -48,6 +55,10 @@ def extract(lines: list[str]) -> tuple[list[ChapterCandidate], str | None]:
             continue
         if len(candidates) >= 200:
             return [], "章候補が200件を超えています。"
+        candidate = _excerpt(lines, valid[i : j + 1], 100)
+        if offset:
+            raw = line[offset:].strip()
+            candidate[0] = Line(valid[i], raw[:100], len(raw) > 100)
         candidates.append(
             ChapterCandidate(
                 len(candidates) + 1,
@@ -56,7 +67,7 @@ def extract(lines: list[str]) -> tuple[list[ChapterCandidate], str | None]:
                 valid[j],
                 match.group()[:100],
                 _excerpt(lines, valid[max(0, i - 2) : i][::-1], 100, before=True),
-                _excerpt(lines, valid[i : j + 1], 100),
+                candidate,
                 _excerpt(lines, valid[j + 1 : j + 4], 150),
             )
         )

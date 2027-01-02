@@ -217,3 +217,24 @@ def test_reject_range_overlapping_split_chapter(first_end):
     headings, warnings = validate(lines, candidates, ClassificationResult(selections, [], [], []))
     assert "1行目の見出し範囲を確認してください。" in warnings
     assert render(lines, headings) == f"第1章\n\n## 第2章\n\n{body}"
+
+
+@pytest.mark.parametrize(
+    ("prefix", "title"),
+    [
+        ("前文。ページ8/224.3%", "第1章 話す技術"),
+        ("書名 【リフロー型】: ", "第１章 :"),
+        ("10/500ページ ●2%", "第2部 構成"),
+        ("", "2年目 「実践」"),
+        ("", "PART 2 方法"),
+    ],
+)
+def test_ocr_heading_preserves_prefix(prefix, title):
+    lines = ["冒頭\n", prefix + title + "\n", *["本文\n"] * 7]
+    candidates, reason = extract(lines)
+    assert reason is None
+    assert candidates[0].candidate[0].text == title
+    result = ClassificationResult([Selection(1, 2, 2)], [], [], [])
+    headings, _ = validate(lines, candidates, result)
+    expected = prefix + "\n\n" if prefix else "\n"
+    assert render(lines, headings) == "冒頭\n" + expected + "## " + title + "\n\n" + "本文\n" * 7
