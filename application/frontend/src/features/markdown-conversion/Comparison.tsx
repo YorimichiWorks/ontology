@@ -4,6 +4,7 @@ import { EditorState } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/shared/ui/button'
+import { DIFF_CONFIG } from './diff-config'
 import { toMarkers, type Marker, type Span } from './diff-markers'
 
 const MIN_RULER_WIDTH = 10
@@ -93,7 +94,7 @@ export function Comparison({
           }),
         ],
       },
-      diffConfig: { scanLimit: 1000, timeout: 500 },
+      diffConfig: DIFF_CONFIG,
     })
     view.current = merge
     scheduleMeasure()
