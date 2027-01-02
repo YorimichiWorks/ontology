@@ -17,7 +17,9 @@ export function Comparison({
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<MergeView | null>(null)
   useEffect(() => {
+    const nonce = document.querySelector<HTMLMetaElement>('meta[name="style-nonce"]')?.nonce
     const shared = [
+      EditorView.cspNonce.of(nonce ?? ''),
       EditorView.lineWrapping,
       lineNumbers(),
       EditorView.theme({
