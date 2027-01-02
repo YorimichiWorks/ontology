@@ -66,6 +66,7 @@ class Settings(BaseSettings):
 
     # 認識結果の JSON と整形した本文を保存するバケット。未設定なら保存しない
     document_ai_archive_bucket: str | None = None
+    markdown_vertex_model: str = "gemini-3.1-flash-lite"
 
     # search_graph が起点ノードからたどるホップ数
     graph_search_hops: int = Field(default=1, ge=1, le=MAX_HOPS)

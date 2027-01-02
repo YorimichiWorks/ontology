@@ -1,3 +1,4 @@
+import { mockMarkdown } from './mock-markdown'
 import { delay, http, HttpResponse } from 'msw'
 import { knowledgeHandlers } from './knowledge-handlers'
 
@@ -8,6 +9,25 @@ export const handlers = [
 
   // ログインの確認。モックでは全員を許可する。
   http.get('*/api/v1/me', () => HttpResponse.json({ email: 'dev@example.com' })),
+
+  // 開発用。1行の見出し候補を変換し、外部サービスは呼ばない。
+  http.post('*/api/v1/markdown-conversions', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File)) {
+      return HttpResponse.json({ message: 'ファイルを選択してください。' }, { status: 422 })
+    }
+    const { chapters, markdown } = mockMarkdown(await file.text())
+    return HttpResponse.json({
+      status: 'review_required',
+      file_name: file.name.slice(0, -4) + '.md',
+      markdown,
+      chapters,
+      warnings: ['モック表示です。1行の見出し候補を変換し、Gemini判定とクラウド保存は行いません。'],
+      candidate_count: chapters.length,
+      llm_calls: 0,
+      archived: false,
+    })
+  }),
 
   // 画像 1 枚の文字起こし。ファイル名に "fail" を含むと 502、"busy" を含むと 429 を返す。
   http.post('*/api/v1/transcriptions', async ({ request }) => {

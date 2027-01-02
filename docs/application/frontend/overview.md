@@ -5,10 +5,11 @@
 ナレッジグラフを、ブラウザから検索・閲覧・編集するための画面を提供する。
 利用者は Google アカウントでログインする。画面の機能は今後追加していく。
 
-現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、検査、画面キャプチャ、文字起こし、設定)がある。
+現状は、ログイン画面と、サイドバー付きの全体レイアウト(ホーム、ナレッジ、検査、画面キャプチャ、文字起こし、Markdown変換、設定)がある。
 設定ではテーマ(ライト/ダーク/システム)を選べる。
 画面キャプチャは、共有したウィンドウを自動で撮影して ZIP か Google Drive に保存する([screen-capture.md](screen-capture.md))。
 ナレッジ画面([knowledge.md](knowledge.md))は、ノート、資料、タグの検索と閲覧、ノートと資料の追加・更新・削除、タグの削除ができる。
+[Markdown変換](../backend/markdown-conversion.md)では、書籍のテキストを送信し、章見出しを付けたファイルを取得できる。
 文字起こし画面([transcription.md](transcription.md))、検査画面([inspection.md](inspection.md))、ナレッジ画面は、backend の REST API で動く。
 開発時は、モックでも動かせる([api-contract.md](api-contract.md))。
 
@@ -56,7 +57,7 @@ flowchart TB
     api -.->|Bearer| BE[(backend)]
 ```
 
-現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`inspection/`([inspection.md](inspection.md))、`knowledge/`([knowledge.md](knowledge.md))。
+現在ある機能は `screen-capture/`([screen-capture.md](screen-capture.md))、`transcription/`、`markdown-conversion/`、`inspection/`([inspection.md](inspection.md))、`knowledge/`([knowledge.md](knowledge.md))。
 
 ```
 application/frontend/
@@ -239,3 +240,13 @@ Cloud Run で nginx のコンテナを動かし、ビルド済みの静的ファ
   手順は [infra/README.md](../../../infra/README.md#frontend-のデプロイ) を参照する。
 - 実行時に変えられるのは `API_ORIGIN`(CSP の `connect-src`)だけで、Terraform が backend の URL を設定する。
   `VITE_API_BASE_URL`、`VITE_GOOGLE_CLIENT_ID`、`VITE_GOOGLE_API_KEY` を変えるときは、イメージをビルドし直す。
+
+## Markdownの比較・編集・履歴
+
+`/markdown-conversion` で変換が成功すると、左に読み取り専用の原文、右に編集できるMarkdownを表示する。CodeMirror MergeViewで原文から削除した箇所を赤、追加した箇所を緑で示す。「前の差分」「次の差分」で移動できる。差分計算は2秒を超えると打ち切り、その場合は変更していない箇所まで着色されることがある。スクロールバーの位置には差分の目印を重ねて表示し、左半分の赤が削除、右半分の緑が追加を表す。章構成と原文保持の検証結果は自動変換時点のもの。
+
+- 変換時に原文とv1をブラウザのIndexedDBへ保存する。同じファイル名でも変換ごとに別の書籍として扱う。「保存した書籍」から日時を確認して再開できる。
+- 編集後に「保存」を押すと版が1つ増える。「バージョン履歴」で版を選んで内容を確認し、「最新版にする」でその内容を新しい版として追加する。過去の版は残る。ダウンロードには未保存の編集も含む。
+- 他のタブが先に保存した場合は競合を表示する。手元の編集をダウンロードしてから書籍を開き直す。
+- ブラウザの同じプロファイル、同じオリジン、同じログインメールアドレスで再開する。ログアウトしても端末にはデータが残る。共有端末での利用に注意する。サイトデータの消去やブラウザによる容量整理で失われるため、必要な版はダウンロードしておく。
+- 初回変換時のサーバー側の保存は従来どおり。編集・履歴・復元ではサーバーに送信しない。

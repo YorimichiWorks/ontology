@@ -51,6 +51,21 @@ resource "google_service_account" "backend" {
   display_name = "ontology backend (Cloud Run)"
 }
 
+resource "google_project_iam_custom_role" "markdown_conversion" {
+  project     = var.project_id
+  role_id     = "ontologyMarkdownConversion"
+  title       = "Ontology Markdown conversion"
+  permissions = ["aiplatform.endpoints.predict"]
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_project_iam_member" "markdown_conversion" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.markdown_conversion.name
+  member  = "serviceAccount:${google_service_account.backend.email}"
+}
+
 module "auth" {
   source = "../modules/auth"
 

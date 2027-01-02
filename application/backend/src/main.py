@@ -13,15 +13,18 @@ from core.container import (
     build_container,
     build_format_transcript,
     build_inspect_graph,
+    build_markdown_conversion,
     build_neo4j_driver,
     build_transcribe_image,
 )
 from core.logging_config import configure_logging
 from presentation.http.inspection import register_inspection_route
 from presentation.http.knowledge import register_knowledge_errors, register_knowledge_routes
+from presentation.http.markdown_conversion import MAX_BYTES, register_markdown_route
 from presentation.http.me import register_me_route
 from presentation.http.paths import (
     IMPORTS_PATH,
+    MARKDOWN_CONVERSIONS_PATH,
     NOTES_PATH,
     SOURCES_PATH,
     TRANSCRIPT_FORMAT_PATH,
@@ -70,6 +73,7 @@ def build_http_middleware(settings: Settings, auth_enabled: bool) -> list[Middle
                 SOURCES_PATH: settings.knowledge_max_body_bytes,
                 IMPORTS_PATH: settings.knowledge_import_max_body_bytes,
                 TRANSCRIPTIONS_PATH: settings.transcription_max_body_bytes,
+                MARKDOWN_CONVERSIONS_PATH: MAX_BYTES + 65536,
                 TRANSCRIPT_FORMAT_PATH: settings.transcript_format_max_body_bytes,
             },
             default_limit=settings.http_max_body_bytes,
@@ -126,6 +130,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     authenticator = build_id_token_authenticator(settings)
     register_me_route(router, authenticator)
+    register_markdown_route(router, authenticator, build_markdown_conversion(settings))
     register_knowledge_routes(router, authenticator, container)
     register_transcription_routes(
         router,
